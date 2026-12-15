@@ -147,27 +147,44 @@ type DatabaseAsset struct {
 // CloudAccount 云账号
 type CloudAccount struct {
 	BaseModel
-	Name        string `gorm:"size:128" json:"name"`
-	Provider    string `gorm:"size:32" json:"provider"` // tencent, baidu, aliyun, huawei, aws
-	AccessKey   string `gorm:"size:256" json:"access_key,omitempty"`
-	SecretKey   string `gorm:"size:256" json:"secret_key,omitempty"`
-	Region      string `gorm:"size:64" json:"region"`
-	Status      int    `gorm:"default:1" json:"status"` // 1:启用 0:禁用
-	Description string `gorm:"size:512" json:"description"`
+	Name         string     `gorm:"size:128" json:"name"`
+	Provider     string     `gorm:"size:32" json:"provider"` // tencent, baidu, aliyun, huawei, aws
+	AuthType     string     `gorm:"size:32;default:ak_sk" json:"auth_type"`
+	AccessKey    string     `gorm:"size:256" json:"access_key,omitempty"`
+	SecretKey    string     `gorm:"size:256" json:"secret_key,omitempty"`
+	RoleARN      string     `gorm:"size:256" json:"role_arn,omitempty"`
+	Region       string     `gorm:"size:64" json:"region"`
+	Status       int        `gorm:"default:1" json:"status"` // 1:启用 0:禁用 2:异常
+	StatusReason string     `gorm:"size:512" json:"status_reason"`
+	LastSyncAt   *time.Time `json:"last_sync_at,omitempty"`
+	Description  string     `gorm:"size:512" json:"description"`
 }
 
 // CloudResource 云资源
 type CloudResource struct {
 	BaseModel
-	AccountID  string        `gorm:"size:36;index" json:"account_id"`
-	Account    *CloudAccount `gorm:"foreignKey:AccountID" json:"account,omitempty"`
-	ResourceID string        `gorm:"size:128" json:"resource_id"`
-	Name       string        `gorm:"size:128" json:"name"`
-	Type       string        `gorm:"size:32" json:"type"` // ecs, rds, slb, vpc
-	Region     string        `gorm:"size:64" json:"region"`
-	Zone       string        `gorm:"size:64" json:"zone"`
-	IP         string        `gorm:"size:64" json:"ip"`
-	Status     string        `gorm:"size:32" json:"status"`
-	Spec       string        `gorm:"size:128" json:"spec"`
-	Tags       string        `gorm:"size:256" json:"tags"`
+	AccountID    string        `gorm:"size:36;index" json:"account_id"`
+	Account      *CloudAccount `gorm:"foreignKey:AccountID" json:"account,omitempty"`
+	Provider     string        `gorm:"size:32;index" json:"provider"`
+	ResourceID   string        `gorm:"size:128;index" json:"resource_id"`
+	Name         string        `gorm:"size:256" json:"name"`
+	Type         string        `gorm:"size:32;index" json:"type"`     // ecs, rds, oss, domain, redis, slb, vpc, other
+	Category     string        `gorm:"size:32;index" json:"category"` // 规范化分类: ecs, rds, oss, domain, redis, slb, other
+	Region       string        `gorm:"size:64" json:"region"`
+	Zone         string        `gorm:"size:64" json:"zone"`
+	IP           string        `gorm:"size:128" json:"ip"`
+	PublicIP     string        `gorm:"size:128" json:"public_ip"`
+	PrivateIP    string        `gorm:"size:128" json:"private_ip"`
+	Endpoint     string        `gorm:"size:256" json:"endpoint"`
+	Status       string        `gorm:"size:64" json:"status"`
+	Spec         string        `gorm:"size:256" json:"spec"`
+	OSOrEngine   string        `gorm:"size:128" json:"os_or_engine"`
+	ChargeType   string        `gorm:"size:32" json:"charge_type"` // PrePaid, PostPaid, Domain, etc.
+	CreatedTime  *time.Time    `json:"created_time,omitempty"`
+	ExpiredAt    *time.Time    `gorm:"index" json:"expired_at,omitempty"`
+	SyncedAt     *time.Time    `json:"synced_at,omitempty"`
+	Tags         string        `gorm:"size:512" json:"tags"`
+	Extra        string        `gorm:"type:text" json:"extra,omitempty"`
+	ExpireDays   *int          `gorm:"-" json:"expire_days,omitempty"`
+	ExpireStatus string        `gorm:"-" json:"expire_status"` // expired, expiring_7, expiring_30, normal, none
 }

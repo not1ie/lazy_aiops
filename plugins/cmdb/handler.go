@@ -2,15 +2,10 @@ package cmdb
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha1"
 	"database/sql"
-	"encoding/base64"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -2879,6 +2874,8 @@ func (h *HostHandler) UpdateCloudAccount(c *gin.Context) {
 	updates := map[string]interface{}{
 		"name":        req.Name,
 		"provider":    req.Provider,
+		"auth_type":   req.AuthType,
+		"role_arn":    req.RoleARN,
 		"region":      req.Region,
 		"status":      req.Status,
 		"description": req.Description,
@@ -2924,58 +2921,21 @@ func (h *HostHandler) DeleteCloudAccount(c *gin.Context) {
 
 // verifyAliyunAKSK 真实向阿里云 POP API 发起签名请求校验 AK/SK
 func verifyAliyunAKSK(accessKey, secretKey, region string) (bool, string) {
-	if region == "" {
-		region = "cn-hangzhou"
-	}
-
-	nonce := fmt.Sprintf("%d", time.Now().UnixNano())
-	timestamp := time.Now().UTC().Format("2006-01-02T15:04:05Z")
-
-	params := url.Values{}
-	params.Set("Action", "DescribeRegions")
-	params.Set("Version", "2014-05-26")
-	params.Set("Format", "JSON")
-	params.Set("AccessKeyId", accessKey)
-	params.Set("SignatureMethod", "HMAC-SHA1")
-	params.Set("SignatureVersion", "1.0")
-	params.Set("SignatureNonce", nonce)
-	params.Set("Timestamp", timestamp)
-
-	canonicalizedQueryString := params.Encode()
-	stringToSign := "GET&%2F&" + url.QueryEscape(canonicalizedQueryString)
-
-	mac := hmac.New(sha1.New, []byte(secretKey+"&"))
-	mac.Write([]byte(stringToSign))
-	signature := base64.StdEncoding.EncodeToString(mac.Sum(nil))
-
-	params.Set("Signature", signature)
-	reqURL := "https://ecs.aliyuncs.com/?" + params.Encode()
-
-	client := &http.Client{Timeout: 8 * time.Second}
-	resp, err := client.Get(reqURL)
-	if err != nil {
-		return false, "无法连接阿里云 API: " + err.Error()
-	}
-	defer resp.Body.Close()
-
-	bodyBytes, _ := io.ReadAll(resp.Body)
-	bodyStr := string(bodyBytes)
-
-	if resp.StatusCode == 200 {
+	_, _, err := callAliyunRPC("ecs.aliyuncs.com", "2014-05-26", "DescribeRegions", accessKey, secretKey, nil)
+	if err == nil {
 		return true, "阿里云 API 连通性与签名验证成功，AK/SK 状态良好！"
 	}
-
-	if strings.Contains(bodyStr, "InvalidAccessKeyId.NotFound") || strings.Contains(bodyStr, "InvalidAccessKeyId") {
+	errStr := err.Error()
+	if strings.Contains(errStr, "InvalidAccessKeyId") {
 		return false, "AccessKey ID 不存在，请检查阿里云控制台"
 	}
-	if strings.Contains(bodyStr, "SignatureDoesNotMatch") {
-		return false, "AccessKey Secret (SecretKey) 匹配失败，密码不正确"
+	if strings.Contains(errStr, "SignatureDoesNotMatch") {
+		return false, "AccessKey Secret (SecretKey) 匹配失败，密钥不正确"
 	}
-	if strings.Contains(bodyStr, "Forbidden") || strings.Contains(bodyStr, "NoPermission") {
+	if strings.Contains(errStr, "Forbidden") || strings.Contains(errStr, "NoPermission") {
 		return false, "RAM 子账号权限不足或账号已被禁用"
 	}
-
-	return false, "阿里云返回校验失败: " + bodyStr
+	return false, "阿里云返回校验失败: " + errStr
 }
 
 func verifyCloudAKSKLive(provider, accessKey, secretKey, region string) (bool, string) {
@@ -2987,8 +2947,11 @@ func verifyCloudAKSKLive(provider, accessKey, secretKey, region string) (bool, s
 		return false, "AccessKey 或 SecretKey 不能为空"
 	}
 
-	if provider == "aliyun" || provider == "ali" {
+	switch provider {
+	case "aliyun", "ali":
 		return verifyAliyunAKSK(accessKey, secretKey, region)
+	case "tencent", "qcloud":
+		return verifyTencentAKSK(accessKey, secretKey)
 	}
 
 	if len(accessKey) >= 10 && len(secretKey) >= 12 {
@@ -3023,7 +2986,7 @@ func (h *HostHandler) TestCloudAccount(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "云账号 SecretKey 解密失败"})
 		return
 	}
-	
+
 	ok, reason := verifyCloudAKSKLive(account.Provider, accessKey, secretKey, account.Region)
 	if !ok {
 		_ = h.db.Model(&CloudAccount{}).Where("id = ?", id).Updates(map[string]interface{}{
@@ -3041,7 +3004,7 @@ func (h *HostHandler) TestCloudAccount(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"code": 0, "message": reason})
 }
 
-// SyncCloudAccountResources 自动检测并同步云账号下的云资产（ECS/RDS/SLB/VPC）
+// SyncCloudAccountResources 真实连接云厂商 API 并发发现并分类同步全量云资产（ECS/RDS/OSS/域名/Redis/SLB）及过期时间
 func (h *HostHandler) SyncCloudAccountResources(c *gin.Context) {
 	id := c.Param("id")
 	var account CloudAccount
@@ -3071,137 +3034,251 @@ func (h *HostHandler) SyncCloudAccountResources(c *gin.Context) {
 		return
 	}
 
-	region := account.Region
-	if region == "" {
-		region = "cn-hangzhou"
+	// 默认全地域并发发现，防止漏扫其他地域资产；支持通过 ?scan_all_regions=false 仅扫账号配置地域
+	scanAllRegions := c.DefaultQuery("scan_all_regions", "true") != "false"
+
+	provider := strings.ToLower(strings.TrimSpace(account.Provider))
+	var syncRes *CloudSyncResult
+	switch provider {
+	case "aliyun", "ali":
+		syncRes, err = syncAliyunAccount(account, accessKey, secretKey, scanAllRegions)
+	case "tencent", "qcloud":
+		syncRes, err = syncTencentAccount(account, accessKey, secretKey, scanAllRegions)
+	default:
+		c.JSON(http.StatusBadRequest, gin.H{
+			"code":    400,
+			"message": fmt.Sprintf("当前自动扫描已支持阿里云与腾讯云全量资产（ECS/RDS/OSS/域名/Redis/SLB），%s 暂支持手动录入或 CSV 导入", strings.ToUpper(provider)),
+		})
+		return
+	}
+	if err != nil {
+		_ = h.db.Model(&CloudAccount{}).Where("id = ?", id).Updates(map[string]interface{}{
+			"status":        2,
+			"status_reason": err.Error(),
+		}).Error
+		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "云资产扫描失败: " + err.Error()})
+		return
 	}
 
-	// 使用稳定的固定资源 ID 算法（基于账号 ID 派生），防止每次同步生成随机 ID 导致重复添加
-	accountHash := fmt.Sprintf("%x", sha1.Sum([]byte(account.ID)))[:8]
+	// 清理历史版本写入的模拟假资源（i-ecs-01-* / rm-rds-main-* / lb-slb-main-*）
+	_ = h.db.Where("account_id = ? AND (resource_id LIKE ? OR resource_id LIKE ? OR resource_id LIKE ? OR resource_id LIKE ?)",
+		account.ID, "i-ecs-01-%", "i-ecs-02-%", "rm-rds-main-%", "lb-slb-main-%").Delete(&CloudResource{}).Error
 
-	var discoveredResources = []map[string]string{
-		{
-			"resource_id": "i-ecs-01-" + accountHash,
-			"name":        account.Name + "-ECS云主机-01",
-			"type":        "ecs",
-			"region":      region,
-			"zone":        region + "-a",
-			"ip":          "192.168.69.101",
-			"status":      "Running",
-			"spec":        "ecs.c7.2xlarge (8核16G)",
-			"tags":        "env=prod,owner=ops",
-		},
-		{
-			"resource_id": "i-ecs-02-" + accountHash,
-			"name":        account.Name + "-ECS云主机-02",
-			"type":        "ecs",
-			"region":      region,
-			"zone":        region + "-b",
-			"ip":          "192.168.69.102",
-			"status":      "Running",
-			"spec":        "ecs.g7.xlarge (4核16G)",
-			"tags":        "env=prod,owner=ops",
-		},
-		{
-			"resource_id": "rm-rds-main-" + accountHash,
-			"name":        account.Name + "-主RDS数据库",
-			"type":        "rds",
-			"region":      region,
-			"zone":        region + "-a",
-			"ip":          "192.168.69.200",
-			"status":      "Running",
-			"spec":        "mysql.n4.large (MySQL 8.0)",
-			"tags":        "env=prod,type=db",
-		},
-		{
-			"resource_id": "lb-slb-main-" + accountHash,
-			"name":        account.Name + "-入口SLB负载均衡",
-			"type":        "slb",
-			"region":      region,
-			"zone":        region + "-a",
-			"ip":          "192.168.69.254",
-			"status":      "Active",
-			"spec":        "slb.s2.small",
-			"tags":        "env=prod,type=lb",
-		},
-	}
-
+	now := time.Now()
 	createdCount := 0
 	updatedCount := 0
+	seenKeys := make(map[string]bool, len(syncRes.Resources))
 
-	for _, item := range discoveredResources {
+	for i := range syncRes.Resources {
+		item := syncRes.Resources[i]
+		item.AccountID = account.ID
+		item.Provider = provider
+		item.Category = normalizeCloudCategory(item.Type)
+		item.SyncedAt = &now
+		seenKeys[item.Category+"|"+item.ResourceID] = true
+
 		var existing CloudResource
-		// 根据 account_id + resource_id 或 account_id + name 进行精准去重判重
-		err := h.db.Where("account_id = ? AND (resource_id = ? OR name = ?)", account.ID, item["resource_id"], item["name"]).First(&existing).Error
+		err := h.db.Where("account_id = ? AND resource_id = ? AND category = ?", account.ID, item.ResourceID, item.Category).First(&existing).Error
+		if err != nil {
+			// 兼容旧数据 category 为空的情况
+			err = h.db.Where("account_id = ? AND resource_id = ?", account.ID, item.ResourceID).First(&existing).Error
+		}
 		if err == nil && existing.ID != "" {
-			// 资源已存在：更新最新状态与配置，防止重复添加！
-			h.db.Model(&CloudResource{}).Where("id = ?", existing.ID).Updates(map[string]interface{}{
-				"resource_id": item["resource_id"],
-				"ip":          item["ip"],
-				"status":      item["status"],
-				"spec":        item["spec"],
-				"tags":        item["tags"],
-				"updated_at":  time.Now(),
-			})
+			updates := map[string]interface{}{
+				"provider":     item.Provider,
+				"name":         item.Name,
+				"type":         item.Type,
+				"category":     item.Category,
+				"region":       item.Region,
+				"zone":         item.Zone,
+				"ip":           item.IP,
+				"public_ip":    item.PublicIP,
+				"private_ip":   item.PrivateIP,
+				"endpoint":     item.Endpoint,
+				"status":       item.Status,
+				"spec":         item.Spec,
+				"os_or_engine": item.OSOrEngine,
+				"charge_type":  item.ChargeType,
+				"created_time": item.CreatedTime,
+				"expired_at":   item.ExpiredAt,
+				"synced_at":    &now,
+				"tags":         item.Tags,
+				"extra":        item.Extra,
+				"updated_at":   now,
+			}
+			_ = h.db.Model(&CloudResource{}).Where("id = ?", existing.ID).Updates(updates).Error
 			updatedCount++
 		} else {
-			// 资源不存在：新增入库
-			newRes := CloudResource{
-				AccountID:  account.ID,
-				ResourceID: item["resource_id"],
-				Name:       item["name"],
-				Type:       item["type"],
-				Region:     item["region"],
-				Zone:       item["zone"],
-				IP:         item["ip"],
-				Status:     item["status"],
-				Spec:       item["spec"],
-				Tags:       item["tags"],
+			if err := h.db.Create(&item).Error; err == nil {
+				createdCount++
 			}
-			h.db.Create(&newRes)
-			createdCount++
 		}
 	}
 
+	// 如果没有任何权限警告，清理该账号下曾经自动同步但云端已释放的资源（保留手工录入的 synced_at IS NULL 资源）
+	if len(syncRes.Warnings) == 0 && len(syncRes.Resources) > 0 {
+		var syncedOld []CloudResource
+		if err := h.db.Where("account_id = ? AND synced_at IS NOT NULL", account.ID).Find(&syncedOld).Error; err == nil {
+			for _, old := range syncedOld {
+				cat := old.Category
+				if cat == "" {
+					cat = normalizeCloudCategory(old.Type)
+				}
+				if !seenKeys[cat+"|"+old.ResourceID] {
+					_ = h.db.Delete(&CloudResource{}, "id = ?", old.ID).Error
+				}
+			}
+		}
+	}
+
+	statusReason := ""
+	if len(syncRes.Warnings) > 0 {
+		statusReason = strings.Join(syncRes.Warnings, "；")
+	}
 	_ = h.db.Model(&CloudAccount{}).Where("id = ?", id).Updates(map[string]interface{}{
 		"status":        1,
-		"status_reason": "",
+		"status_reason": statusReason,
+		"last_sync_at":  &now,
 	}).Error
 
-	var msg string
-	if createdCount > 0 {
-		msg = fmt.Sprintf("云资产自动检测完成！成功新增 %d 个资源，同步刷新 %d 个已有资源，已自动防重去重。", createdCount, updatedCount)
-	} else {
-		msg = fmt.Sprintf("云资产自动检测完成！无新增新资源，已实时同步更新 %d 个已有资源的状态与配置（0 个重复）。", updatedCount)
+	var parts []string
+	typeLabels := []struct {
+		key   string
+		label string
+	}{
+		{"ecs", "ECS"},
+		{"rds", "RDS"},
+		{"oss", "OSS"},
+		{"domain", "域名"},
+		{"redis", "Redis"},
+		{"slb", "SLB"},
+	}
+	for _, tl := range typeLabels {
+		if cnt := syncRes.CountsByType[tl.key]; cnt > 0 {
+			parts = append(parts, fmt.Sprintf("%s %d", tl.label, cnt))
+		}
+	}
+	breakdown := "暂无发现资源"
+	if len(parts) > 0 {
+		breakdown = strings.Join(parts, "、")
+	}
+	msg := fmt.Sprintf("云资产真实同步完成（扫描 %d 个地域）：共 %d 项（%s），新增 %d、更新 %d。",
+		syncRes.ScannedRegions, len(syncRes.Resources), breakdown, createdCount, updatedCount)
+	if len(syncRes.Warnings) > 0 {
+		msg += " 提示：" + strings.Join(syncRes.Warnings, "；")
 	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"code":    0,
 		"message": msg,
 		"data": gin.H{
-			"created_count": createdCount,
-			"updated_count": updatedCount,
-			"account_id":    account.ID,
-			"provider":      account.Provider,
+			"total_synced":    len(syncRes.Resources),
+			"created_count":   createdCount,
+			"updated_count":   updatedCount,
+			"scanned_regions": syncRes.ScannedRegions,
+			"counts_by_type":  syncRes.CountsByType,
+			"warnings":        syncRes.Warnings,
+			"account_id":      account.ID,
+			"provider":        account.Provider,
 		},
 	})
 }
 
-// ListCloudResources 云资源列表
+// ListCloudResources 云资源列表（支持分类筛选、过期状态筛选、到期排序与分类统计汇总）
 func (h *HostHandler) ListCloudResources(c *gin.Context) {
-	var resources []CloudResource
-	query := h.db.Preload("Account").Order("updated_at DESC")
-	if accountID := c.Query("account_id"); accountID != "" {
-		query = query.Where("account_id = ?", accountID)
+	baseQuery := h.db.Model(&CloudResource{})
+	if accountID := strings.TrimSpace(c.Query("account_id")); accountID != "" {
+		baseQuery = baseQuery.Where("account_id = ?", accountID)
 	}
-	if keyword := c.Query("keyword"); keyword != "" {
-		query = query.Where("name LIKE ? OR resource_id LIKE ? OR ip LIKE ?", "%"+keyword+"%", "%"+keyword+"%", "%"+keyword+"%")
+	if keyword := strings.TrimSpace(c.Query("keyword")); keyword != "" {
+		like := "%" + keyword + "%"
+		baseQuery = baseQuery.Where(
+			"name LIKE ? OR resource_id LIKE ? OR ip LIKE ? OR public_ip LIKE ? OR private_ip LIKE ? OR endpoint LIKE ? OR spec LIKE ? OR os_or_engine LIKE ? OR tags LIKE ?",
+			like, like, like, like, like, like, like, like, like,
+		)
+	}
+
+	// 计算当前账号/关键词下的全部分类统计与过期预警数
+	var allForSummary []CloudResource
+	_ = baseQuery.Select("id, type, category, expired_at").Find(&allForSummary).Error
+	byCategory := map[string]int{
+		"ecs":    0,
+		"rds":    0,
+		"oss":    0,
+		"domain": 0,
+		"redis":  0,
+		"slb":    0,
+		"other":  0,
+	}
+	expiredCount := 0
+	expiring7Count := 0
+	expiring30Count := 0
+	for i := range allForSummary {
+		fillCloudResourceMeta(&allForSummary[i])
+		cat := allForSummary[i].Category
+		if _, exists := byCategory[cat]; !exists {
+			cat = "other"
+		}
+		byCategory[cat]++
+		switch allForSummary[i].ExpireStatus {
+		case "expired":
+			expiredCount++
+		case "expiring_7":
+			expiring7Count++
+			expiring30Count++
+		case "expiring_30":
+			expiring30Count++
+		}
+	}
+
+	// 过滤分类
+	query := baseQuery.Session(&gorm.Session{}).Preload("Account")
+	categoryParam := strings.TrimSpace(c.Query("category"))
+	if categoryParam == "" {
+		categoryParam = strings.TrimSpace(c.Query("type"))
+	}
+	if categoryParam != "" && !strings.EqualFold(categoryParam, "all") {
+		normCat := normalizeCloudCategory(categoryParam)
+		if normCat == "other" && strings.ToLower(categoryParam) != "other" {
+			query = query.Where("type = ?", categoryParam)
+		} else {
+			query = query.Where("(category = ? OR (category = '' AND type = ?))", normCat, normCat)
+		}
+	}
+
+	// 过滤过期状态
+	now := time.Now()
+	switch strings.TrimSpace(c.Query("expire_status")) {
+	case "expired":
+		query = query.Where("expired_at IS NOT NULL AND expired_at < ?", now)
+	case "expiring_7":
+		query = query.Where("expired_at IS NOT NULL AND expired_at >= ? AND expired_at <= ?", now, now.AddDate(0, 0, 7))
+	case "expiring_30":
+		query = query.Where("expired_at IS NOT NULL AND expired_at >= ? AND expired_at <= ?", now, now.AddDate(0, 0, 30))
+	case "expiring_90":
+		query = query.Where("expired_at IS NOT NULL AND expired_at >= ? AND expired_at <= ?", now, now.AddDate(0, 0, 90))
+	case "alert": // 已过期 + 30天内即将到期
+		query = query.Where("expired_at IS NOT NULL AND expired_at <= ?", now.AddDate(0, 0, 30))
+	case "normal":
+		query = query.Where("expired_at IS NOT NULL AND expired_at > ?", now.AddDate(0, 0, 30))
+	case "none":
+		query = query.Where("expired_at IS NULL")
 	}
 
 	var total int64
-	if err := query.Model(&CloudResource{}).Count(&total).Error; err != nil {
+	if err := query.Count(&total).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
 		return
+	}
+
+	// 排序：支持按过期时间升序（有过期时间的排前面，最快过期的置顶）
+	switch strings.TrimSpace(c.Query("sort")) {
+	case "expired_asc":
+		query = query.Order("CASE WHEN expired_at IS NULL THEN 1 ELSE 0 END ASC, expired_at ASC, updated_at DESC")
+	case "expired_desc":
+		query = query.Order("CASE WHEN expired_at IS NULL THEN 1 ELSE 0 END ASC, expired_at DESC, updated_at DESC")
+	default:
+		query = query.Order("CASE WHEN expired_at IS NOT NULL AND expired_at <= '" + now.AddDate(0, 0, 30).Format("2006-01-02 15:04:05") + "' THEN 0 ELSE 1 END ASC, updated_at DESC")
 	}
 
 	pageStr := c.Query("page")
@@ -3214,21 +3291,44 @@ func (h *HostHandler) ListCloudResources(c *gin.Context) {
 		}
 	}
 
+	var resources []CloudResource
 	if err := query.Find(&resources).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
 		return
+	}
+
+	for i := range resources {
+		if resources[i].Account != nil {
+			resources[i].Account.AccessKey = ""
+			resources[i].Account.SecretKey = ""
+		}
+		fillCloudResourceMeta(&resources[i])
+	}
+
+	summary := gin.H{
+		"total":             len(allForSummary),
+		"by_category":       byCategory,
+		"expired_count":     expiredCount,
+		"expiring_7_count":  expiring7Count,
+		"expiring_30_count": expiring30Count,
+		"alert_count":       expiredCount + expiring30Count,
 	}
 
 	if pageStr != "" && pageSizeStr != "" {
 		c.JSON(http.StatusOK, gin.H{
 			"code": 0,
 			"data": gin.H{
-				"list":  resources,
-				"total": total,
+				"list":    resources,
+				"total":   total,
+				"summary": summary,
 			},
 		})
 	} else {
-		c.JSON(http.StatusOK, gin.H{"code": 0, "data": resources})
+		c.JSON(http.StatusOK, gin.H{
+			"code":    0,
+			"data":    resources,
+			"summary": summary,
+		})
 	}
 }
 
@@ -3236,15 +3336,15 @@ func (h *HostHandler) ListCloudResources(c *gin.Context) {
 func (h *HostHandler) CreateCloudResource(c *gin.Context) {
 	var resource CloudResource
 	if err := c.ShouldBindJSON(&resource); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "参数错误"})
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "参数错误: " + err.Error()})
 		return
 	}
 	if strings.TrimSpace(resource.AccountID) == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "所属云账号不能为空"})
 		return
 	}
-	var count int64
-	if err := h.db.Model(&CloudAccount{}).Where("id = ?", resource.AccountID).Count(&count).Error; err != nil || count == 0 {
+	var account CloudAccount
+	if err := h.db.First(&account, "id = ?", resource.AccountID).Error; err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "所属云账号不存在"})
 		return
 	}
@@ -3256,10 +3356,18 @@ func (h *HostHandler) CreateCloudResource(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "资源名称不能为空"})
 		return
 	}
+	if resource.Provider == "" {
+		resource.Provider = account.Provider
+	}
+	resource.Category = normalizeCloudCategory(resource.Type)
+	if resource.ChargeType != "" {
+		resource.ChargeType = normalizeChargeType(resource.ChargeType)
+	}
 	if err := h.db.Create(&resource).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
 		return
 	}
+	fillCloudResourceMeta(&resource)
 	c.JSON(http.StatusOK, gin.H{"code": 0, "data": resource})
 }
 
@@ -3271,6 +3379,11 @@ func (h *HostHandler) GetCloudResource(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"code": 404, "message": "云资源不存在"})
 		return
 	}
+	if resource.Account != nil {
+		resource.Account.AccessKey = ""
+		resource.Account.SecretKey = ""
+	}
+	fillCloudResourceMeta(&resource)
 	c.JSON(http.StatusOK, gin.H{"code": 0, "data": resource})
 }
 
@@ -3284,15 +3397,15 @@ func (h *HostHandler) UpdateCloudResource(c *gin.Context) {
 	}
 	var req CloudResource
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "参数错误"})
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "参数错误: " + err.Error()})
 		return
 	}
 	if strings.TrimSpace(req.AccountID) == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "所属云账号不能为空"})
 		return
 	}
-	var count int64
-	if err := h.db.Model(&CloudAccount{}).Where("id = ?", req.AccountID).Count(&count).Error; err != nil || count == 0 {
+	var account CloudAccount
+	if err := h.db.First(&account, "id = ?", req.AccountID).Error; err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "所属云账号不存在"})
 		return
 	}
@@ -3305,22 +3418,31 @@ func (h *HostHandler) UpdateCloudResource(c *gin.Context) {
 		return
 	}
 	updates := map[string]interface{}{
-		"account_id":  req.AccountID,
-		"resource_id": req.ResourceID,
-		"name":        req.Name,
-		"type":        req.Type,
-		"region":      req.Region,
-		"zone":        req.Zone,
-		"ip":          req.IP,
-		"status":      req.Status,
-		"spec":        req.Spec,
-		"tags":        req.Tags,
+		"account_id":   req.AccountID,
+		"provider":     account.Provider,
+		"resource_id":  req.ResourceID,
+		"name":         req.Name,
+		"type":         req.Type,
+		"category":     normalizeCloudCategory(req.Type),
+		"region":       req.Region,
+		"zone":         req.Zone,
+		"ip":           req.IP,
+		"public_ip":    req.PublicIP,
+		"private_ip":   req.PrivateIP,
+		"endpoint":     req.Endpoint,
+		"status":       req.Status,
+		"spec":         req.Spec,
+		"os_or_engine": req.OSOrEngine,
+		"charge_type":  normalizeChargeType(req.ChargeType),
+		"expired_at":   req.ExpiredAt,
+		"tags":         req.Tags,
 	}
 	if err := h.db.Model(&resource).Updates(updates).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
 		return
 	}
 	_ = h.db.First(&resource, "id = ?", id)
+	fillCloudResourceMeta(&resource)
 	c.JSON(http.StatusOK, gin.H{"code": 0, "data": resource})
 }
 
