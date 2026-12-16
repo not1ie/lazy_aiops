@@ -1551,10 +1551,12 @@ onBeforeUnmount(() => {
 .section-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .section-title { font-size: 15px; font-weight: 700; }
 .section-meta { color: var(--muted-text); font-size: 12px; margin-top: 4px; }
-.h-full { height: 100%; }
-.chat-workspace { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 16px; }
+.h-full { height: auto; }
+.chat-workspace { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
 .chat-panel { background: var(--card-bg); }
-.chat-session-panel :deep(.el-card__body) { padding-top: 14px; }
+.chat-panel :deep(.el-card__header) { padding: 12px 16px !important; }
+.chat-panel :deep(.el-card__body) { padding: 12px 16px !important; }
+.chat-session-panel :deep(.el-card__body) { padding-top: 12px !important; }
 .session-item {
   border: 1px solid var(--el-border-color-light);
   border-radius: 16px;
@@ -1574,10 +1576,14 @@ onBeforeUnmount(() => {
 .session-title { font-weight: 700; font-size: 14px; }
 .session-time { color: var(--muted-text); font-size: 12px; margin-top: 8px; }
 .chat-area {
+  height: 210px !important;
   border: 1px solid var(--el-border-color-light);
   border-radius: 16px;
   padding: 10px 12px;
   background: rgba(255, 255, 255, 0.36);
+}
+.chat-area :deep(.el-empty) {
+  padding: 18px 0;
 }
 .chat-assist-strip {
   display: flex;
@@ -1754,15 +1760,15 @@ onBeforeUnmount(() => {
 .msg-progress { color: var(--muted-text); font-size: 12px; margin-top: 8px; }
 .pending-content { color: var(--el-text-color-secondary); }
 .chat-input-shell {
-  margin-top: 14px;
-  padding: 14px;
-  border-radius: 20px;
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 16px;
   border: 1px solid var(--el-border-color-light);
   background: rgba(255, 255, 255, 0.44);
 }
-.quick-prompts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.quick-prompts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 0; }
 .prompt-tag { cursor: pointer; border-radius: 999px; }
-.runbook-assist { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+.runbook-assist { display: flex; gap: 8px; align-items: center; margin-bottom: 0; flex-wrap: wrap; }
 .runbook-select { min-width: 240px; }
 .context-pack-shell {
   margin-bottom: 10px;
