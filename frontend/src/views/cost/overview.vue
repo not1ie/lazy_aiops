@@ -19,10 +19,23 @@
         <el-select v-model="accountFilter" placeholder="全部账号" clearable filterable class="w-52">
           <el-option v-for="acc in accounts" :key="acc.id" :label="acc.name" :value="acc.id" />
         </el-select>
-        <el-button type="primary" icon="Search" @click="reloadAll">查询</el-button>
-        <el-button icon="Refresh" @click="reloadAll">刷新</el-button>
+        <el-button type="primary" icon="Refresh" :loading="batchSyncing" @click="batchSyncAllAccounts">
+          一键拉取全部云账单
+        </el-button>
+        <el-button icon="Search" @click="reloadAll">查询</el-button>
+        <el-button icon="RefreshRight" @click="reloadAll">刷新</el-button>
       </div>
     </div>
+
+    <el-alert
+      v-if="syncNotice"
+      :title="syncNotice"
+      type="info"
+      show-icon
+      closable
+      style="margin-bottom: 12px; border-radius: 14px;"
+      @close="syncNotice = ''"
+    />
 
     <el-row :gutter="12" class="summary-row">
       <el-col :xs="24" :sm="12" :lg="6">
@@ -59,7 +72,11 @@
           </template>
           <div v-show="hasTrendData" ref="trendChartRef" class="chart-box"></div>
           <div v-if="!hasTrendData" class="chart-empty-wrap">
-            <el-empty description="暂无账单趋势数据，请先同步云账号费用记录" :image-size="68" />
+            <el-empty description="尚未拉取当前区间账单，点击下方按钮一键复用 CMDB 云账号同步" :image-size="68">
+              <el-button type="primary" size="small" :loading="batchSyncing" @click="batchSyncAllAccounts">
+                一键拉取云账单
+              </el-button>
+            </el-empty>
           </div>
         </el-card>
       </el-col>
@@ -241,6 +258,8 @@ const topResources = ref([])
 const records = ref([])
 
 const accountLoading = ref(false)
+const batchSyncing = ref(false)
+const syncNotice = ref('')
 const summaryLoading = ref(false)
 const resourceLoading = ref(false)
 const recordLoading = ref(false)
@@ -410,7 +429,29 @@ const fetchRecords = async () => {
 }
 
 const reloadAll = async () => {
-  await Promise.all([fetchSummary(), fetchTopResources(), fetchRecords()])
+  await Promise.all([fetchSummary(), fetchTopResources(), fetchRecords(), fetchIdleOptimizations()])
+}
+
+const batchSyncAllAccounts = async () => {
+  batchSyncing.value = true
+  try {
+    const payload = {}
+    if (dateRange.value?.length === 2) {
+      payload.start_date = dateRange.value[0]
+      payload.end_date = dateRange.value[1]
+    }
+    const res = await axios.post('/api/v1/cost/accounts/batch-sync', payload, { headers: authHeaders() })
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || '账单同步完成')
+      const warns = res.data.data?.warnings || []
+      syncNotice.value = warns.length ? warns[0] : ''
+      await reloadAll()
+    }
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '拉取云账单失败'))
+  } finally {
+    batchSyncing.value = false
+  }
 }
 
 const resetAccountForm = () => {
@@ -487,8 +528,10 @@ const syncAccount = async (row) => {
       payload.start_date = dateRange.value[0]
       payload.end_date = dateRange.value[1]
     }
-    await axios.post(`/api/v1/cost/accounts/${row.id}/sync`, payload, { headers: authHeaders() })
-    ElMessage.success('同步任务已提交')
+    const res = await axios.post(`/api/v1/cost/accounts/${row.id}/sync`, payload, { headers: authHeaders() })
+    ElMessage.success(res.data?.message || '同步完成')
+    if (res.data?.data?.warning) syncNotice.value = res.data.data.warning
+    await reloadAll()
   } catch (err) {
     ElMessage.error(getErrorMessage(err, '同步失败'))
   }

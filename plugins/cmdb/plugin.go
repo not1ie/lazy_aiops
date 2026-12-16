@@ -85,6 +85,7 @@ func (p *CMDBPlugin) Start() error {
 				if ran > 0 {
 					log.Printf("[CMDB] cloud periodic auto-sync finished: accounts=%d created=%d updated=%d", ran, created, updated)
 				}
+				handler.checkDailyExpiringNotification()
 			}
 		}
 	}()
@@ -271,13 +272,22 @@ func (p *CMDBPlugin) RegisterRoutes(g *gin.RouterGroup) {
 		cloudAccounts.PUT("/:id", h.UpdateCloudAccount)
 		cloudAccounts.DELETE("/:id", h.DeleteCloudAccount)
 	}
+	// 云资源到期预警与项目维度聚合
+	g.GET("/cloud/expiring-summary", h.GetCloudExpiringSummary)
+	g.POST("/cloud/expiring-notify", h.NotifyCloudExpiringResources)
+	g.GET("/cloud/projects", h.ListCloudProjects)
+
 	cloudResources := g.Group("/cloud/resources")
 	{
 		cloudResources.GET("", h.ListCloudResources)
 		cloudResources.POST("", h.CreateCloudResource)
+		cloudResources.POST("/adopt-hosts", h.AdoptCloudResourcesToHosts)
+		cloudResources.POST("/auto-extract-projects", h.AutoExtractCloudProjects)
 		cloudResources.GET("/:id", h.GetCloudResource)
 		cloudResources.PUT("/:id", h.UpdateCloudResource)
 		cloudResources.PATCH("/:id/remark", h.UpdateCloudResourceRemark)
+		cloudResources.PATCH("/:id/renew-status", h.UpdateCloudResourceRenewStatus)
+		cloudResources.POST("/:id/reboot", h.RebootCloudResource)
 		cloudResources.DELETE("/:id", h.DeleteCloudResource)
 	}
 }

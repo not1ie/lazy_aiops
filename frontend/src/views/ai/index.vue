@@ -601,10 +601,10 @@ const k8sNamespaces = ref([])
 const k8sPods = ref([])
 const k8sContainers = ref([])
 const chatQuickPrompts = [
-  '帮我梳理当前异常的排障路径',
-  '给我一份 10 分钟止血方案',
-  '把可能根因按概率从高到低排序',
-  '给出可直接执行的检查命令清单'
+  '帮我整理14天内到期云资源清单，按项目分类生成发给财务的续费文案',
+  '盘点 CentOS 6.5 和 MySQL 5.6 老旧系统实例及所属项目',
+  '按项目维度统计全部云资源分布（ECS/RDS/OSS/SLB/域名）',
+  '帮我梳理当前异常的排障路径与 10 分钟止血方案'
 ]
 const chatRunbookTemplate = ref('k8s_crashloop')
 const chatProgressText = ref('等待发送请求')

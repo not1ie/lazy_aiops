@@ -8,7 +8,7 @@
             <div class="desc">多云账号接入、全品类资产分类与到期预警</div>
           </div>
           <div class="actions">
-            <el-button type="primary" icon="Plus" @click="openCreate(activeTab)">新增</el-button>
+            <el-button type="primary" icon="Plus" @click="openCreate(activeTab === 'accounts' ? 'accounts' : 'resources')">新增</el-button>
             <el-button
               class="sync-action-btn"
               icon="Refresh"
@@ -17,6 +17,25 @@
               @click="handleBatchSync"
             >
               {{ activeTab === 'accounts' && selectedAccounts.length > 0 ? `批量同步 (${selectedAccounts.length})` : '同步全部' }}
+            </el-button>
+            <el-button
+              v-if="activeTab === 'resources' && selectedECSResources.length > 0"
+              type="success"
+              plain
+              icon="Monitor"
+              @click="openAdoptDialog(selectedECSResources)"
+            >
+              纳管主机 ({{ selectedECSResources.length }})
+            </el-button>
+            <el-button
+              v-if="activeTab === 'resources'"
+              type="warning"
+              plain
+              icon="Bell"
+              :loading="notifyLoading"
+              @click="openNotifyDialog"
+            >
+              到期预警
             </el-button>
             <el-button icon="Upload" @click="openImport">导入</el-button>
             <el-button icon="Download" @click="exportCSV">导出</el-button>
@@ -211,6 +230,9 @@
             <el-select v-model="resourceFilters.account_id" placeholder="全部云账号" clearable class="filter-select-account">
               <el-option v-for="acc in accounts" :key="acc.id" :label="`${acc.name} (${providerMap[acc.provider] || acc.provider})`" :value="acc.id" />
             </el-select>
+            <el-select v-model="resourceFilters.project" placeholder="全部项目" clearable filterable class="filter-select-sm">
+              <el-option v-for="p in projectList" :key="p.project" :label="`${p.project} (${p.total})`" :value="p.is_unassigned ? '__unassigned__' : p.project" />
+            </el-select>
             <el-select v-model="resourceFilters.expire_status" placeholder="过期状态" clearable class="filter-select-sm">
               <el-option label="即将过期 + 已过期" value="alert" />
               <el-option label="已过期" value="expired" />
@@ -258,8 +280,13 @@
               </el-table-column>
               <el-table-column label="资源名称 / ID" min-width="172" show-overflow-tooltip>
                 <template #default="{ row }">
-                  <div class="res-name">{{ row.name }}</div>
-                  <div class="res-id">{{ row.resource_id }}</div>
+                  <div class="res-name is-clickable" title="点击查看详情抽屉与快捷操作" @click="openDetailDrawer(row)">
+                    {{ row.name }}
+                  </div>
+                  <div class="res-id">
+                    <span>{{ row.resource_id }}</span>
+                    <span v-if="row.project" class="res-proj-chip">{{ row.project }}</span>
+                  </div>
                 </template>
               </el-table-column>
 
@@ -312,7 +339,9 @@
                 <template #default="{ row }">
                   <div v-if="row.expired_at" class="expire-cell">
                     <span class="expire-date">{{ formatDate(row.expired_at) }}</span>
-                    <span class="expire-pill" :class="`exp-${row.expire_status || 'none'}`">
+                    <span v-if="row.renew_status === 'renewed'" class="expire-pill exp-normal">已续费</span>
+                    <span v-else-if="row.renew_status === 'ignored'" class="expire-pill exp-none">已忽略</span>
+                    <span v-else class="expire-pill" :class="`exp-${row.expire_status || 'none'}`">
                       {{ formatExpireBadge(row) }}
                     </span>
                   </div>
@@ -379,6 +408,68 @@
               @current-change="fetchResources"
             />
           </div>
+          </div>
+        </el-tab-pane>
+
+        <!-- 项目维度全栈视图 Tab (Feature 3) -->
+        <el-tab-pane :label="`项目视图 (${projectList.length})`" name="projects">
+          <div class="tab-panel-stage" v-loading="loadingProjects">
+            <div class="project-toolbar">
+              <div class="project-toolbar-left">
+                <span class="muted-cell">按业务/项目维度俯瞰全栈资产全家桶（ECS / RDS / SLB / OSS / Redis / 域名）与到期风险</span>
+              </div>
+              <div class="project-toolbar-right">
+                <el-button type="primary" plain size="small" :loading="extractingProjects" @click="autoExtractProjects">
+                  ✨ 从备注自动识别项目
+                </el-button>
+                <el-button size="small" icon="Download" @click="exportProjectsCSV">导出项目汇总</el-button>
+                <el-button size="small" icon="Refresh" @click="fetchProjects">刷新</el-button>
+              </div>
+            </div>
+
+            <div v-if="projectList.length === 0" style="padding: 36px 0;">
+              <el-empty description="暂无项目归类数据，点击上方「从备注自动识别项目」即可一键生成" />
+            </div>
+            <div v-else class="project-grid">
+              <div
+                v-for="proj in projectList"
+                :key="proj.project"
+                class="project-card"
+                :class="{ 'has-risk': proj.expired_count > 0 || proj.expiring_7_count > 0 }"
+                @click="enterProjectResources(proj)"
+              >
+                <div class="project-card-head">
+                  <div class="project-name-wrap">
+                    <span class="project-dot" :class="proj.is_unassigned ? 'is-muted' : 'is-brand'"></span>
+                    <span class="project-name" :title="proj.project">{{ proj.project }}</span>
+                  </div>
+                  <span class="project-total-pill">{{ proj.total }} 项</span>
+                </div>
+
+                <div class="project-cats">
+                  <span v-if="proj.ecs" class="pcat-pill is-ecs">ECS {{ proj.ecs }}</span>
+                  <span v-if="proj.rds" class="pcat-pill is-rds">RDS {{ proj.rds }}</span>
+                  <span v-if="proj.slb" class="pcat-pill is-slb">SLB {{ proj.slb }}</span>
+                  <span v-if="proj.oss" class="pcat-pill is-oss">OSS {{ proj.oss }}</span>
+                  <span v-if="proj.redis" class="pcat-pill is-redis">Redis {{ proj.redis }}</span>
+                  <span v-if="proj.domain" class="pcat-pill is-domain">域名 {{ proj.domain }}</span>
+                  <span v-if="proj.other" class="pcat-pill">其他 {{ proj.other }}</span>
+                </div>
+
+                <div class="project-card-foot">
+                  <div class="project-risk-wrap">
+                    <span v-if="proj.expired_count > 0 || proj.expiring_7_count > 0" class="prisk-badge is-red">
+                      高危临期 {{ proj.expired_count + proj.expiring_7_count }}
+                    </span>
+                    <span v-else-if="proj.expiring_30_count > 0" class="prisk-badge is-amber">
+                      30天内临期 {{ proj.expiring_30_count }}
+                    </span>
+                    <span v-else class="prisk-badge is-ok">续费健康</span>
+                  </div>
+                  <span class="project-link-cta">查看资产 →</span>
+                </div>
+              </div>
+            </div>
           </div>
         </el-tab-pane>
       </el-tabs>
@@ -738,13 +829,167 @@
         <el-button type="primary" :loading="testLoading" @click="submitTest">测试</el-button>
       </template>
     </el-dialog>
+
+    <!-- Feature 4: 液态玻璃云资源详情抽屉 & 生命周期轻量动作 -->
+    <el-drawer
+      v-model="detailDrawerVisible"
+      :title="`资产详情 · ${detailResource?.name || ''}`"
+      direction="rtl"
+      size="520px"
+      append-to-body
+    >
+      <div v-if="detailResource" class="detail-drawer-body">
+        <div class="detail-hero">
+          <div class="detail-hero-top">
+            <el-tag :type="categoryTagType(detailResource.category || detailResource.type)" size="small">
+              {{ categoryLabel(detailResource.category || detailResource.type) }}
+            </el-tag>
+            <span class="status-pill" :class="`pill-${statusTagType(detailResource.status)}`">
+              <span class="dot" :class="`dot-${statusTagType(detailResource.status)}`"></span>
+              <span>{{ detailResource.status || '-' }}</span>
+            </span>
+            <span v-if="detailResource.expired_at" class="expire-pill" :class="`exp-${detailResource.expire_status || 'none'}`">
+              {{ formatExpireBadge(detailResource) }}
+            </span>
+          </div>
+          <div class="detail-hero-name">{{ detailResource.name }}</div>
+          <div class="detail-hero-id">{{ detailResource.resource_id }}</div>
+
+          <!-- 一键复制 & 快捷动作 -->
+          <div class="detail-quick-bar">
+            <el-button v-if="(detailResource.category || detailResource.type) === 'ecs'" size="small" type="primary" plain @click="copyQuickConn(detailResource, 'ssh')">
+              复制 SSH 命令
+            </el-button>
+            <el-button v-else size="small" type="primary" plain @click="copyQuickConn(detailResource, 'endpoint')">
+              复制连接串 / 地址
+            </el-button>
+            <el-button v-if="(detailResource.category || detailResource.type) === 'ecs'" size="small" type="success" plain @click="openAdoptDialog([detailResource])">
+              一键纳管到主机
+            </el-button>
+            <el-button
+              v-if="(detailResource.category || detailResource.type) === 'ecs'"
+              size="small"
+              type="danger"
+              plain
+              :loading="rebooting"
+              @click="handleRebootResource(detailResource)"
+            >
+              受控重启
+            </el-button>
+          </div>
+        </div>
+
+        <el-descriptions :column="2" border size="small" class="detail-desc-table">
+          <el-descriptions-item label="公网 IP / 端点" :span="2">
+            <span class="mono-text">{{ detailResource.public_ip || detailResource.endpoint || '-' }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item v-if="detailResource.private_ip" label="内网 IP" :span="2">
+            <span class="mono-text">{{ detailResource.private_ip }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="规格">{{ detailResource.spec || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="系统 / 引擎">{{ detailResource.os_or_engine || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="地域">{{ detailResource.region || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="可用区">{{ detailResource.zone || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="计费方式">{{ chargeLabel(detailResource.charge_type) }}</el-descriptions-item>
+          <el-descriptions-item label="到期日期">{{ detailResource.expired_at ? formatDate(detailResource.expired_at) : '按量/长期' }}</el-descriptions-item>
+          <el-descriptions-item label="所属云账号" :span="2">
+            {{ detailResource.account?.name || '-' }} ({{ providerMap[detailResource.provider || detailResource.account?.provider] || detailResource.provider || '-' }})
+          </el-descriptions-item>
+          <el-descriptions-item label="云标签" :span="2">{{ detailResource.tags || '-' }}</el-descriptions-item>
+        </el-descriptions>
+
+        <!-- 续费闭环标记 -->
+        <div v-if="detailResource.expired_at" class="detail-section">
+          <div class="detail-section-title">续费闭环跟进状态</div>
+          <div class="renew-btn-group">
+            <el-button size="small" :type="!detailResource.renew_status ? 'primary' : 'default'" @click="setRenewStatus(detailResource, '')">待跟进</el-button>
+            <el-button size="small" :type="detailResource.renew_status === 'renewed' ? 'success' : 'default'" @click="setRenewStatus(detailResource, 'renewed')">已续费</el-button>
+            <el-button size="small" :type="detailResource.renew_status === 'ignored' ? 'info' : 'default'" @click="setRenewStatus(detailResource, 'ignored')">忽略下线</el-button>
+          </div>
+        </div>
+
+        <!-- 项目归属与备注编辑 -->
+        <div class="detail-section">
+          <div class="detail-section-title">项目归属与实例备注（同步不覆盖）</div>
+          <el-form label-position="top" size="small">
+            <el-form-item label="所属项目 / 业务线">
+              <el-input v-model="drawerProject" placeholder="如：微信商城、爱诗家、JIRA..." />
+            </el-form-item>
+            <el-form-item label="实例用途备注">
+              <el-input v-model="drawerRemark" type="textarea" :rows="3" placeholder="输入业务用途、负责人、关联域名等" />
+            </el-form-item>
+            <el-button type="primary" size="small" :loading="savingDrawerMeta" @click="saveDrawerMeta">保存项目与备注</el-button>
+          </el-form>
+        </div>
+      </div>
+    </el-drawer>
+
+    <!-- Feature 1: 一键纳管云主机到 CMDB 主机管理 / 堡垒机弹窗 -->
+    <el-dialog append-to-body v-model="adoptDialogVisible" title="一键纳管云主机到主机管理 / 堡垒机" width="540px">
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        :title="`已选中 ${adoptTargets.length} 台 ECS 云主机，将自动写入主机名、IP、规格、操作系统与项目备注（按 IP 幂等防重）。`"
+        style="margin-bottom: 14px;"
+      />
+      <el-form :model="adoptForm" label-width="110px">
+        <el-form-item label="首选接入 IP">
+          <el-radio-group v-model="adoptForm.ip_prefer">
+            <el-radio label="public">优先公网 IP</el-radio>
+            <el-radio label="private">优先内网 IP</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="SSH 端口">
+          <el-input-number v-model="adoptForm.ssh_port" :min="1" :max="65535" />
+        </el-form-item>
+        <el-form-item label="绑定 SSH 凭据">
+          <el-select v-model="adoptForm.credential_id" placeholder="可选：选择已有凭据，纳管后可直接 WebSSH" clearable style="width: 100%">
+            <el-option v-for="cred in hostCredentials" :key="cred.id" :label="`${cred.name} (${cred.username || cred.type})`" :value="cred.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="分配主机分组">
+          <el-select v-model="adoptForm.group_id" placeholder="可选：选择资产分组" clearable style="width: 100%">
+            <el-option v-for="grp in hostGroups" :key="grp.id" :label="grp.name" :value="grp.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="同步堡垒机">
+          <el-switch v-model="adoptForm.sync_jump" active-text="同步写入堡垒机资产（WebSSH 就绪）" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="adoptDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="adopting" @click="submitAdoptHosts">确认一键纳管</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- Feature 2: 到期预警推送预览弹窗 -->
+    <el-dialog append-to-body v-model="notifyDialogVisible" title="云资产到期预警推送（钉钉 / 飞书 / 企微）" width="660px">
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        :title="`共汇总未来 30 天内 ${notifyPreviewData.alert_count || 0} 项临期资源，检测到 ${notifyPreviewData.channels_found || 0} 个已启用通知渠道（系统每天 09:30 也会自动巡检推送）。`"
+        style="margin-bottom: 12px;"
+      />
+      <el-input v-model="notifyPreviewData.preview_markdown" type="textarea" :rows="11" readonly />
+      <template #footer>
+        <el-button @click="copyNotifyMarkdown">复制续费文案</el-button>
+        <el-button @click="router.push('/notify/channels')">配置通知渠道</el-button>
+        <el-button type="primary" :loading="notifySending" @click="sendNotifyNow">立即推送通知</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import axios from 'axios'
 import { ElMessage, ElMessageBox } from 'element-plus'
+
+const route = useRoute()
+const router = useRouter()
 
 const providerMap = {
   tencent: '腾讯云',
@@ -790,11 +1035,46 @@ const resourceSummary = reactive({
 
 const resourceFilters = reactive({
   account_id: '',
+  project: '',
   category: 'all',
   expire_status: '',
   sort: '',
   keyword: ''
 })
+
+// Feature 1, 2, 3, 4 增强状态
+const projectList = ref([])
+const loadingProjects = ref(false)
+const extractingProjects = ref(false)
+
+const detailDrawerVisible = ref(false)
+const detailResource = ref(null)
+const drawerProject = ref('')
+const drawerRemark = ref('')
+const savingDrawerMeta = ref(false)
+const rebooting = ref(false)
+
+const adoptDialogVisible = ref(false)
+const adoptTargets = ref([])
+const adopting = ref(false)
+const hostCredentials = ref([])
+const hostGroups = ref([])
+const adoptForm = reactive({
+  ip_prefer: 'public',
+  ssh_port: 22,
+  credential_id: '',
+  group_id: '',
+  sync_jump: true
+})
+
+const notifyDialogVisible = ref(false)
+const notifyLoading = ref(false)
+const notifySending = ref(false)
+const notifyPreviewData = ref({ preview_markdown: '', alert_count: 0, channels_found: 0 })
+
+const selectedECSResources = computed(() =>
+  selectedResources.value.filter((r) => String(r.category || r.type || '').toLowerCase() === 'ecs')
+)
 
 const loadingAccounts = ref(false)
 const loadingResources = ref(false)
@@ -988,11 +1268,12 @@ const selectExpireAlertCard = () => {
 }
 
 const hasActiveResourceFilters = computed(() => (
-  Boolean(resourceFilters.account_id || resourceFilters.expire_status || resourceFilters.keyword || resourceFilters.sort || resourceFilters.category !== 'all')
+  Boolean(resourceFilters.account_id || resourceFilters.project || resourceFilters.expire_status || resourceFilters.keyword || resourceFilters.sort || resourceFilters.category !== 'all')
 ))
 
 const resetResourceFilters = () => {
   resourceFilters.account_id = ''
+  resourceFilters.project = ''
   resourceFilters.category = 'all'
   resourceFilters.expire_status = ''
   resourceFilters.sort = ''
@@ -1028,6 +1309,7 @@ const fetchResources = async (silent = false) => {
       headers: headers(),
       params: {
         account_id: resourceFilters.account_id,
+        project: resourceFilters.project,
         category: resourceFilters.category === 'all' ? '' : resourceFilters.category,
         expire_status: resourceFilters.expire_status,
         sort: resourceFilters.sort,
@@ -1068,6 +1350,7 @@ const fetchResources = async (silent = false) => {
 watch(
   [
     () => resourceFilters.account_id,
+    () => resourceFilters.project,
     () => resourceFilters.category,
     () => resourceFilters.expire_status,
     () => resourceFilters.sort,
@@ -1888,9 +2171,261 @@ const submitTest = async () => {
   }
 }
 
+const fetchProjects = async () => {
+  loadingProjects.value = true
+  try {
+    const res = await axios.get('/api/v1/cmdb/cloud/projects', { headers: headers() })
+    if (res.data?.code === 0 && res.data.data) {
+      projectList.value = res.data.data.items || []
+    }
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e, '加载项目视图失败'))
+  } finally {
+    loadingProjects.value = false
+  }
+}
+
+const autoExtractProjects = async () => {
+  extractingProjects.value = true
+  try {
+    const res = await axios.post('/api/v1/cmdb/cloud/resources/auto-extract-projects', { overwrite: false }, { headers: headers() })
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || '项目归类完成')
+      await Promise.all([fetchProjects(), fetchResources(true)])
+    }
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e, '自动识别项目失败'))
+  } finally {
+    extractingProjects.value = false
+  }
+}
+
+const enterProjectResources = (proj) => {
+  resourceFilters.project = proj.is_unassigned ? '__unassigned__' : proj.project
+  resourceFilters.category = 'all'
+  resourceFilters.expire_status = ''
+  activeTab.value = 'resources'
+}
+
+const exportProjectsCSV = () => {
+  const rows = [['项目名称', '总资源数', 'ECS', 'RDS', 'SLB', 'OSS', 'Redis', '域名', '已过期', '7天内临期', '30天内临期', '涉及账号']]
+  projectList.value.forEach((p) => {
+    rows.push([
+      p.project, p.total, p.ecs, p.rds, p.slb, p.oss, p.redis, p.domain,
+      p.expired_count, p.expiring_7_count, p.expiring_30_count, (p.accounts || []).join(';')
+    ])
+  })
+  const csv = '\uFEFF' + rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `lazyops-cloud-projects-${new Date().toISOString().slice(0, 10)}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
+  ElMessage.success('已导出项目资产汇总 CSV')
+}
+
+const openDetailDrawer = (row) => {
+  detailResource.value = { ...row }
+  drawerProject.value = row.project || ''
+  drawerRemark.value = row.remark || ''
+  detailDrawerVisible.value = true
+}
+
+const copyQuickConn = async (row, mode) => {
+  const cat = String(row.category || row.type || '').toLowerCase()
+  let txt = ''
+  if (mode === 'ssh' || cat === 'ecs') {
+    const ip = row.public_ip || row.private_ip || row.ip || ''
+    txt = ip ? `ssh root@${ip}` : ''
+  } else if (cat === 'rds') {
+    const ep = row.endpoint || row.ip || ''
+    txt = ep ? `mysql -h ${ep} -P 3306 -u root -p` : ''
+  } else if (cat === 'redis') {
+    const ep = row.endpoint || row.ip || ''
+    txt = ep ? `redis-cli -h ${ep} -p 6379` : ''
+  } else {
+    txt = row.endpoint || row.public_ip || row.ip || row.name || ''
+  }
+  if (!txt) {
+    ElMessage.warning('当前实例暂无可复制的地址')
+    return
+  }
+  try {
+    await navigator.clipboard.writeText(txt)
+    ElMessage.success(`已复制：${txt}`)
+  } catch {
+    ElMessage.info(txt)
+  }
+}
+
+const setRenewStatus = async (row, nextStatus) => {
+  try {
+    const res = await axios.patch(`/api/v1/cmdb/cloud/resources/${row.id}/renew-status`, { renew_status: nextStatus }, { headers: headers() })
+    if (res.data?.code === 0) {
+      row.renew_status = nextStatus
+      if (detailResource.value?.id === row.id) detailResource.value.renew_status = nextStatus
+      const target = resources.value.find((r) => r.id === row.id)
+      if (target) target.renew_status = nextStatus
+      ElMessage.success('续费状态已更新')
+      fetchResources(true)
+      fetchProjects()
+    }
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e, '更新续费状态失败'))
+  }
+}
+
+const saveDrawerMeta = async () => {
+  if (!detailResource.value) return
+  savingDrawerMeta.value = true
+  try {
+    const res = await axios.patch(
+      `/api/v1/cmdb/cloud/resources/${detailResource.value.id}/remark`,
+      { remark: drawerRemark.value, project: drawerProject.value },
+      { headers: headers() }
+    )
+    if (res.data?.code === 0) {
+      const updated = res.data.data
+      detailResource.value.project = updated?.project ?? drawerProject.value
+      detailResource.value.remark = updated?.remark ?? drawerRemark.value
+      const target = resources.value.find((r) => r.id === detailResource.value.id)
+      if (target) {
+        target.project = detailResource.value.project
+        target.remark = detailResource.value.remark
+      }
+      ElMessage.success('项目与备注已保存')
+      fetchProjects()
+    }
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e, '保存失败'))
+  } finally {
+    savingDrawerMeta.value = false
+  }
+}
+
+const handleRebootResource = async (row) => {
+  try {
+    const { value } = await ElMessageBox.prompt(
+      `危险操作：请输入实例名称「${row.name}」以确认向阿里云发送重启指令`,
+      '受控重启 ECS 实例',
+      { confirmButtonText: '确认重启', cancelButtonText: '取消', inputPlaceholder: row.name, type: 'warning' }
+    )
+    if (String(value || '').trim() !== String(row.name || '').trim()) {
+      ElMessage.warning('输入的实例名称不一致，已取消重启')
+      return
+    }
+    rebooting.value = true
+    const res = await axios.post(
+      `/api/v1/cmdb/cloud/resources/${row.id}/reboot`,
+      { confirm_name: value, force_stop: false },
+      { headers: headers() }
+    )
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || '重启指令已发送')
+    }
+  } catch (e) {
+    if (e !== 'cancel' && e !== 'close') {
+      ElMessage.error(getErrorMessage(e, '重启失败'))
+    }
+  } finally {
+    rebooting.value = false
+  }
+}
+
+const openAdoptDialog = async (targets) => {
+  const ecsOnly = (targets || []).filter((r) => String(r.category || r.type || '').toLowerCase() === 'ecs')
+  if (ecsOnly.length === 0) {
+    ElMessage.warning('请至少选择 1 台 ECS 云服务器')
+    return
+  }
+  adoptTargets.value = ecsOnly
+  adoptDialogVisible.value = true
+  try {
+    const [credRes, grpRes] = await Promise.all([
+      axios.get('/api/v1/cmdb/credentials', { headers: headers() }),
+      axios.get('/api/v1/cmdb/groups', { headers: headers() })
+    ])
+    hostCredentials.value = credRes.data?.data || []
+    hostGroups.value = grpRes.data?.data || []
+  } catch {}
+}
+
+const submitAdoptHosts = async () => {
+  adopting.value = true
+  try {
+    const res = await axios.post('/api/v1/cmdb/cloud/resources/adopt-hosts', {
+      resource_ids: adoptTargets.value.map((r) => r.id),
+      credential_id: adoptForm.credential_id,
+      group_id: adoptForm.group_id,
+      ssh_port: adoptForm.ssh_port,
+      ip_prefer: adoptForm.ip_prefer,
+      sync_jump: adoptForm.sync_jump
+    }, { headers: headers() })
+    if (res.data?.code === 0) {
+      adoptDialogVisible.value = false
+      ElMessage.success(res.data.message || '已成功纳管到主机管理')
+      try {
+        await ElMessageBox.confirm('已成功写入 CMDB 主机管理与堡垒机，是否立即前往「主机管理」连接 WebSSH？', '纳管成功', {
+          confirmButtonText: '前往主机管理',
+          cancelButtonText: '留在本页',
+          type: 'success'
+        })
+        router.push('/host')
+      } catch {}
+    }
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e, '一键纳管失败'))
+  } finally {
+    adopting.value = false
+  }
+}
+
+const openNotifyDialog = async () => {
+  notifyLoading.value = true
+  try {
+    const res = await axios.post('/api/v1/cmdb/cloud/expiring-notify', { days: 30, dry_run: true }, { headers: headers() })
+    if (res.data?.code === 0 && res.data.data) {
+      notifyPreviewData.value = res.data.data
+      notifyDialogVisible.value = true
+    }
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e, '生成到期预警预览失败'))
+  } finally {
+    notifyLoading.value = false
+  }
+}
+
+const copyNotifyMarkdown = async () => {
+  try {
+    await navigator.clipboard.writeText(notifyPreviewData.value.preview_markdown || '')
+    ElMessage.success('已复制续费预警文案')
+  } catch {
+    ElMessage.warning('请手动复制文本框内容')
+  }
+}
+
+const sendNotifyNow = async () => {
+  notifySending.value = true
+  try {
+    const res = await axios.post('/api/v1/cmdb/cloud/expiring-notify', { days: 30, dry_run: false }, { headers: headers() })
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || '推送完成')
+      if (res.data.data) notifyPreviewData.value = res.data.data
+    }
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e, '推送失败'))
+  } finally {
+    notifySending.value = false
+  }
+}
+
 watch(activeTab, (val) => {
   if (val === 'accounts') {
     fetchAccounts()
+  } else if (val === 'projects') {
+    fetchProjects()
   } else {
     fetchResources()
   }
@@ -1898,18 +2433,32 @@ watch(activeTab, (val) => {
 
 const runSilentHotRefresh = () => {
   if (!autoRefreshEnabled.value) return
-  // 编辑备注、弹窗打开或正在同步时暂停自动刷新，避免打断操作
-  if (editingRemarkId.value || dialogVisible.value || importVisible.value || batchSyncing.value) return
+  if (editingRemarkId.value || dialogVisible.value || importVisible.value || batchSyncing.value || detailDrawerVisible.value || adoptDialogVisible.value || notifyDialogVisible.value) return
   if (activeTab.value === 'accounts') {
     fetchAccounts(true)
+  } else if (activeTab.value === 'projects') {
+    fetchProjects()
   } else {
     fetchResources(true)
   }
 }
 
 onMounted(async () => {
-  await fetchAccounts()
-  await fetchResources()
+  const qTab = String(route.query?.tab || '')
+  if (qTab === 'resources' || qTab === 'projects' || qTab === 'accounts') {
+    activeTab.value = qTab
+  }
+  if (route.query?.expire) {
+    resourceFilters.expire_status = String(route.query.expire)
+    resourceFilters.sort = 'expired_asc'
+  }
+  if (route.query?.project) {
+    resourceFilters.project = String(route.query.project)
+  }
+  if (route.query?.keyword) {
+    resourceFilters.keyword = String(route.query.keyword)
+  }
+  await Promise.all([fetchAccounts(), fetchResources(), fetchProjects()])
   hotRefreshTimer = setInterval(runSilentHotRefresh, 30000)
 })
 
@@ -2229,7 +2778,77 @@ onUnmounted(() => {
 .tbl-action.is-del:hover { background: rgba(244, 63, 94, 0.11); border-color: rgba(244, 63, 94, 0.22); }
 
 .res-name { font-weight: 600; color: var(--el-text-color-primary); line-height: 1.4; }
-.res-id { font-size: 11.5px; color: var(--el-text-color-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 1px; }
+.res-name.is-clickable { cursor: pointer; transition: color 0.16s ease; }
+.res-name.is-clickable:hover { color: #0a7aff; text-decoration: underline; text-underline-offset: 2px; }
+.res-id { font-size: 11.5px; color: var(--el-text-color-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 1px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.res-proj-chip { font-family: var(--font-sans); font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: rgba(10, 122, 255, 0.1); color: #0a7aff; }
+
+/* 项目视图卡片 */
+.project-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.project-toolbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.project-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.project-card {
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--glass-bg, #ffffff);
+  border: 1px solid var(--glass-hairline, rgba(15, 23, 42, 0.08));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 4px 14px rgba(15, 23, 42, 0.04);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s ease, box-shadow 0.22s ease;
+}
+.project-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(10, 122, 255, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 12px 26px rgba(10, 122, 255, 0.11);
+}
+.project-card.has-risk { border-color: rgba(244, 63, 94, 0.26); }
+.project-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.project-name-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.project-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.project-dot.is-brand { background: #0a7aff; box-shadow: 0 0 8px rgba(10, 122, 255, 0.55); }
+.project-dot.is-muted { background: #94a3b8; }
+.project-name { font-size: 14.5px; font-weight: 700; color: var(--el-text-color-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-total-pill { padding: 2px 10px; border-radius: 999px; background: rgba(10, 122, 255, 0.1); color: #0a7aff; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.project-cats { display: flex; flex-wrap: wrap; gap: 6px; }
+.pcat-pill { padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: rgba(100, 116, 139, 0.1); color: #475569; }
+.pcat-pill.is-ecs { background: rgba(10, 122, 255, 0.1); color: #0a7aff; }
+.pcat-pill.is-rds { background: rgba(16, 185, 129, 0.11); color: #059669; }
+.pcat-pill.is-slb { background: rgba(99, 102, 241, 0.11); color: #4f46e5; }
+.pcat-pill.is-oss { background: rgba(245, 158, 11, 0.12); color: #b45309; }
+.pcat-pill.is-redis { background: rgba(244, 63, 94, 0.11); color: #e11d48; }
+.pcat-pill.is-domain { background: rgba(6, 182, 212, 0.12); color: #0891b2; }
+.project-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--glass-hairline, rgba(15, 23, 42, 0.06)); }
+.prisk-badge { padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.prisk-badge.is-red { background: rgba(244, 63, 94, 0.12); color: #e11d48; }
+.prisk-badge.is-amber { background: rgba(245, 158, 11, 0.14); color: #b45309; }
+.prisk-badge.is-ok { background: rgba(16, 185, 129, 0.11); color: #059669; }
+.project-link-cta { font-size: 12px; font-weight: 600; color: #0a7aff; }
+
+/* 详情抽屉 */
+.detail-drawer-body { display: flex; flex-direction: column; gap: 16px; }
+.detail-hero {
+  padding: 16px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(10, 122, 255, 0.07) 0%, rgba(99, 102, 241, 0.06) 100%);
+  border: 1px solid rgba(10, 122, 255, 0.14);
+}
+.detail-hero-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.detail-hero-name { font-size: 17px; font-weight: 700; color: var(--el-text-color-primary); word-break: break-word; }
+.detail-hero-id { font-size: 12px; color: var(--el-text-color-secondary); font-family: var(--font-mono); margin-top: 2px; }
+.detail-quick-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.detail-section { padding: 14px; border-radius: 16px; background: var(--glass-bg, rgba(255, 255, 255, 0.65)); border: 1px solid var(--glass-hairline, rgba(15, 23, 42, 0.08)); }
+.detail-section-title { font-size: 13px; font-weight: 700; color: var(--el-text-color-primary); margin-bottom: 10px; }
+.renew-btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+
+@media (max-width: 1180px) {
+  .project-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  .project-grid { grid-template-columns: 1fr; }
+}
 .ip-line { font-size: 12.5px; line-height: 1.55; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; display: flex; align-items: center; gap: 5px; }
 .ip-badge {
   display: inline-flex;

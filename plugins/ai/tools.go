@@ -72,6 +72,24 @@ func (s *AIService) availableToolsForScope(scope string) []aiToolDefinition {
 			Scopes:      []string{"delivery", "general"},
 			Run:         s.toolGetRecentWorkflowRuns,
 		},
+		{
+			Name:        "get_cloud_expiring_report",
+			Description: "查询多云资产（ECS/RDS/OSS/域名/Redis/SLB）临期与已过期清单。参数可选: days。",
+			Scopes:      []string{"asset", "general"},
+			Run:         s.toolGetCloudExpiringReport,
+		},
+		{
+			Name:        "get_cloud_project_summary",
+			Description: "按项目/业务线维度聚合统计全部云资源分布与临期风险。",
+			Scopes:      []string{"asset", "general"},
+			Run:         s.toolGetCloudProjectSummary,
+		},
+		{
+			Name:        "search_cloud_resources",
+			Description: "按关键字（名称/IP/系统版本如CentOS 6.5/项目/备注）或分类（ecs/rds/oss/slb/domain/redis）检索真实云资源。参数: query, category, limit。",
+			Scopes:      []string{"asset", "general"},
+			Run:         s.toolSearchCloudResources,
+		},
 	}
 
 	allowed := make([]aiToolDefinition, 0)

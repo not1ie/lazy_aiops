@@ -90,6 +90,8 @@ func (p *MonitorPlugin) RegisterRoutes(g *gin.RouterGroup) {
 	g.GET("/metrics/realtime", h.GetRealtimeMetrics)
 	g.GET("/metrics/history", h.GetMetricsHistory)
 	g.GET("/servers", h.GetServerMetrics)
+	g.GET("/hosts/ssh-metrics", h.GetSSHHostMetrics)
+	g.POST("/hosts/ssh-collect", h.TriggerSSHHostCollect)
 	g.GET("/chart", h.GetChartData)
 
 	// Prometheus / Pushgateway

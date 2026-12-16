@@ -107,8 +107,19 @@ func (s *AIService) Chat(req *ChatRequest, userID string) (*ChatResponse, error)
 	if toolContext != "" {
 		systemPrompt += "\n\n" + toolContext
 	}
+	if cloudSnapshot := s.buildLiveCloudAssetPromptSnapshot(req.Message); cloudSnapshot != "" {
+		systemPrompt += "\n\n以下为平台实时 CMDB 多云资产库真实数据（请直接基于此数据作答，切勿编造）：\n" + cloudSnapshot
+	}
 
 	reply, tokens, err := s.core.AI.CallLLM(systemPrompt, messages)
+	if err != nil {
+		if localReply, localTraces, ok := s.tryLocalAssetIntelligenceReply(req.Message); ok {
+			reply = localReply
+			tokens = 0
+			toolTraces = append(toolTraces, localTraces...)
+			err = nil
+		}
+	}
 	if err != nil {
 		return nil, err
 	}

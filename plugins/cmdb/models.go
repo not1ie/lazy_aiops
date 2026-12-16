@@ -184,7 +184,9 @@ type CloudResource struct {
 	ExpiredAt    *time.Time    `gorm:"index" json:"expired_at,omitempty"`
 	SyncedAt     *time.Time    `json:"synced_at,omitempty"`
 	Tags         string        `gorm:"size:512" json:"tags"`
+	Project      string        `gorm:"size:128;index" json:"project"`
 	Remark       string        `gorm:"size:512" json:"remark"`
+	RenewStatus  string        `gorm:"size:32;index" json:"renew_status"` // "", renewed, ignored
 	Extra        string        `gorm:"type:text" json:"extra,omitempty"`
 	ExpireDays   *int          `gorm:"-" json:"expire_days,omitempty"`
 	ExpireStatus string        `gorm:"-" json:"expire_status"` // expired, expiring_7, expiring_30, normal, none

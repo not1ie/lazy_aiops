@@ -19,8 +19,18 @@
     >
       <template #title>
         <div class="prom-setup-row">
-          <span>尚未接入 Prometheus 监控数据源，当前仅展示空态面板。配置地址后将自动加载主机指标与趋势图。</span>
-          <el-button size="small" type="primary" @click="router.push('/monitor/metrics')">前往配置数据源 →</el-button>
+          <span>
+            尚未接入 Prometheus 数据源（当前已自动启用 <strong>SSH 轻量采集兜底</strong>，CMDB 主机 {{ sshMeta.total_cmdb_hosts }} 台 / 已采回 {{ sshMeta.collected_count }} 台）。
+          </span>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <el-button size="small" type="primary" :loading="sshCollecting" @click="triggerSSHCollect">
+              SSH 轻量采集（免 Prometheus）
+            </el-button>
+            <el-button v-if="sshMeta.total_cmdb_hosts === 0" size="small" type="success" plain @click="router.push('/cmdb/cloud?tab=resources')">
+              去云资源一键纳管主机 →
+            </el-button>
+            <el-button size="small" @click="router.push('/monitor/metrics')">配置 Prometheus</el-button>
+          </div>
         </div>
       </template>
     </el-alert>
@@ -200,6 +210,8 @@ const route = useRoute()
 const router = useRouter()
 const { isDark } = useTheme()
 const promConfigured = ref(true)
+const sshCollecting = ref(false)
+const sshMeta = ref({ total_cmdb_hosts: 0, cred_cmdb_hosts: 0, collected_count: 0 })
 
 watch(isDark, () => {
   // Dispose all existing chart instances to recreate them with the correct theme
@@ -870,12 +882,61 @@ const checkPromConfigured = async () => {
   }
 }
 
+const applySSHHostsToTable = (hosts) => {
+  rows.value = (hosts || []).map((h) => ({
+    instance: h.ip || h.hostname || h.host_id || '-',
+    cpu: Number(h.cpu_usage || h.cpu || 0).toFixed(2),
+    memory: Number(h.mem_usage || h.memory || 0).toFixed(2),
+    disk: Number(h.disk_usage || h.disk || 0).toFixed(2),
+    load1: Number(h.load_avg1 || h.load1 || 0).toFixed(2),
+    network: Number(h.net_mbps || 0).toFixed(2),
+    uptime: h.uptime || (h.status === 'online' ? '在线 (SSH)' : '-')
+  }))
+  instances.value = rows.value.map((r) => r.instance)
+  nextTick(renderTopCharts)
+}
+
+const fetchSSHMetrics = async () => {
+  try {
+    const res = await axios.get('/api/v1/monitor/hosts/ssh-metrics', { headers: authHeaders() })
+    if (res.data?.code === 0 && res.data.data) {
+      sshMeta.value = {
+        total_cmdb_hosts: res.data.data.total_cmdb_hosts || 0,
+        cred_cmdb_hosts: res.data.data.cred_cmdb_hosts || 0,
+        collected_count: res.data.data.collected_count || 0
+      }
+      applySSHHostsToTable(res.data.data.hosts || [])
+    }
+  } catch {}
+}
+
+const triggerSSHCollect = async () => {
+  sshCollecting.value = true
+  try {
+    const res = await axios.post('/api/v1/monitor/hosts/ssh-collect', {}, { headers: authHeaders() })
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || 'SSH 采集完成')
+      if (res.data.data) {
+        sshMeta.value = {
+          total_cmdb_hosts: res.data.data.total_cmdb_hosts || 0,
+          cred_cmdb_hosts: res.data.data.cred_cmdb_hosts || 0,
+          collected_count: res.data.data.collected_count || 0
+        }
+        applySSHHostsToTable(res.data.data.hosts || [])
+      }
+    }
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, 'SSH 轻量采集失败'))
+  } finally {
+    sshCollecting.value = false
+  }
+}
+
 const refreshAll = async () => {
   await nextTick()
   const ok = await checkPromConfigured()
   if (!ok) {
-    rows.value = []
-    instances.value = []
+    await fetchSSHMetrics()
     return
   }
   await fetchInstances()

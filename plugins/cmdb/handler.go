@@ -3453,17 +3453,24 @@ func (h *HostHandler) ListCloudResources(c *gin.Context) {
 	if accountID := strings.TrimSpace(c.Query("account_id")); accountID != "" {
 		baseQuery = baseQuery.Where("account_id = ?", accountID)
 	}
+	if project := strings.TrimSpace(c.Query("project")); project != "" {
+		if project == "__unassigned__" || project == "未归类项目" {
+			baseQuery = baseQuery.Where("(project = '' OR project IS NULL)")
+		} else {
+			baseQuery = baseQuery.Where("(project = ? OR (project = '' AND remark LIKE ?))", project, project+"%")
+		}
+	}
 	if keyword := strings.TrimSpace(c.Query("keyword")); keyword != "" {
 		like := "%" + keyword + "%"
 		baseQuery = baseQuery.Where(
-			"name LIKE ? OR resource_id LIKE ? OR ip LIKE ? OR public_ip LIKE ? OR private_ip LIKE ? OR endpoint LIKE ? OR spec LIKE ? OR os_or_engine LIKE ? OR tags LIKE ? OR remark LIKE ?",
-			like, like, like, like, like, like, like, like, like, like,
+			"name LIKE ? OR resource_id LIKE ? OR ip LIKE ? OR public_ip LIKE ? OR private_ip LIKE ? OR endpoint LIKE ? OR spec LIKE ? OR os_or_engine LIKE ? OR tags LIKE ? OR remark LIKE ? OR project LIKE ?",
+			like, like, like, like, like, like, like, like, like, like, like,
 		)
 	}
 
 	// 计算当前账号/关键词下的全部分类统计与过期预警数（必须先 Session 克隆，避免 Select 污染 baseQuery）
 	var allForSummary []CloudResource
-	_ = baseQuery.Session(&gorm.Session{}).Select("id, type, category, expired_at").Find(&allForSummary).Error
+	_ = baseQuery.Session(&gorm.Session{}).Select("id, type, category, expired_at, renew_status").Find(&allForSummary).Error
 	byCategory := map[string]int{
 		"ecs":    0,
 		"rds":    0,
@@ -3483,6 +3490,9 @@ func (h *HostHandler) ListCloudResources(c *gin.Context) {
 			cat = "other"
 		}
 		byCategory[cat]++
+		if allForSummary[i].RenewStatus == "renewed" || allForSummary[i].RenewStatus == "ignored" {
+			continue
+		}
 		switch allForSummary[i].ExpireStatus {
 		case "expired":
 			expiredCount++
@@ -3699,7 +3709,9 @@ func (h *HostHandler) UpdateCloudResource(c *gin.Context) {
 		"charge_type":  normalizeChargeType(req.ChargeType),
 		"expired_at":   req.ExpiredAt,
 		"tags":         req.Tags,
+		"project":      strings.TrimSpace(req.Project),
 		"remark":       req.Remark,
+		"renew_status": strings.TrimSpace(req.RenewStatus),
 	}
 	if err := h.db.Model(&resource).Updates(updates).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
@@ -3719,14 +3731,25 @@ func (h *HostHandler) UpdateCloudResourceRemark(c *gin.Context) {
 		return
 	}
 	var req struct {
-		Remark string `json:"remark"`
+		Remark  string  `json:"remark"`
+		Project *string `json:"project"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "参数错误"})
 		return
 	}
 	remark := strings.TrimSpace(req.Remark)
-	if err := h.db.Model(&resource).Update("remark", remark).Error; err != nil {
+	updates := map[string]interface{}{"remark": remark}
+	if req.Project != nil {
+		updates["project"] = strings.TrimSpace(*req.Project)
+		resource.Project = strings.TrimSpace(*req.Project)
+	} else if strings.TrimSpace(resource.Project) == "" && remark != "" {
+		if inferred := inferProjectFromText(remark, resource.Name); inferred != "" {
+			updates["project"] = inferred
+			resource.Project = inferred
+		}
+	}
+	if err := h.db.Model(&resource).Updates(updates).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
 		return
 	}

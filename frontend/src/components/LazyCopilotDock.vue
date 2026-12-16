@@ -36,12 +36,13 @@
           </el-button>
         </div>
 
-        <!-- 常用 SRE 运维快捷动作栏 -->
+        <!-- 常用 SRE 运维快捷动作栏（直连真实 CMDB 资产库与监控） -->
         <div class="sre-quick-actions">
+          <el-button size="small" type="danger" plain @click="applyPrompt('帮我整理14天内到期的所有云资源清单，按项目分类并生成发给财务的续费通知文案')">📅 临期续费清单</el-button>
+          <el-button size="small" type="warning" plain @click="applyPrompt('盘点当前所有 CentOS 6.5 和 MySQL 5.6 老旧停服系统实例及所属项目')">🐧 老旧系统盘点</el-button>
+          <el-button size="small" type="primary" plain @click="applyPrompt('按项目维度汇总全部云资源分布（ECS/RDS/OSS/SLB/域名）')">📦 项目资产总览</el-button>
           <el-button size="small" type="success" plain @click="runQuickInspection">🏥 全系统体检</el-button>
-          <el-button size="small" type="warning" plain @click="runQuickAlerts">🚨 未恢复告警</el-button>
-          <el-button size="small" type="danger" plain @click="runQuickOfflineHosts">🖥️ 离线主机排查</el-button>
-          <el-button size="small" type="info" plain @click="applyPrompt('生成常用的 Linux 系统性能排障与 Nginx/Docker 运维指令')">💻 常用指令</el-button>
+          <el-button size="small" type="info" plain @click="runQuickAlerts">🚨 未恢复告警</el-button>
         </div>
 
         <!-- 消息列表 -->
@@ -58,6 +59,7 @@
                 <div v-else class="text-markdown" v-html="renderMarkdown(msg.text)"></div>
                 <div v-if="msg.role === 'assistant' && msg.text" class="msg-actions">
                   <el-button link size="small" type="primary" @click="copyText(msg.text)">📋 复制文本</el-button>
+                  <el-button link size="small" type="success" @click="exportMarkdown(msg.text)">⬇️ 导出 MD</el-button>
                 </div>
               </div>
             </div>
@@ -285,6 +287,17 @@ const copyText = (text) => {
   }
 }
 
+const exportMarkdown = (text) => {
+  const blob = new Blob([text || ''], { type: 'text/markdown;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `lazyops-copilot-${new Date().toISOString().slice(0, 10)}.md`
+  a.click()
+  URL.revokeObjectURL(url)
+  ElMessage.success('已导出 Markdown 报告')
+}
+
 const sendMessage = async () => {
   const text = inputMsg.value.trim()
   if (!text || loading.value) return
@@ -299,6 +312,7 @@ const sendMessage = async () => {
     try {
       const chatRes = await axios.post('/api/v1/ai/chat', {
         message: text,
+        auto_context: true,
         context_hint: { path: currentRoutePath.value }
       }, { headers: authHeaders() })
       if (chatRes.data?.code === 0 && chatRes.data?.data?.reply) {

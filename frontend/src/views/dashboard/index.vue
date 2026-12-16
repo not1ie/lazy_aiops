@@ -53,6 +53,77 @@
       </div>
     </div>
 
+    <!-- Cloud Asset Expiration Risk Radar (Feature 2) -->
+    <div v-if="cloudExpiry.total_resources > 0" class="apple-card expiry-radar-card">
+      <div class="expiry-radar-head">
+        <div class="expiry-radar-title-group">
+          <span class="radar-pulse-dot" :class="{ 'is-critical': cloudExpiry.expired_count > 0 || cloudExpiry.expiring_7_count > 0 }"></span>
+          <span class="expiry-radar-title">云资产到期风险雷达</span>
+          <div class="expiry-stat-pills">
+            <span v-if="cloudExpiry.expired_count > 0" class="exp-stat-pill is-red" @click="go('/cmdb/cloud?tab=resources&expire=expired')">
+              已过期 {{ cloudExpiry.expired_count }}
+            </span>
+            <span class="exp-stat-pill is-red" @click="go('/cmdb/cloud?tab=resources&expire=expiring_7')">
+              7天内高危 {{ cloudExpiry.expiring_7_count }}
+            </span>
+            <span class="exp-stat-pill is-amber" @click="go('/cmdb/cloud?tab=resources&expire=alert')">
+              30天内临期 {{ cloudExpiry.expiring_30_count }}
+            </span>
+            <span v-if="cloudExpiry.ssl_expiring_count > 0" class="exp-stat-pill is-indigo" @click="go('/domain/ssl')">
+              SSL 临期 {{ cloudExpiry.ssl_expiring_count }}
+            </span>
+          </div>
+        </div>
+        <div class="expiry-radar-actions">
+          <el-button size="small" type="warning" plain :loading="expiryNotifyLoading" @click="openExpiryNotifyPreview">
+            推送到期预警
+          </el-button>
+          <el-button link type="primary" @click="go('/cmdb/cloud?tab=resources&expire=alert')">
+            查看全部临期 →
+          </el-button>
+        </div>
+      </div>
+
+      <div v-if="cloudExpiry.urgent_items && cloudExpiry.urgent_items.length > 0" class="expiry-urgent-grid">
+        <div
+          v-for="item in cloudExpiry.urgent_items.slice(0, 6)"
+          :key="item.id"
+          class="expiry-urgent-item"
+          @click="go(`/cmdb/cloud?tab=resources&keyword=${encodeURIComponent(item.name)}`)"
+        >
+          <div class="urgent-top">
+            <el-tag size="small" :type="item.category === 'rds' ? 'success' : 'primary'">{{ (item.category || item.type || 'CLOUD').toUpperCase() }}</el-tag>
+            <span class="urgent-name" :title="item.name">{{ item.name }}</span>
+            <span class="urgent-days-badge" :class="(item.expire_days ?? 99) <= 7 ? 'is-red' : 'is-amber'">
+              {{ (item.expire_days ?? 0) < 0 ? `已过期 ${Math.abs(item.expire_days)}天` : (item.expire_days === 0 ? '今日到期' : `剩余 ${item.expire_days}天`) }}
+            </span>
+          </div>
+          <div class="urgent-meta">
+            <span class="urgent-proj">{{ item.project || item.remark || '未归类项目' }}</span>
+            <span class="urgent-date">{{ String(item.expired_at || '').slice(0, 10) }}</span>
+          </div>
+        </div>
+      </div>
+      <div v-else class="expiry-all-safe">🎉 当前 30 天内无高危到期云资源，续费状态健康。</div>
+    </div>
+
+    <!-- Expiry Notification Preview Dialog -->
+    <el-dialog append-to-body v-model="expiryNotifyVisible" title="资产到期预警推送（钉钉 / 飞书 / 企微）" width="660px">
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        :title="`已汇总未来 30 天内 ${expiryNotifyData.alert_count || 0} 项临期资产，检测到 ${expiryNotifyData.channels_found || 0} 个已启用通知渠道。`"
+        style="margin-bottom: 12px;"
+      />
+      <el-input v-model="expiryNotifyData.preview_markdown" type="textarea" :rows="11" readonly />
+      <template #footer>
+        <el-button @click="copyExpiryMarkdown">复制续费文案</el-button>
+        <el-button @click="go('/notify/channels')">配置通知渠道</el-button>
+        <el-button type="primary" :loading="expiryNotifySending" @click="sendExpiryNotifyNow">立即推送通知</el-button>
+      </template>
+    </el-dialog>
+
     <!-- SRE SLA MTTR/MTTD Metric Row -->
     <div class="apple-card" style="margin-bottom: 20px; padding: 20px; border-radius: 16px; background: linear-gradient(135deg, rgba(99, 102, 241, 0.05) 0%, rgba(6, 182, 212, 0.05) 100%); border: 1px solid rgba(99, 102, 241, 0.15);">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
@@ -386,6 +457,70 @@ const dockerHosts = ref([])
 const k8sClusters = ref([])
 const quality = ref({ trust_score: 100, trust_grade: 'A', summary: '', action_hints: [] })
 const isSqlite = ref(false)
+const cloudExpiry = ref({
+  total_resources: 0,
+  expired_count: 0,
+  expiring_7_count: 0,
+  expiring_30_count: 0,
+  total_alert_count: 0,
+  ssl_expiring_count: 0,
+  urgent_items: []
+})
+const expiryNotifyVisible = ref(false)
+const expiryNotifyLoading = ref(false)
+const expiryNotifySending = ref(false)
+const expiryNotifyData = ref({ preview_markdown: '', alert_count: 0, channels_found: 0 })
+
+const fetchCloudExpiry = async () => {
+  try {
+    const res = await axios.get('/api/v1/cmdb/cloud/expiring-summary', {
+      headers: authHeaders(),
+      params: { days: 30, limit: 6 }
+    })
+    if (res.data?.code === 0 && res.data.data) {
+      cloudExpiry.value = res.data.data
+    }
+  } catch (e) {}
+}
+
+const openExpiryNotifyPreview = async () => {
+  expiryNotifyLoading.value = true
+  try {
+    const res = await axios.post('/api/v1/cmdb/cloud/expiring-notify', { days: 30, dry_run: true }, { headers: authHeaders() })
+    if (res.data?.code === 0 && res.data.data) {
+      expiryNotifyData.value = res.data.data
+      expiryNotifyVisible.value = true
+    }
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || '生成到期预警预览失败')
+  } finally {
+    expiryNotifyLoading.value = false
+  }
+}
+
+const copyExpiryMarkdown = async () => {
+  try {
+    await navigator.clipboard.writeText(expiryNotifyData.value.preview_markdown || '')
+    ElMessage.success('已复制续费预警文案，可直接粘贴发给财务或运维群')
+  } catch {
+    ElMessage.warning('请手动选中文本框内容复制')
+  }
+}
+
+const sendExpiryNotifyNow = async () => {
+  expiryNotifySending.value = true
+  try {
+    const res = await axios.post('/api/v1/cmdb/cloud/expiring-notify', { days: 30, dry_run: false }, { headers: authHeaders() })
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || '推送完成')
+      if (res.data.data) expiryNotifyData.value = res.data.data
+    }
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || '推送失败')
+  } finally {
+    expiryNotifySending.value = false
+  }
+}
 
 const go = p => router.push(p)
 const fmtRel = v => { if(!v) return ''; const d = Math.floor((Date.now()-new Date(v).getTime())/1000); if(d<60) return '刚刚'; if(d<3600) return Math.floor(d/60)+'分钟前'; if(d<86400) return Math.floor(d/3600)+'小时前'; return Math.floor(d/86400)+'天前' }
@@ -488,9 +623,10 @@ let refreshTimer = null
 onMounted(()=>{
   fetchData()
   fetchSLAStats()
+  fetchCloudExpiry()
   updateClock()
   timer=setInterval(updateClock,1000)
-  refreshTimer=setInterval(()=>{ if(autoRefresh.value) fetchData() },30000)
+  refreshTimer=setInterval(()=>{ if(autoRefresh.value) { fetchData(); fetchCloudExpiry() } },30000)
 })
 onUnmounted(()=> {
   clearInterval(timer)
@@ -580,6 +716,137 @@ html[data-theme='dark'] .apple-card {
 html[data-theme='dark'] .apple-card:hover {
   border-color: rgba(255, 255, 255, 0.12);
   box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+}
+
+/* Cloud Asset Expiration Risk Radar */
+.expiry-radar-card {
+  margin-bottom: 20px;
+  padding: 18px 20px;
+  background: linear-gradient(135deg, rgba(244, 63, 94, 0.045) 0%, rgba(245, 158, 11, 0.04) 55%, rgba(10, 122, 255, 0.04) 100%);
+  border: 1px solid rgba(244, 63, 94, 0.16);
+}
+.expiry-radar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.expiry-radar-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.radar-pulse-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.65);
+}
+.radar-pulse-dot.is-critical {
+  background: #f43f5e;
+  box-shadow: 0 0 10px rgba(244, 63, 94, 0.8);
+}
+.expiry-radar-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--el-text-color-primary);
+}
+.expiry-stat-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.exp-stat-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.18s ease;
+}
+.exp-stat-pill:hover { transform: translateY(-1px); }
+.exp-stat-pill.is-red { background: rgba(244, 63, 94, 0.12); color: #e11d48; }
+.exp-stat-pill.is-amber { background: rgba(245, 158, 11, 0.14); color: #b45309; }
+.exp-stat-pill.is-indigo { background: rgba(99, 102, 241, 0.12); color: #4f46e5; }
+.expiry-radar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.expiry-urgent-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.expiry-urgent-item {
+  padding: 11px 13px;
+  border-radius: 14px;
+  background: var(--glass-bg-heavy);
+  border: 1px solid var(--glass-hairline);
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.expiry-urgent-item:hover {
+  transform: translateY(-2px);
+  border-color: rgba(10, 122, 255, 0.36);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06);
+}
+.urgent-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 6px;
+}
+.urgent-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--el-text-color-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.urgent-days-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.urgent-days-badge.is-red { background: #f43f5e; color: #ffffff; }
+.urgent-days-badge.is-amber { background: rgba(245, 158, 11, 0.16); color: #b45309; }
+.urgent-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--el-text-color-secondary);
+}
+.urgent-proj {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.urgent-date {
+  font-family: var(--font-mono);
+  flex-shrink: 0;
+}
+.expiry-all-safe {
+  font-size: 13px;
+  color: #059669;
+  font-weight: 600;
+}
+@media (max-width: 1100px) {
+  .expiry-urgent-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* KPI Card layouts */

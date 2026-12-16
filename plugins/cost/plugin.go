@@ -36,11 +36,12 @@ func (p *CostPlugin) Migrate() error {
 }
 
 func (p *CostPlugin) RegisterRoutes(r *gin.RouterGroup) {
-	p.handler = NewCostHandler(p.core.DB)
+	p.handler = NewCostHandler(p.core.DB, p.core.Config.JWT.Secret)
 
 	// 账号管理
 	r.GET("/accounts", p.handler.ListAccounts)
 	r.POST("/accounts", p.handler.CreateAccount)
+	r.POST("/accounts/batch-sync", p.handler.BatchSyncCost)
 	r.PUT("/accounts/:id", p.handler.UpdateAccount)
 	r.DELETE("/accounts/:id", p.handler.DeleteAccount)
 	r.POST("/accounts/:id/sync", p.handler.SyncCost)

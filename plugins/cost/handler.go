@@ -16,7 +16,8 @@ import (
 )
 
 type CostHandler struct {
-	db *gorm.DB
+	db        *gorm.DB
+	secretKey string
 }
 
 type mockCostProduct struct {
@@ -25,16 +26,24 @@ type mockCostProduct struct {
 	BaseAmount float64
 }
 
-func NewCostHandler(db *gorm.DB) *CostHandler {
-	return &CostHandler{db: db}
+func NewCostHandler(db *gorm.DB, secretKey ...string) *CostHandler {
+	sk := ""
+	if len(secretKey) > 0 {
+		sk = secretKey[0]
+	}
+	return &CostHandler{db: db, secretKey: sk}
 }
 
-// ListAccounts 账号列表
+// ListAccounts 账号列表（共享 CMDB 云账号表，响应脱敏 AK/SK）
 func (h *CostHandler) ListAccounts(c *gin.Context) {
 	var accounts []CloudAccount
-	if err := h.db.Find(&accounts).Error; err != nil {
+	if err := h.db.Order("updated_at DESC").Find(&accounts).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
 		return
+	}
+	for i := range accounts {
+		accounts[i].AccessKey = ""
+		accounts[i].SecretKey = ""
 	}
 	c.JSON(http.StatusOK, gin.H{"code": 0, "data": accounts})
 }
@@ -117,65 +126,24 @@ func (h *CostHandler) SyncCost(c *gin.Context) {
 		return
 	}
 
-	products := buildMockProducts(account.Provider)
-	if len(products) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "未支持的云厂商类型"})
+	cnt, mode, warning, syncErr := h.syncSingleAccountCost(account, startDate, endDate)
+	if syncErr != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": syncErr.Error()})
 		return
 	}
 
-	records := make([]CostRecord, 0, len(products)*32)
-	for day := startDate; !day.After(endDate); day = day.AddDate(0, 0, 1) {
-		for idx, product := range products {
-			amount := mockDailyCost(account.ID, day, product.Code, product.BaseAmount)
-			resourceID := fmt.Sprintf("%s-%s-%02d", strings.ToLower(product.Code), shortHash(account.ID), idx+1)
-			records = append(records, CostRecord{
-				AccountID:    account.ID,
-				AccountName:  account.Name,
-				Provider:     account.Provider,
-				ProductCode:  product.Code,
-				ProductName:  product.Name,
-				ResourceID:   resourceID,
-				ResourceName: fmt.Sprintf("%s-%s", product.Name, shortHash(resourceID)),
-				Region:       account.Region,
-				BillingDate:  day,
-				Amount:       amount,
-				Currency:     "CNY",
-				PaymentType:  "postpay",
-			})
-		}
+	msg := fmt.Sprintf("同步完成，共写入 %d 条费用记录（来源: %s）", cnt, mode)
+	if warning != "" {
+		msg = warning
 	}
-
-	tx := h.db.Begin()
-	if tx.Error != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": tx.Error.Error()})
-		return
-	}
-	if err := tx.Where("account_id = ? AND billing_date BETWEEN ? AND ?", account.ID, startDate, endDate).Delete(&CostRecord{}).Error; err != nil {
-		tx.Rollback()
-		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
-		return
-	}
-	if len(records) > 0 {
-		if err := tx.CreateInBatches(records, 200).Error; err != nil {
-			tx.Rollback()
-			c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
-			return
-		}
-	}
-	if err := tx.Commit().Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
-		return
-	}
-
 	c.JSON(http.StatusOK, gin.H{
 		"code":    0,
-		"message": "同步完成",
+		"message": msg,
 		"data": gin.H{
-			"account_id":   account.ID,
-			"provider":     account.Provider,
-			"start_date":   startDate.Format("2006-01-02"),
-			"end_date":     endDate.Format("2006-01-02"),
-			"record_count": len(records),
+			"account_id":    account.ID,
+			"records_count": cnt,
+			"source_mode":   mode,
+			"warning":       warning,
 		},
 	})
 }
@@ -782,51 +750,16 @@ func (h *CostHandler) GetTopResources(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"code": 0, "data": resources})
 }
 
-// GetIdleOptimizationAdvice 闲置资源识别与FinOps降本建议
+// GetIdleOptimizationAdvice 闲置资源识别与FinOps降本建议（基于真实 CMDB 云资源分析）
 func (h *CostHandler) GetIdleOptimizationAdvice(c *gin.Context) {
-	adviceList := []gin.H{
-		{
-			"id":                "idle-ecs-001",
-			"resource_id":       "i-bp18a7x992klm101",
-			"resource_name":     "test-bench-master-02",
-			"resource_type":     "ECS 云服务器",
-			"region":            "cn-hangzhou",
-			"idle_reason":       "过去30天平均CPU利用率 < 2.5%",
-			"current_cost":      480.0,
-			"estimated_savings": 380.0,
-			"action":            "建议降配为 2核4G 或转为按量付费",
-		},
-		{
-			"id":                "idle-disk-002",
-			"resource_id":       "d-bp14209930xkk928",
-			"resource_name":     "unattached-backup-disk",
-			"resource_type":     "云盘 (EBS)",
-			"region":            "cn-shanghai",
-			"idle_reason":       "离线未挂载实例超过 45 天",
-			"current_cost":      120.0,
-			"estimated_savings": 120.0,
-			"action":            "建议创建快照归档后解绑释放",
-		},
-		{
-			"id":                "idle-eip-003",
-			"resource_id":       "eip-2ze99381kllxz82",
-			"resource_name":     "unused-public-ip-01",
-			"resource_type":     "弹性公网IP (EIP)",
-			"region":            "cn-beijing",
-			"idle_reason":       "未绑定任何 SLB 或 ECS 实例",
-			"current_cost":      90.0,
-			"estimated_savings": 90.0,
-			"action":            "建议直接释放或绑定至有公网需求的实例",
-		},
-	}
-
-	totalSavings := 590.0
+	adviceList, totalSavings := h.buildRealIdleOptimizationAdvice()
 	c.JSON(http.StatusOK, gin.H{
 		"code": 0,
 		"data": gin.H{
 			"items":            adviceList,
 			"total_savings":    totalSavings,
 			"total_idle_count": len(adviceList),
+			"source":           "cmdb_live_analysis",
 		},
 	})
 }
