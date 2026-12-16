@@ -493,15 +493,139 @@
       </template>
     </el-dialog>
 
-    <el-dialog append-to-body v-model="importVisible" title="批量导入" width="720px">
-      <el-alert type="info" :closable="false" show-icon>
-        账号格式：name,provider,access_key,secret_key,region,status,description<br />
-        资源格式：account_id,resource_id,name,type,region,zone,ip,status,spec,charge_type,expired_at,tags
-      </el-alert>
-      <el-input v-model="importText" type="textarea" :rows="10" class="mt-12" />
+    <el-dialog append-to-body v-model="importVisible" :title="activeTab === 'accounts' ? '智能批量导入云账号' : '批量导入云资源'" width="880px" top="6vh">
+      <template v-if="activeTab === 'accounts'">
+        <el-alert type="info" :closable="false" show-icon>
+          <template #title>支持多格式自动识别（直接粘贴即可，自动提取账号名、AK、SK 并识别云厂商）</template>
+          <div class="import-tips">
+            <div>1. <strong>阿里云 RAM 控制台复制文本</strong>：<code>登录名称 xxx@xxx.onaliyun.com 登录密码 AccessKey ID LTAI... AccessKey Secret ...</code></div>
+            <div>2. <strong>各云厂商官方导出 CSV</strong>：阿里云 <code>AccessKey.csv</code>、腾讯云 <code>SecretKey.csv</code>、AWS <code>accessKeys.csv</code>（支持下方直接上传文件）</div>
+            <div>3. <strong>多行键值对 / 简写格式</strong>：<code>名称,AK,SK</code> 或 <code>name,provider,access_key,secret_key,region,status,description</code></div>
+          </div>
+        </el-alert>
+
+        <div class="import-toolbar">
+          <div class="import-toolbar-left">
+            <el-button size="small" icon="UploadFilled" @click="triggerImportFile">从 CSV/TXT 文件读取</el-button>
+            <input ref="importFileInput" type="file" accept=".csv,.txt,.tsv,.log" style="display: none" @change="handleImportFileChange" />
+            <el-button size="small" icon="Download" @click="downloadImportTemplate">下载模板</el-button>
+            <el-button size="small" plain @click="fillImportExample">填入示例</el-button>
+          </div>
+          <div class="import-toolbar-right">
+            <span class="toolbar-label">默认厂商:</span>
+            <el-select v-model="importOptions.defaultProvider" size="small" style="width: 115px">
+              <el-option label="自动识别" value="auto" />
+              <el-option label="阿里云" value="aliyun" />
+              <el-option label="腾讯云" value="tencent" />
+              <el-option label="华为云" value="huawei" />
+              <el-option label="AWS" value="aws" />
+              <el-option label="百度云" value="baidu" />
+            </el-select>
+            <span class="toolbar-label">默认区域:</span>
+            <el-input v-model="importOptions.defaultRegion" size="small" placeholder="留空=全地域" style="width: 115px" />
+            <span class="toolbar-label">同名账号:</span>
+            <el-select v-model="importOptions.duplicateMode" size="small" style="width: 115px">
+              <el-option label="跳过已存在" value="skip" />
+              <el-option label="更新密钥" value="update" />
+            </el-select>
+          </div>
+        </div>
+
+        <el-input
+          v-model="importText"
+          type="textarea"
+          :rows="6"
+          class="mt-12 import-textarea"
+          placeholder="直接粘贴阿里云 RAM 信息、官方 CSV 内容、键值对文本，或点击上方「从 CSV/TXT 文件读取」..."
+        />
+
+        <!-- 实时解析预览表 -->
+        <div v-if="importText.trim()" class="import-preview-section">
+          <div class="preview-header">
+            <span>
+              解析预览：共识别 <strong>{{ parsedAccountPreview.length }}</strong> 条，
+              可导入 <strong class="text-success">{{ validImportAccountCount }}</strong> 条
+              <span v-if="skippedDuplicateCount > 0" class="text-muted">（跳过已存在 {{ skippedDuplicateCount }} 条）</span>
+              <span v-if="invalidImportAccountCount > 0" class="text-danger">（格式异常 {{ invalidImportAccountCount }} 条）</span>
+            </span>
+            <el-checkbox v-model="importOptions.autoSync">导入成功后自动同步云资产</el-checkbox>
+          </div>
+
+          <el-table :data="parsedAccountPreview" size="small" max-height="240" border stripe>
+            <el-table-column label="账号名称" min-width="200">
+              <template #default="{ row }">
+                <el-input v-model="row.name" size="small" placeholder="账号名称" />
+              </template>
+            </el-table-column>
+            <el-table-column label="云厂商" width="115">
+              <template #default="{ row }">
+                <el-select v-model="row.provider" size="small">
+                  <el-option label="阿里云" value="aliyun" />
+                  <el-option label="腾讯云" value="tencent" />
+                  <el-option label="华为云" value="huawei" />
+                  <el-option label="AWS" value="aws" />
+                  <el-option label="百度云" value="baidu" />
+                </el-select>
+              </template>
+            </el-table-column>
+            <el-table-column label="AccessKey ID" min-width="150">
+              <template #default="{ row }">
+                <span class="mono-text">{{ maskKey(row.access_key) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="SecretKey" width="115">
+              <template #default="{ row }">
+                <el-tag v-if="row.secret_key" type="success" size="small">已提取 ({{ row.secret_key.length }}位)</el-tag>
+                <el-tag v-else type="danger" size="small">缺失</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="区域" width="105">
+              <template #default="{ row }">
+                <span>{{ row.region || '全地域' }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="导入状态" width="135">
+              <template #default="{ row }">
+                <el-tag v-if="!row.valid" type="danger" size="small">{{ row.error }}</el-tag>
+                <el-tag v-else-if="row.existingId && importOptions.duplicateMode === 'skip'" type="info" size="small">已存在 · 跳过</el-tag>
+                <el-tag v-else-if="row.existingId && importOptions.duplicateMode === 'update'" type="warning" size="small">已存在 · 更新</el-tag>
+                <el-tag v-else type="success" size="small">新增</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="移除" width="60" align="center">
+              <template #default="{ $index }">
+                <el-button link type="danger" size="small" @click="removePreviewRow($index)">删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
+      </template>
+
+      <template v-else>
+        <el-alert type="info" :closable="false" show-icon>
+          支持 CSV / TSV（带中文或英文表头均可）：<br />
+          <code>account_id,resource_id,name,type,region,zone,ip,status,spec,charge_type,expired_at,remark,tags</code>
+        </el-alert>
+        <div class="import-toolbar">
+          <div class="import-toolbar-left">
+            <el-button size="small" icon="UploadFilled" @click="triggerImportFile">从 CSV/TXT 文件读取</el-button>
+            <input ref="importFileInput" type="file" accept=".csv,.txt,.tsv" style="display: none" @change="handleImportFileChange" />
+            <el-button size="small" icon="Download" @click="downloadImportTemplate">下载资源模板</el-button>
+          </div>
+        </div>
+        <el-input v-model="importText" type="textarea" :rows="10" class="mt-12" placeholder="粘贴云资源 CSV/TSV 数据..." />
+      </template>
+
       <div class="import-actions">
         <el-button @click="importVisible = false">取消</el-button>
-        <el-button type="primary" :loading="importLoading" @click="submitImport">开始导入</el-button>
+        <el-button
+          type="primary"
+          :loading="importLoading"
+          :disabled="activeTab === 'accounts' ? validImportAccountCount === 0 : !importText.trim()"
+          @click="submitImport"
+        >
+          {{ activeTab === 'accounts' ? `开始导入 (${validImportAccountCount} 条)` : '开始导入' }}
+        </el-button>
       </div>
     </el-dialog>
 
@@ -580,6 +704,14 @@ const selectedResources = ref([])
 const importVisible = ref(false)
 const importLoading = ref(false)
 const importText = ref('')
+const importFileInput = ref(null)
+const parsedAccountPreview = ref([])
+const importOptions = reactive({
+  defaultProvider: 'auto',
+  defaultRegion: '',
+  duplicateMode: 'skip',
+  autoSync: false
+})
 
 const testVisible = ref(false)
 const testLoading = ref(false)
@@ -1073,21 +1205,383 @@ const handleBatchDelete = async () => {
 
 const openImport = () => {
   importText.value = ''
+  parsedAccountPreview.value = []
   importVisible.value = true
 }
 
-const parseCSV = (text) => {
-  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+const triggerImportFile = () => {
+  if (importFileInput.value) {
+    importFileInput.value.value = ''
+    importFileInput.value.click()
+  }
+}
+
+const handleImportFileChange = (event) => {
+  const file = event.target?.files?.[0]
+  if (!file) return
+  const reader = new FileReader()
+  reader.onload = (e) => {
+    importText.value = String(e.target?.result || '')
+  }
+  reader.readAsText(file, 'utf-8')
+}
+
+const downloadImportTemplate = () => {
+  const content = activeTab.value === 'accounts'
+    ? 'name,provider,access_key,secret_key,region,status,description\ndemo-prod@example.onaliyun.com,aliyun,LTAI5tExampleAccessKey01,ExampleSecretKeyValue000000001,,1,生产环境阿里云\ntencent-prod,tencent,AKIDExampleSecretId0000001,ExampleTencentSecretKey000001,ap-guangzhou,1,生产环境腾讯云\n'
+    : 'account_id,resource_id,name,type,region,zone,ip,status,spec,charge_type,expired_at,remark,tags\n,i-example001,prod-web-01,ecs,cn-hangzhou,cn-hangzhou-a,10.0.0.10,Running,ecs.c7.xlarge (4核8G),PrePaid,2027-12-31T00:00:00+08:00,核心业务网关,env=prod\n'
+  const blob = new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = activeTab.value === 'accounts' ? 'cloud_accounts_template.csv' : 'cloud_resources_template.csv'
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+const fillImportExample = () => {
+  importText.value = [
+    '登录名称 ops-demo@example.onaliyun.com 登录密码 AccessKey ID LTAI5tDemoAccessKey000001 AccessKey Secret DemoSecretKeyValue000000000001 SecurityPhoneDevice SecurityEmailDevice',
+    'ops-tencent,tencent,AKIDDemoSecretId0000000001,DemoTencentSecretKey0000000001,ap-shanghai,1,示例腾讯云账号'
+  ].join('\n')
+}
+
+const maskKey = (k) => {
+  const s = String(k || '').trim()
+  if (!s) return '-'
+  if (s.length <= 10) return s
+  return `${s.slice(0, 6)}****${s.slice(-4)}`
+}
+
+const inferCloudProvider = (name, accessKey, explicitProvider) => {
+  const p = String(explicitProvider || '').trim().toLowerCase()
+  const providerAlias = {
+    aliyun: 'aliyun', ali: 'aliyun', alibaba: 'aliyun', '阿里云': 'aliyun',
+    tencent: 'tencent', qcloud: 'tencent', '腾讯云': 'tencent',
+    huawei: 'huawei', huaweicloud: 'huawei', '华为云': 'huawei',
+    aws: 'aws', amazon: 'aws',
+    baidu: 'baidu', bce: 'baidu', '百度云': 'baidu'
+  }
+  if (providerAlias[p]) return providerAlias[p]
+
+  const ak = String(accessKey || '').trim()
+  const nm = String(name || '').trim().toLowerCase()
+  if (nm.includes('.onaliyun.com') || nm.includes('aliyun') || /^LTAI/i.test(ak)) return 'aliyun'
+  if (/^AKID/i.test(ak) || nm.includes('tencent') || nm.includes('qcloud')) return 'tencent'
+  if (/^(AKIA|ASIA)/i.test(ak) || nm.includes('aws')) return 'aws'
+  if (nm.includes('huawei')) return 'huawei'
+  if (nm.includes('baidu')) return 'baidu'
+
+  return importOptions.defaultProvider !== 'auto' ? importOptions.defaultProvider : 'aliyun'
+}
+
+const splitCSVLine = (line, delim) => {
+  const result = []
+  let cur = ''
+  let inQuotes = false
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"'
+        i++
+      } else {
+        inQuotes = !inQuotes
+      }
+    } else if (ch === delim && !inQuotes) {
+      result.push(cur.trim())
+      cur = ''
+    } else {
+      cur += ch
+    }
+  }
+  result.push(cur.trim())
+  return result
+}
+
+const cleanImportText = (raw) => {
+  return String(raw || '')
+    .replace(/^\uFEFF/, '')
+    // 兼容从飞书/钉钉/Markdown 粘贴过来的 [user@domain](mailto:user@domain) 邮箱链接
+    .replace(/\[([^\]]+)\]\(mailto:[^)]+\)/gi, '$1')
+    .replace(/：/g, ':')
+    .replace(/，/g, ',')
+}
+
+const extractKVFromBlock = (block) => {
+  const text = block.replace(/\s+/g, ' ').trim()
+  if (!text) return null
+
+  const akMatch = text.match(/(?:AccessKey\s*ID|Access\s*Key\s*ID|AccessKeyId|SecretId|Secret\s*ID|(?<![A-Za-z])AK)\s*[:=]?\s*([A-Za-z0-9_-]{12,64})/i)
+  const skMatch = text.match(/(?:AccessKey\s*Secret|Access\s*Key\s*Secret|Secret\s*Access\s*Key|AccessKeySecret|SecretKey|Secret\s*Key|(?<![A-Za-z])SK)\s*[:=]?\s*([A-Za-z0-9+/=_-]{16,128})/i)
+  if (!akMatch && !skMatch) return null
+
+  const accessKey = akMatch ? akMatch[1].trim() : ''
+  const secretKey = skMatch ? skMatch[1].trim() : ''
+
+  let name = ''
+  const nameMatch = text.match(/(?:登录名称|账号名称|RAM用户名|用户名|账户名|名称|User\s*Name|Login\s*Name|Account\s*Name)\s*[:=]?\s*([^\s,;|]+)/i)
+  if (nameMatch) {
+    const candidate = nameMatch[1].trim()
+    if (!/^(登录密码|密码|AccessKey|Secret|AK|SK|Password)$/i.test(candidate)) {
+      name = candidate
+    }
+  }
+  if (!name) {
+    const emailMatch = text.match(/[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}/)
+    if (emailMatch) name = emailMatch[0]
+  }
+  if (!name && accessKey) {
+    name = `云账号-${accessKey.slice(0, 8)}`
+  }
+
+  const providerMatch = text.match(/(?:云厂商|厂商|Provider)\s*[:=]?\s*([^\s,;|]+)/i)
+  const regionMatch = text.match(/(?:默认区域|区域|地域|Region)\s*[:=]?\s*([a-z]{2,}-[a-z0-9-]+)/i)
+  const descMatch = text.match(/(?:描述|备注|Description)\s*[:=]?\s*([^,;|]+)/i)
+
+  return {
+    name,
+    provider: inferCloudProvider(name, accessKey, providerMatch ? providerMatch[1] : ''),
+    access_key: accessKey,
+    secret_key: secretKey,
+    region: regionMatch ? regionMatch[1].trim() : importOptions.defaultRegion.trim(),
+    status: 1,
+    description: descMatch ? descMatch[1].trim() : ''
+  }
+}
+
+const parseSmartCloudAccounts = (rawText) => {
+  const cleaned = cleanImportText(rawText)
+  const lines = cleaned.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+  if (lines.length === 0) return []
+
+  const extracted = []
+
+  // 1. 优先判断是否为带表头的标准/云厂商官方 CSV 或 TSV（如 阿里云 AccessKey.csv / 腾讯云 SecretKey.csv / AWS accessKeys.csv）
+  const firstLine = lines[0]
+  const delim = firstLine.includes('\t') ? '\t' : (firstLine.includes(',') ? ',' : (firstLine.includes(';') ? ';' : ''))
+  if (delim && lines.length >= 2) {
+    const rawHeaders = splitCSVLine(firstLine, delim).map(h => h.toLowerCase().replace(/\s+/g, ' ').trim())
+    const headerFieldMap = {
+      name: 'name', 'account_name': 'name', '账号名称': 'name', '名称': 'name', '登录名称': 'name', 'user name': 'name', 'username': 'name', '用户名': 'name', 'ram用户名': 'name', '账号': 'name',
+      provider: 'provider', '云厂商': 'provider', '厂商': 'provider', 'cloud': 'provider',
+      access_key: 'access_key', accesskey: 'access_key', 'accesskey id': 'access_key', 'access key id': 'access_key', 'accesskeyid': 'access_key', ak: 'access_key', secretid: 'access_key', 'secret id': 'access_key', 'secret_id': 'access_key',
+      secret_key: 'secret_key', secretkey: 'secret_key', 'accesskey secret': 'secret_key', 'access key secret': 'secret_key', 'accesskeysecret': 'secret_key', 'secret access key': 'secret_key', 'secretaccesskey': 'secret_key', sk: 'secret_key', 'secret key': 'secret_key',
+      region: 'region', '区域': 'region', '地域': 'region', 'region_id': 'region',
+      status: 'status', '状态': 'status',
+      description: 'description', '描述': 'description', '备注': 'description', desc: 'description'
+    }
+    const mappedCols = rawHeaders.map(h => headerFieldMap[h] || '')
+    const hasKnownHeader = mappedCols.includes('access_key') || (mappedCols.includes('name') && mappedCols.includes('secret_key'))
+    const firstLineLooksLikeData = /(LTAI[A-Za-z0-9]{10,}|AKID[A-Za-z0-9]{10,}|AKIA[A-Za-z0-9]{10,})/.test(firstLine)
+
+    if (hasKnownHeader && !firstLineLooksLikeData) {
+      for (const line of lines.slice(1)) {
+        const parts = splitCSVLine(line, delim)
+        const obj = { name: '', provider: '', access_key: '', secret_key: '', region: importOptions.defaultRegion.trim(), status: 1, description: '' }
+        mappedCols.forEach((field, idx) => {
+          if (field && parts[idx] !== undefined && parts[idx] !== '') {
+            obj[field] = parts[idx]
+          }
+        })
+        if (!obj.name && obj.access_key) obj.name = `云账号-${obj.access_key.slice(0, 8)}`
+        obj.provider = inferCloudProvider(obj.name, obj.access_key, obj.provider)
+        obj.status = obj.status !== '' && !Number.isNaN(Number(obj.status)) ? Number(obj.status) : 1
+        extracted.push(obj)
+      }
+    }
+  }
+
+  // 2. 单行键值对模式（完美兼容阿里云控制台复制：登录名称 xxx 登录密码 AccessKey ID xxx AccessKey Secret xxx ...）
+  if (extracted.length === 0) {
+    let kvMatchedAny = false
+    for (const line of lines) {
+      const item = extractKVFromBlock(line)
+      if (item && item.access_key && item.secret_key) {
+        extracted.push(item)
+        kvMatchedAny = true
+      }
+    }
+
+    // 3. 多行键值对分块模式（登录名称、AccessKey ID、AccessKey Secret 分布在不同行）
+    if (!kvMatchedAny && /(AccessKey\s*ID|Access\s*Key\s*ID|SecretId|AccessKey\s*Secret|SecretKey|登录名称)/i.test(cleaned)) {
+      const blocks = []
+      let currentBlock = []
+      for (const line of lines) {
+        const isStartMarker = /^(?:登录名称|账号名称|用户名|User\s*Name|AccessKey\s*ID|SecretId)/i.test(line)
+        const blockStr = currentBlock.join('\n')
+        const blockAlreadyHasKey = /(AccessKey\s*ID|Access\s*Key\s*ID|SecretId)/i.test(blockStr) && /(AccessKey\s*Secret|SecretKey|Secret\s*Access\s*Key)/i.test(blockStr)
+        if (isStartMarker && blockAlreadyHasKey) {
+          blocks.push(blockStr)
+          currentBlock = [line]
+        } else {
+          currentBlock.push(line)
+        }
+      }
+      if (currentBlock.length > 0) blocks.push(currentBlock.join('\n'))
+
+      for (const blk of blocks) {
+        const item = extractKVFromBlock(blk)
+        if (item) extracted.push(item)
+      }
+    }
+  }
+
+  // 4. 无表头兜底模式（支持 name,provider,ak,sk,... 或 name,ak,sk 或 ak,sk，逗号/Tab/空格分隔）
+  if (extracted.length === 0) {
+    for (const line of lines) {
+      const lineDelim = line.includes('\t') ? '\t' : (line.includes(',') ? ',' : (line.includes(';') ? ';' : ''))
+      const parts = lineDelim ? splitCSVLine(line, lineDelim).filter(Boolean) : line.split(/\s+/).filter(Boolean)
+      if (parts.length < 2) continue
+
+      let name = ''
+      let provider = ''
+      let accessKey = ''
+      let secretKey = ''
+      let region = importOptions.defaultRegion.trim()
+      let status = 1
+      let description = ''
+
+      if (parts.length === 2) {
+        accessKey = parts[0]
+        secretKey = parts[1]
+        name = `云账号-${accessKey.slice(0, 8)}`
+      } else if (parts.length === 3) {
+        name = parts[0]
+        accessKey = parts[1]
+        secretKey = parts[2]
+      } else {
+        // 判断第 2 列是 provider 还是直接是 AK
+        const secondLower = parts[1].toLowerCase()
+        const isProviderCol = ['aliyun', 'ali', 'tencent', 'qcloud', 'huawei', 'aws', 'baidu', '阿里云', '腾讯云', '华为云', '百度云'].includes(secondLower)
+        if (isProviderCol) {
+          name = parts[0]
+          provider = parts[1]
+          accessKey = parts[2] || ''
+          secretKey = parts[3] || ''
+          region = parts[4] || region
+          status = parts[5] !== undefined && parts[5] !== '' ? Number(parts[5]) : 1
+          description = parts[6] || ''
+        } else {
+          name = parts[0]
+          accessKey = parts[1]
+          secretKey = parts[2]
+          region = parts[3] || region
+          description = parts.slice(4).join(' ')
+        }
+      }
+
+      extracted.push({
+        name: name.trim(),
+        provider: inferCloudProvider(name, accessKey, provider),
+        access_key: accessKey.trim(),
+        secret_key: secretKey.trim(),
+        region: region.trim(),
+        status: Number.isNaN(status) ? 1 : status,
+        description: description.trim()
+      })
+    }
+  }
+
+  // 与现有账号匹配同名状态 + 去除粘贴内重复项
+  const existingNameMap = new Map()
+  for (const acc of accounts.value) {
+    existingNameMap.set(String(acc.name || '').trim().toLowerCase(), acc.id)
+  }
+  const seenInBatch = new Set()
+  const finalRows = []
+  for (const item of extracted) {
+    const dedupKey = `${item.name.toLowerCase()}|${item.access_key}`
+    if (seenInBatch.has(dedupKey)) continue
+    seenInBatch.add(dedupKey)
+
+    let valid = true
+    let error = ''
+    if (!item.name) {
+      valid = false
+      error = '缺少账号名'
+    } else if (!item.access_key) {
+      valid = false
+      error = '缺少 AccessKey'
+    } else if (!item.secret_key) {
+      valid = false
+      error = '缺少 SecretKey'
+    }
+
+    finalRows.push({
+      ...item,
+      auth_type: 'ak_sk',
+      existingId: existingNameMap.get(item.name.trim().toLowerCase()) || '',
+      valid,
+      error
+    })
+  }
+  return finalRows
+}
+
+const refreshImportPreview = () => {
+  if (activeTab.value !== 'accounts') return
+  parsedAccountPreview.value = parseSmartCloudAccounts(importText.value)
+}
+
+watch(
+  [importText, () => importOptions.defaultProvider, () => importOptions.defaultRegion, importVisible],
+  () => {
+    if (importVisible.value && activeTab.value === 'accounts') {
+      refreshImportPreview()
+    }
+  }
+)
+
+const removePreviewRow = (idx) => {
+  parsedAccountPreview.value.splice(idx, 1)
+}
+
+const validImportAccountCount = computed(() => {
+  return parsedAccountPreview.value.filter(row => {
+    if (!row.valid) return false
+    if (row.existingId && importOptions.duplicateMode === 'skip') return false
+    return true
+  }).length
+})
+
+const skippedDuplicateCount = computed(() => {
+  return parsedAccountPreview.value.filter(row => row.valid && row.existingId && importOptions.duplicateMode === 'skip').length
+})
+
+const invalidImportAccountCount = computed(() => {
+  return parsedAccountPreview.value.filter(row => !row.valid).length
+})
+
+const parseResourceCSV = (text) => {
+  const cleaned = cleanImportText(text)
+  const lines = cleaned.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
   if (lines.length === 0) return []
   const delim = lines[0].includes('\t') ? '\t' : ','
-  const headersList = lines[0].toLowerCase().split(delim).map(s => s.trim())
-  const hasHeader = headersList.includes('name') || headersList.includes('resource_id')
+  const aliasMap = {
+    account_id: 'account_id', '账号id': 'account_id', '所属账号id': 'account_id',
+    resource_id: 'resource_id', '资源id': 'resource_id', '实例id': 'resource_id',
+    name: 'name', '名称': 'name', '资源名称': 'name', '实例名称': 'name',
+    type: 'type', category: 'type', '类型': 'type', '分类': 'type',
+    region: 'region', '区域': 'region', '地域': 'region',
+    zone: 'zone', '可用区': 'zone',
+    ip: 'ip', '公网ip': 'public_ip', public_ip: 'public_ip', '内网ip': 'private_ip', private_ip: 'private_ip',
+    endpoint: 'endpoint', '连接地址': 'endpoint', '访问端点': 'endpoint',
+    status: 'status', '状态': 'status',
+    spec: 'spec', '规格': 'spec',
+    os_or_engine: 'os_or_engine', '系统': 'os_or_engine', '引擎': 'os_or_engine',
+    charge_type: 'charge_type', '计费方式': 'charge_type',
+    expired_at: 'expired_at', '过期时间': 'expired_at', '到期时间': 'expired_at',
+    remark: 'remark', '备注': 'remark', '实例备注': 'remark',
+    tags: 'tags', '标签': 'tags'
+  }
+  const rawHeaders = splitCSVLine(lines[0], delim).map(s => s.toLowerCase().trim())
+  const mappedHeaders = rawHeaders.map(h => aliasMap[h] || h)
+  const hasHeader = mappedHeaders.includes('name') || mappedHeaders.includes('resource_id')
   const start = hasHeader ? 1 : 0
-  const cols = hasHeader ? headersList : (activeTab.value === 'accounts'
-    ? ['name', 'provider', 'access_key', 'secret_key', 'region', 'status', 'description']
-    : ['account_id', 'resource_id', 'name', 'type', 'region', 'zone', 'ip', 'status', 'spec', 'charge_type', 'expired_at', 'tags'])
+  const cols = hasHeader ? mappedHeaders : ['account_id', 'resource_id', 'name', 'type', 'region', 'zone', 'ip', 'status', 'spec', 'charge_type', 'expired_at', 'remark', 'tags']
   return lines.slice(start).map(line => {
-    const parts = line.split(delim).map(s => s.trim())
+    const parts = splitCSVLine(line, delim)
     const obj = {}
     cols.forEach((k, idx) => { obj[k] = parts[idx] || '' })
     return obj
@@ -1095,7 +1589,90 @@ const parseCSV = (text) => {
 }
 
 const submitImport = async () => {
-  const rows = parseCSV(importText.value)
+  if (activeTab.value === 'accounts') {
+    const rowsToProcess = parsedAccountPreview.value.filter(row => {
+      if (!row.valid) return false
+      if (row.existingId && importOptions.duplicateMode === 'skip') return false
+      return true
+    })
+    if (rowsToProcess.length === 0) {
+      ElMessage.warning('没有可导入的有效云账号')
+      return
+    }
+
+    importLoading.value = true
+    let created = 0
+    let updated = 0
+    const failed = []
+    const syncedAccountIds = []
+
+    try {
+      for (const row of rowsToProcess) {
+        const payload = {
+          name: String(row.name || '').trim(),
+          provider: row.provider || 'aliyun',
+          auth_type: 'ak_sk',
+          access_key: String(row.access_key || '').trim(),
+          secret_key: String(row.secret_key || '').trim(),
+          region: String(row.region || '').trim(),
+          status: 1,
+          description: String(row.description || '').trim()
+        }
+        try {
+          if (row.existingId && importOptions.duplicateMode === 'update') {
+            const res = await axios.put(`/api/v1/cmdb/cloud/accounts/${row.existingId}`, payload, { headers: headers() })
+            if (res.data?.code === 0) {
+              updated++
+              syncedAccountIds.push(row.existingId)
+            } else {
+              failed.push(`${payload.name}: ${res.data?.message || '更新失败'}`)
+            }
+          } else {
+            const res = await axios.post('/api/v1/cmdb/cloud/accounts', payload, { headers: headers() })
+            if (res.data?.code === 0) {
+              created++
+              if (res.data?.data?.id) syncedAccountIds.push(res.data.data.id)
+            } else {
+              failed.push(`${payload.name}: ${res.data?.message || '创建失败'}`)
+            }
+          }
+        } catch (err) {
+          failed.push(`${payload.name}: ${getErrorMessage(err, '导入异常')}`)
+        }
+      }
+
+      if (importOptions.autoSync && syncedAccountIds.length > 0) {
+        ElMessage.info(`账号导入完成，正在自动同步 ${syncedAccountIds.length} 个云账号资产...`)
+        for (const accId of syncedAccountIds) {
+          try {
+            await axios.post(`/api/v1/cmdb/cloud/accounts/${accId}/sync`, {}, { headers: headers(), timeout: 60000 })
+          } catch (_) {}
+        }
+      }
+
+      const summaryParts = []
+      if (created > 0) summaryParts.push(`新增 ${created} 个`)
+      if (updated > 0) summaryParts.push(`更新 ${updated} 个`)
+      if (skippedDuplicateCount.value > 0) summaryParts.push(`跳过已存在 ${skippedDuplicateCount.value} 个`)
+      if (failed.length > 0) summaryParts.push(`失败 ${failed.length} 个`)
+
+      if (failed.length > 0) {
+        ElMessage.warning(`导入完成：${summaryParts.join('，')}。失败原因：${failed[0]}`)
+      } else {
+        ElMessage.success(`云账号批量导入成功：${summaryParts.join('，')}`)
+        importVisible.value = false
+      }
+      await fetchAccounts()
+      if (importOptions.autoSync) {
+        await fetchResources()
+      }
+    } finally {
+      importLoading.value = false
+    }
+    return
+  }
+
+  const rows = parseResourceCSV(importText.value)
   if (rows.length === 0) {
     ElMessage.warning('请填写导入内容')
     return
@@ -1103,15 +1680,12 @@ const submitImport = async () => {
   importLoading.value = true
   try {
     for (const row of rows) {
-      if (activeTab.value === 'accounts') {
-        row.status = row.status !== undefined && row.status !== '' ? Number(row.status) : 1
-      } else if (!row.expired_at) {
+      if (!row.expired_at) {
         delete row.expired_at
       }
-      const url = activeTab.value === 'accounts' ? '/api/v1/cmdb/cloud/accounts' : '/api/v1/cmdb/cloud/resources'
-      await axios.post(url, row, { headers: headers() })
+      await axios.post('/api/v1/cmdb/cloud/resources', row, { headers: headers() })
     }
-    ElMessage.success('导入完成')
+    ElMessage.success(`成功导入 ${rows.length} 条云资源`)
     importVisible.value = false
     await refreshActive()
   } catch (e) {
@@ -1343,7 +1917,37 @@ onMounted(async () => {
 .warn-list { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; }
 .mt-12 { margin-top: 12px; }
 .mb-12 { margin-bottom: 12px; }
-.import-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.import-tips { font-size: 12px; line-height: 1.7; margin-top: 4px; color: #475569; }
+.import-tips code { background: #e2e8f0; padding: 1px 4px; border-radius: 3px; font-size: 11.5px; color: #0f172a; }
+.import-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.import-toolbar-left, .import-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.toolbar-label { font-size: 12px; color: #64748b; }
+.import-textarea :deep(textarea) { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.import-preview-section { margin-top: 14px; }
+.preview-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: #334155;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.text-muted { color: #64748b; }
+.import-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .test-tip { color: #909399; margin-top: 8px; }
 .helper-row { margin-top: 6px; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.4; }
 .pagination-wrapper { display: flex; justify-content: flex-end; margin-top: 16px; }

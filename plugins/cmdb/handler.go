@@ -2811,6 +2811,15 @@ func (h *HostHandler) CreateCloudAccount(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "参数错误"})
 		return
 	}
+	account.Name = strings.TrimSpace(account.Name)
+	account.Provider = strings.ToLower(strings.TrimSpace(account.Provider))
+	account.Region = strings.TrimSpace(account.Region)
+	account.AccessKey = strings.TrimSpace(account.AccessKey)
+	account.SecretKey = strings.TrimSpace(account.SecretKey)
+	account.RoleARN = strings.TrimSpace(account.RoleARN)
+	if account.AuthType == "" {
+		account.AuthType = "ak_sk"
+	}
 	var err error
 	account.AccessKey, err = security.Encrypt(h.secretKey, "cmdb.cloud.access_key", account.AccessKey)
 	if err != nil {
@@ -2872,16 +2881,16 @@ func (h *HostHandler) UpdateCloudAccount(c *gin.Context) {
 		return
 	}
 	updates := map[string]interface{}{
-		"name":        req.Name,
-		"provider":    req.Provider,
+		"name":        strings.TrimSpace(req.Name),
+		"provider":    strings.ToLower(strings.TrimSpace(req.Provider)),
 		"auth_type":   req.AuthType,
-		"role_arn":    req.RoleARN,
-		"region":      req.Region,
+		"role_arn":    strings.TrimSpace(req.RoleARN),
+		"region":      strings.TrimSpace(req.Region),
 		"status":      req.Status,
 		"description": req.Description,
 	}
 	if strings.TrimSpace(req.AccessKey) != "" {
-		enc, err := security.Encrypt(h.secretKey, "cmdb.cloud.access_key", req.AccessKey)
+		enc, err := security.Encrypt(h.secretKey, "cmdb.cloud.access_key", strings.TrimSpace(req.AccessKey))
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "云账号密钥加密失败: " + err.Error()})
 			return
@@ -2889,7 +2898,7 @@ func (h *HostHandler) UpdateCloudAccount(c *gin.Context) {
 		updates["access_key"] = enc
 	}
 	if strings.TrimSpace(req.SecretKey) != "" {
-		enc, err := security.Encrypt(h.secretKey, "cmdb.cloud.secret_key", req.SecretKey)
+		enc, err := security.Encrypt(h.secretKey, "cmdb.cloud.secret_key", strings.TrimSpace(req.SecretKey))
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "云账号密钥加密失败: " + err.Error()})
 			return
