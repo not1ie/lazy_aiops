@@ -5,26 +5,26 @@
         <span class="font-bold">CMDB 主机管理</span>
         <div class="header-actions">
           <el-button type="primary" icon="Plus" @click="handleAdd">添加主机</el-button>
-          <el-button type="primary" plain icon="Connection" :disabled="selectedRows.length !== 1" @click="openConnectionEditor">
-            连接信息
-          </el-button>
-          <el-button plain icon="FolderOpened" @click="openGroupManager">分组维护</el-button>
-          <el-button icon="Upload" @click="openImport">批量导入</el-button>
-          <el-button icon="Download" @click="exportCSV">导出</el-button>
-          <el-button type="warning" plain icon="Edit" :disabled="selectedRows.length === 0" @click="openBatchStatus">
-            批量状态
-          </el-button>
-          <el-button type="primary" plain icon="Folder" :disabled="selectedRows.length === 0" @click="openBatchGroup">
-            批量分组 ({{ selectedRows.length }})
-          </el-button>
-          <el-button type="success" plain icon="VideoPlay" :disabled="selectedRows.length === 0" @click="openBatchExec">
-            批量执行 ({{ selectedRows.length }})
-          </el-button>
-          <el-button type="danger" plain icon="Delete" :disabled="selectedRows.length === 0" @click="handleBatchDelete">
-            批量删除 ({{ selectedRows.length }})
-          </el-button>
           <el-button type="success" plain icon="Promotion" :loading="syncingStatus" @click="syncStatuses()">巡检状态</el-button>
-          <el-button icon="Refresh" @click="fetchData">刷新列表</el-button>
+          <el-button icon="Upload" @click="openImport">批量导入</el-button>
+          <el-dropdown trigger="click">
+            <el-button>
+              更多操作<span v-if="selectedRows.length"> ({{ selectedRows.length }})</span>
+              <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item :disabled="selectedRows.length !== 1" @click="openConnectionEditor">编辑连接信息</el-dropdown-item>
+                <el-dropdown-item @click="openGroupManager">分组维护</el-dropdown-item>
+                <el-dropdown-item @click="exportCSV">导出 CSV</el-dropdown-item>
+                <el-dropdown-item divided :disabled="selectedRows.length === 0" @click="openBatchStatus">批量修改状态 ({{ selectedRows.length }})</el-dropdown-item>
+                <el-dropdown-item :disabled="selectedRows.length === 0" @click="openBatchGroup">批量分配分组 ({{ selectedRows.length }})</el-dropdown-item>
+                <el-dropdown-item :disabled="selectedRows.length === 0" @click="openBatchExec">批量执行命令 ({{ selectedRows.length }})</el-dropdown-item>
+                <el-dropdown-item divided :disabled="selectedRows.length === 0" @click="handleBatchDelete">批量删除 ({{ selectedRows.length }})</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+          <el-button icon="Refresh" @click="fetchData">刷新</el-button>
         </div>
       </div>
     </template>
@@ -159,8 +159,8 @@
             style="width: 100%"
             @selection-change="selectedRows = $event"
           >
-            <el-table-column type="selection" width="48" />
-            <el-table-column prop="name" label="主机名" min-width="170" show-overflow-tooltip>
+            <el-table-column type="selection" width="42" />
+            <el-table-column prop="name" label="主机名" min-width="140" show-overflow-tooltip>
               <template #default="{ row }">
                 <div class="flex items-center gap-2">
                   <el-icon class="text-gray-500 text-lg"><Monitor /></el-icon>
@@ -168,16 +168,16 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column prop="ip" label="IP地址" min-width="140" v-if="showColumns.ip" />
-            <el-table-column label="云厂商" min-width="110" align="center" v-if="showColumns.provider">
+            <el-table-column prop="ip" label="IP地址" min-width="126" show-overflow-tooltip v-if="showColumns.ip" />
+            <el-table-column label="云厂商" width="90" align="center" v-if="showColumns.provider">
               <template #default="{ row }">
                 <el-tag size="small" :type="providerTagType(hostProvider(row))" effect="plain">
                   {{ providerLabel(hostProvider(row)) }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="os" label="操作系统" min-width="130" show-overflow-tooltip v-if="showColumns.os" />
-            <el-table-column label="CPU" min-width="145" align="center" v-if="showColumns.cpu">
+            <el-table-column prop="os" label="操作系统" min-width="110" show-overflow-tooltip v-if="showColumns.os" />
+            <el-table-column label="CPU" width="96" align="center" v-if="showColumns.cpu">
               <template #default="{ row }">
                 <div class="flex items-center justify-center gap-1.5 whitespace-nowrap" style="white-space: nowrap;">
                   <span class="font-medium" style="font-size: 13px; white-space: nowrap;">{{ hardwareUsageText(row, 'cpu', '核') }}</span>
@@ -187,7 +187,7 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="内存" min-width="145" align="center" v-if="showColumns.memory">
+            <el-table-column label="内存" width="96" align="center" v-if="showColumns.memory">
               <template #default="{ row }">
                 <div class="flex items-center justify-center gap-1.5 whitespace-nowrap" style="white-space: nowrap;">
                   <span class="font-medium" style="font-size: 13px; white-space: nowrap;">{{ hardwareUsageText(row, 'memory', 'G') }}</span>
@@ -197,7 +197,7 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="磁盘" min-width="145" align="center" v-if="showColumns.disk">
+            <el-table-column label="磁盘" width="96" align="center" v-if="showColumns.disk">
               <template #default="{ row }">
                 <div class="flex items-center justify-center gap-1.5 whitespace-nowrap" style="white-space: nowrap;">
                   <span class="font-medium" style="font-size: 13px; white-space: nowrap;">{{ hardwareUsageText(row, 'disk', 'G') }}</span>
@@ -207,7 +207,7 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column prop="status" label="状态" min-width="120" v-if="showColumns.status">
+            <el-table-column prop="status" label="状态" width="96" align="center" v-if="showColumns.status">
               <template #default="{ row }">
                 <StatusBadge
                   :text="hostStatusMeta(row).text"
@@ -220,20 +220,10 @@
                 />
               </template>
             </el-table-column>
-            <el-table-column prop="last_check_at" label="最后检测" width="160" v-if="showColumns.status">
-              <template #default="{ row }">
-                {{ formatTime(hostStatusMeta(row).checkAt || row.last_check_at) }}
-              </template>
-            </el-table-column>
-            <el-table-column prop="status_reason" label="状态说明" min-width="200" show-overflow-tooltip v-if="showColumns.status">
-              <template #default="{ row }">
-                {{ hostStatusMeta(row).reason || '-' }}
-              </template>
-            </el-table-column>
-            <el-table-column prop="group.name" label="分组" min-width="120" show-overflow-tooltip>
+            <el-table-column prop="group.name" label="分组" width="104" show-overflow-tooltip>
               <template #default="{ row }">{{ row?.group?.name || '-' }}</template>
             </el-table-column>
-            <el-table-column prop="description" label="备注 (双击编辑)" min-width="180" show-overflow-tooltip v-if="showColumns.desc">
+            <el-table-column prop="description" label="备注 (双击编辑)" min-width="130" show-overflow-tooltip v-if="showColumns.desc">
               <template #default="{ row }">
                 <div @dblclick.stop="startEditDescription(row)" style="min-height: 24px; display: flex; align-items: center;">
                   <el-input
@@ -250,17 +240,16 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="410" min-width="410" fixed="right" class-name="fixed-op-col">
+            <el-table-column label="操作" width="236" fixed="right" align="center" class-name="fixed-op-col">
               <template #default="{ row }">
                 <div class="op-row">
-                  <el-button size="small" type="primary" plain icon="Monitor" @click="openWebTerminal(row)">终端</el-button>
-                  <el-button size="small" plain icon="View" @click="openDetail(row)">详情</el-button>
-                  <el-button size="small" type="warning" plain icon="FirstAidKit" @click="handleTest(row)">检测</el-button>
-                  <el-button size="small" plain icon="Edit" @click="handleEdit(row)">编辑</el-button>
+                  <el-button link size="small" type="primary" @click="openWebTerminal(row)">终端</el-button>
+                  <el-button link size="small" @click="openDetail(row)">详情</el-button>
+                  <el-button link size="small" type="warning" @click="handleTest(row)">检测</el-button>
+                  <el-button link size="small" type="primary" @click="handleEdit(row)">编辑</el-button>
                   <el-dropdown trigger="click" @command="(command) => handleRowCommand(row, command)">
-                    <el-button size="small" plain>
-                      更多
-                      <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                    <el-button link size="small">
+                      更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
                     </el-button>
                     <template #dropdown>
                       <el-dropdown-menu>

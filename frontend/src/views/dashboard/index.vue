@@ -369,6 +369,8 @@ const slaStats = ref({
   total_incidents_30d: 12
 })
 
+const authHeaders = () => ({ Authorization: 'Bearer ' + localStorage.getItem('token') })
+
 const fetchSLAStats = async () => {
   try {
     const res = await axios.get('/api/v1/alert/sla-stats', { headers: authHeaders() })
@@ -552,30 +554,23 @@ html[data-theme='dark'] .live-clock {
 .refresh-switch :deep(.el-switch__label) {
   font-size: 12px;
   color: var(--el-text-color-secondary);
+  white-space: nowrap;
 }
 
-/* Apple-style Cards base */
+/* Apple-style Liquid Glass Cards base */
 .apple-card {
   background: var(--glass-bg);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  border-top: 1px solid rgba(255, 255, 255, 0.6);
+  border: 1px solid var(--glass-border);
   border-radius: 20px;
   padding: 20px;
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.3) inset,
-    0 10px 30px rgba(0,0,0,0.04),
-    0 2px 4px rgba(0,0,0,0.02);
-  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  box-shadow: var(--glass-specular), var(--shadow-md);
+  transition: box-shadow 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .apple-card:hover {
-  transform: translateY(-4px);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.3) inset,
-    0 20px 40px rgba(0,0,0,0.06),
-    0 4px 12px rgba(0,0,0,0.03);
-  border-color: rgba(255, 255, 255, 0.6);
+  box-shadow: var(--glass-specular), 0 14px 36px rgba(15, 23, 42, 0.08);
+  border-color: rgba(37, 99, 235, 0.16);
 }
 html[data-theme='dark'] .apple-card {
   border: 1px solid rgba(255, 255, 255, 0.06);
@@ -611,6 +606,8 @@ html[data-theme='dark'] .apple-card:hover {
   padding: 2px 8px;
   border-radius: 12px;
   letter-spacing: 0.02em;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .cpu-tag { background: rgba(0, 113, 227, 0.08); color: #0071e3; }
 .mem-tag { background: rgba(52, 199, 89, 0.08); color: #34c759; }
@@ -747,11 +744,12 @@ html[data-theme='dark'] .ring-bg {
   margin-bottom: 20px;
 }
 .ribbon-item {
-  padding: 14px;
+  padding: 12px 8px;
   border-radius: 14px;
   background: rgba(0, 0, 0, 0.02);
   text-align: center;
   cursor: pointer;
+  min-width: 0;
   transition: all 0.2s ease;
 }
 html[data-theme='dark'] .ribbon-item {
@@ -774,10 +772,11 @@ html[data-theme='dark'] .ribbon-item:hover {
   color: var(--el-text-color-primary);
 }
 .ribbon-label {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--el-text-color-secondary);
   margin-top: 4px;
   display: block;
+  white-space: nowrap;
 }
 
 /* Premium list styling */

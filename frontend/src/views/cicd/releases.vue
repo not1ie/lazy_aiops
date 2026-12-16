@@ -13,23 +13,25 @@
       </div>
     </template>
 
-    <el-table :fit="true" :data="releases" v-loading="loading" stripe>
-      <el-table-column prop="name" label="名称" min-width="160" />
-      <el-table-column prop="pipeline_name" label="流水线" min-width="180" />
-      <el-table-column prop="version" label="版本" width="140" />
-      <el-table-column prop="environment" label="环境" width="120" />
-      <el-table-column prop="status" label="状态" width="120">
+    <el-table :fit="true" :data="releases" v-loading="loading" stripe style="width: 100%">
+      <el-table-column prop="name" label="名称" min-width="130" show-overflow-tooltip />
+      <el-table-column prop="pipeline_name" label="流水线" min-width="130" show-overflow-tooltip />
+      <el-table-column prop="version" label="版本" width="104" show-overflow-tooltip />
+      <el-table-column prop="environment" label="环境" width="84" />
+      <el-table-column prop="status" label="状态" width="96">
         <template #default="{ row }">
           <StatusBadge v-bind="releaseStatusBadge(row)" />
         </template>
       </el-table-column>
-      <el-table-column prop="release_at" label="发布时间" width="180" />
-      <el-table-column prop="operator" label="操作人" width="120" />
-      <el-table-column label="操作" width="260" fixed="right">
+      <el-table-column prop="release_at" label="发布时间" width="156" show-overflow-tooltip />
+      <el-table-column prop="operator" label="操作人" width="96" show-overflow-tooltip />
+      <el-table-column label="操作" width="190" fixed="right" align="center" class-name="action-col">
         <template #default="{ row }">
-          <el-button size="small" type="warning" plain @click="handleRollback(row)">一键回滚</el-button>
-          <el-button size="small" type="primary" plain @click="openEdit(row)">编辑</el-button>
-          <el-button size="small" type="danger" plain @click="handleDelete(row)">删除</el-button>
+          <div class="release-row-actions">
+            <el-button link size="small" type="warning" @click="handleRollback(row)">一键回滚</el-button>
+            <el-button link size="small" type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-button link size="small" type="danger" @click="handleDelete(row)">删除</el-button>
+          </div>
         </template>
       </el-table-column>
     </el-table>
@@ -212,7 +214,7 @@ const handleRollback = async (row) => {
       cancelButtonText: '取消',
       type: 'warning'
     })
-    const res = await axios.post(`/api/v1/cicd/releases/${row.id}/rollback`, {}, { headers: authHeaders() })
+    const res = await axios.post(`/api/v1/cicd/releases/${row.id}/rollback`, {}, { headers: headers() })
     if (res.data?.code === 0) {
       ElMessage.success(res.data.message || '已成功触发回滚')
       await fetchData()
@@ -256,4 +258,6 @@ onMounted(async () => {
 .title { font-size: 18px; font-weight: 600; }
 .desc { color: #909399; margin-top: 4px; }
 .actions { display: flex; gap: 8px; }
+.release-row-actions { display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
+:deep(.action-col .cell) { padding: 0 4px !important; overflow: visible !important; text-overflow: clip !important; }
 </style>

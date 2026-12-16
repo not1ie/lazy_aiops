@@ -33,9 +33,38 @@
     <div class="login-shell">
       <el-card class="login-card">
         <div class="login-header">
-          <div class="brand-eyebrow">运维统一入口</div>
-          <div class="brand-name">Lazy Auto Ops</div>
-          <p>统一接入资产、堡垒机、自动化与智能诊断能力</p>
+          <div class="brand-emblem">
+            <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" class="brand-emblem-svg">
+              <rect width="36" height="36" rx="11" fill="url(#login-brand-grad)" />
+              <path d="M12.5 11V24H24" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+              <circle cx="22.8" cy="14" r="3.2" fill="#93C5FD" />
+              <defs>
+                <linearGradient id="login-brand-grad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#3B82F6" />
+                  <stop offset="1" stop-color="#4F46E5" />
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+          <svg class="login-hello-script" viewBox="0 0 210 52" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <linearGradient id="login-hello-grad" x1="0" y1="8" x2="210" y2="44" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#2563EB" />
+                <stop offset="55%" stop-color="#4F46E5" />
+                <stop offset="100%" stop-color="#06B6D4" />
+              </linearGradient>
+            </defs>
+            <path
+              class="login-hello-path"
+              d="M14 40 C22 24, 30 6, 25 4 C20 2, 16 25, 14 42 C17 30, 27 22, 34 23 C39 24, 37 37, 43 39 C49 41, 61 35, 67 27 C72 20, 68 16, 62 19 C55 23, 54 36, 63 39 C72 42, 87 29, 96 8 C99 2, 93 1, 89 8 C84 19, 81 36, 88 39 C95 43, 111 29, 120 8 C123 2, 117 1, 113 8 C108 19, 105 36, 113 39 C121 43, 133 32, 141 24 C149 16, 163 17, 165 27 C167 37, 157 44, 147 41 C138 38, 137 26, 146 20 C156 14, 171 26, 184 21"
+              stroke="url(#login-hello-grad)"
+              stroke-width="3.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <div class="brand-name">LazyOps</div>
+          <p>统一接入多云资产、堡垒机、自动化与智能诊断</p>
         </div>
 
         <el-form ref="formRef" :model="form" :rules="rules" class="login-form" @keyup.enter="handleLogin">
@@ -293,6 +322,7 @@ const handleLogin = async () => {
             type: 'warning'
           })
         }
+        sessionStorage.setItem('lazyops_welcome_pending', '1')
         router.push('/')
         return
       }
@@ -438,18 +468,59 @@ onMounted(() => {
 
 .login-card {
   width: 100%;
-  border-radius: 24px;
-  border: 1px solid rgba(255, 255, 255, 0.34);
-  background: rgba(255, 255, 255, 0.52);
-  box-shadow: 0 40px 120px rgba(112, 130, 157, 0.18);
-  backdrop-filter: blur(26px) saturate(160%);
-  -webkit-backdrop-filter: blur(26px) saturate(160%);
+  border-radius: 28px !important;
+  border: 1px solid rgba(255, 255, 255, 0.72) !important;
+  background: rgba(255, 255, 255, 0.56) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.32),
+    0 32px 96px rgba(37, 99, 235, 0.14),
+    0 8px 24px rgba(15, 23, 42, 0.08) !important;
+  backdrop-filter: blur(30px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(190%) !important;
+  animation: loginCardFloatIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 :global(html[data-theme='dark'] .login-card) {
-  border-color: rgba(148, 163, 184, 0.16);
-  background: rgba(11, 18, 32, 0.68);
-  box-shadow: 0 48px 120px rgba(2, 6, 23, 0.52);
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  background: rgba(15, 23, 42, 0.62) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 40px 100px rgba(2, 6, 23, 0.58) !important;
+}
+
+.brand-emblem {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  margin-bottom: 10px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 10px 24px rgba(37, 99, 235, 0.32);
+  overflow: hidden;
+}
+.brand-emblem-svg {
+  width: 44px;
+  height: 44px;
+  display: block;
+}
+.login-hello-script {
+  width: 126px;
+  height: auto;
+  margin-bottom: 2px;
+  overflow: visible;
+}
+.login-hello-path {
+  stroke-dasharray: 620;
+  stroke-dashoffset: 620;
+  animation: drawLoginHello 1.2s cubic-bezier(0.32, 0.08, 0.24, 1) 0.15s forwards;
+}
+@keyframes drawLoginHello {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes loginCardFloatIn {
+  from { opacity: 0; transform: translateY(16px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .login-header {

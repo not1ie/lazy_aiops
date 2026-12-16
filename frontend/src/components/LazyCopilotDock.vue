@@ -1,7 +1,7 @@
 <template>
   <div class="copilot-container">
-    <!-- 悬浮触发球 -->
-    <div class="copilot-badge-ball" @click="toggleDrawer" title="Lazy Copilot 智能运维智囊 (快捷键: ⌘K 或 Alt+A)">
+    <!-- 悬浮触发球（当顶部导航栏已托管触发器时自动隐藏，避免遮挡表格） -->
+    <div v-if="!hideFloatingButton" class="copilot-badge-ball" @click="toggleDrawer" title="Lazy Copilot 智能运维智囊 (快捷键: Alt+A)">
       <div class="ai-spark-dot"></div>
       <el-icon size="20"><ChatDotRound /></el-icon>
       <span class="copilot-label">AI 运维助手</span>
@@ -107,6 +107,13 @@ import { ElMessage } from 'element-plus'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import axios from 'axios'
+
+const props = defineProps({
+  hideFloatingButton: {
+    type: Boolean,
+    default: false
+  }
+})
 
 const visible = ref(false)
 const loading = ref(false)
@@ -334,14 +341,16 @@ let keyHandler = null
 
 onMounted(() => {
   keyHandler = (e) => {
-    // 快捷键: Alt+A 或 Cmd+K / Ctrl+K
-    if ((e.altKey && (e.key === 'a' || e.key === 'A')) || ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K'))) {
+    // 快捷键: Alt+A（保留 ⌘K 给全局命令面板）
+    if (e.altKey && (e.key === 'a' || e.key === 'A')) {
       e.preventDefault()
       toggleDrawer()
     }
   }
   window.addEventListener('keydown', keyHandler)
 })
+
+defineExpose({ toggleDrawer })
 
 onUnmounted(() => {
   if (keyHandler) window.removeEventListener('keydown', keyHandler)

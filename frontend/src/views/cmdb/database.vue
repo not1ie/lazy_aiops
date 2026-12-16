@@ -442,11 +442,6 @@ const items = ref([])
 const currentPage = ref(1)
 const pageSize = ref(20)
 const totalItems = ref(0)
-
-watch([() => filters.keyword, () => filters.environment], () => {
-  currentPage.value = 1
-  fetchData()
-})
 const dialogVisible = ref(false)
 const isEdit = ref(false)
 const currentId = ref('')
@@ -622,6 +617,11 @@ const runSql = async () => {
 const filters = reactive({
   keyword: '',
   environment: ''
+})
+
+watch([() => filters.keyword, () => filters.environment], () => {
+  currentPage.value = 1
+  fetchData()
 })
 
 const form = reactive({

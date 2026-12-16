@@ -10,6 +10,21 @@
       </div>
     </div>
 
+    <el-alert
+      v-if="!promConfigured"
+      type="info"
+      :closable="false"
+      show-icon
+      class="prom-setup-alert"
+    >
+      <template #title>
+        <div class="prom-setup-row">
+          <span>尚未接入 Prometheus 监控数据源，当前仅展示空态面板。配置地址后将自动加载主机指标与趋势图。</span>
+          <el-button size="small" type="primary" @click="router.push('/monitor/metrics')">前往配置数据源 →</el-button>
+        </div>
+      </template>
+    </el-alert>
+
     <div class="filter-bar motion-up delay-2">
       <el-select v-model="companyFilter" placeholder="公司" class="w-40" clearable>
         <el-option v-for="item in companies" :key="item" :label="item" :value="item" />
@@ -175,14 +190,16 @@
 
 <script setup>
 import { ref, computed, onMounted, watch, onBeforeUnmount, nextTick } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'
 import { useTheme } from '@/utils/theme'
 
 const route = useRoute()
+const router = useRouter()
 const { isDark } = useTheme()
+const promConfigured = ref(true)
 
 watch(isDark, () => {
   // Dispose all existing chart instances to recreate them with the correct theme
@@ -839,8 +856,28 @@ const onResize = () => {
   if (topMemChart) topMemChart.resize()
 }
 
+const checkPromConfigured = async () => {
+  try {
+    const res = await axios.get('/api/v1/monitor/settings', { headers: authHeaders() })
+    const list = res.data?.data || []
+    const hasProm = Array.isArray(list) && list.some(
+      (item) => String(item.type || '').toLowerCase() === 'prometheus' && Boolean(String(item.url || '').trim())
+    )
+    promConfigured.value = hasProm
+    return hasProm
+  } catch {
+    return promConfigured.value
+  }
+}
+
 const refreshAll = async () => {
   await nextTick()
+  const ok = await checkPromConfigured()
+  if (!ok) {
+    rows.value = []
+    instances.value = []
+    return
+  }
   await fetchInstances()
   await fetchTable()
   await fetchCharts()
@@ -969,6 +1006,8 @@ onBeforeUnmount(() => {
 .page-header h2 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .page-desc { color: #606266; margin: 4px 0 0; }
 .page-actions { display: flex; gap: 8px; }
+.prom-setup-alert { margin-bottom: 12px; border-radius: 14px; }
+.prom-setup-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; width: 100%; }
 .motion-up { opacity: 0; transform: translateY(10px); animation: fade-up 0.42s cubic-bezier(0.21, 1, 0.35, 1) forwards; }
 .delay-1 { animation-delay: 30ms; }
 .delay-2 { animation-delay: 70ms; }

@@ -57,7 +57,10 @@
           <template #header>
             <div class="card-title">成本日趋势</div>
           </template>
-          <div ref="trendChartRef" class="chart-box"></div>
+          <div v-show="hasTrendData" ref="trendChartRef" class="chart-box"></div>
+          <div v-if="!hasTrendData" class="chart-empty-wrap">
+            <el-empty description="暂无账单趋势数据，请先同步云账号费用记录" :image-size="68" />
+          </div>
         </el-card>
       </el-col>
       <el-col :xs="24" :lg="10">
@@ -65,7 +68,10 @@
           <template #header>
             <div class="card-title">产品成本占比</div>
           </template>
-          <div ref="productChartRef" class="chart-box"></div>
+          <div v-show="hasProductData" ref="productChartRef" class="chart-box"></div>
+          <div v-if="!hasProductData" class="chart-empty-wrap">
+            <el-empty description="暂无产品费用分布数据" :image-size="68" />
+          </div>
         </el-card>
       </el-col>
     </el-row>
@@ -73,9 +79,11 @@
     <el-card shadow="never" class="section-card" style="margin-top: 16px;">
       <template #header>
         <div class="section-header">
-          <div style="display: flex; align-items: center; gap: 8px;">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <span style="font-weight: 600;">FinOps 闲置资源识别与降本建议</span>
-            <el-tag type="success" size="small">预计可节省 ¥{{ totalIdleSavings }}/月</el-tag>
+            <el-tag type="success" size="small">
+              {{ summaryTotal > 0 ? `预计可节省 ¥${totalIdleSavings}/月` : `规格估算潜省 ¥${totalIdleSavings}/月（待同步账单）` }}
+            </el-tag>
           </div>
           <el-button icon="Refresh" size="small" @click="fetchIdleOptimizations">刷新分析</el-button>
         </div>
@@ -118,21 +126,21 @@
         </div>
       </template>
       <div class="table-scroll">
-        <el-table :fit="true" :data="accounts" v-loading="accountLoading" stripe style="min-width: 1120px">
-        <el-table-column prop="name" label="账号" min-width="140" />
-        <el-table-column prop="provider" label="云厂商" width="120" />
-        <el-table-column prop="region" label="Region" width="140" />
-        <el-table-column prop="description" label="描述" min-width="220" />
-        <el-table-column label="状态" width="100">
+        <el-table :fit="true" :data="accounts" v-loading="accountLoading" stripe style="width: 100%">
+        <el-table-column prop="name" label="账号" min-width="140" show-overflow-tooltip />
+        <el-table-column prop="provider" label="云厂商" width="104" />
+        <el-table-column prop="region" label="Region" width="120" />
+        <el-table-column prop="description" label="描述" min-width="180" show-overflow-tooltip />
+        <el-table-column label="状态" width="90" align="center">
           <template #default="{ row }">
             <el-tag :type="row.status === 1 ? 'success' : 'info'">{{ row.status === 1 ? '启用' : '停用' }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="290" fixed="right">
+        <el-table-column label="操作" width="210" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button size="small" @click="openEditAccount(row)">编辑</el-button>
-            <el-button size="small" type="primary" plain @click="syncAccount(row)">同步费用</el-button>
-            <el-button size="small" type="danger" @click="removeAccount(row)">删除</el-button>
+            <el-button link size="small" type="primary" @click="openEditAccount(row)">编辑</el-button>
+            <el-button link size="small" type="success" @click="syncAccount(row)">同步费用</el-button>
+            <el-button link size="small" type="danger" @click="removeAccount(row)">删除</el-button>
           </template>
         </el-table-column>
         </el-table>
@@ -285,6 +293,8 @@ const monthCost = computed(() => {
     .reduce((acc, item) => acc + Number(item.amount || 0), 0)
 })
 const topProductName = computed(() => summary.value.by_product?.[0]?.product_name || '暂无')
+const hasTrendData = computed(() => (summary.value.daily_trend || []).length > 0)
+const hasProductData = computed(() => (summary.value.by_product || []).length > 0)
 
 const formatCurrency = (v) => Number(v || 0).toFixed(2)
 
@@ -523,6 +533,7 @@ onBeforeUnmount(() => {
 .section-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .card-title { font-weight: 600; }
 .chart-box { height: 300px; width: 100%; }
+.chart-empty-wrap { height: 300px; display: flex; align-items: center; justify-content: center; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .w-52 { width: 220px; }
 .w-72 { width: 300px; }

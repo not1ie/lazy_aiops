@@ -40,10 +40,10 @@
     <!-- Table -->
     <div class="table-scroll">
       <el-table :fit="true" :data="filteredWorkloads" stripe style="width: 100%" v-loading="loading">
-        <el-table-column prop="namespace" label="命名空间" min-width="120" />
-        <el-table-column prop="name" label="名称" min-width="160" />
-        <el-table-column prop="kind" label="类型" width="120" />
-        <el-table-column label="域名解析" min-width="180">
+        <el-table-column prop="namespace" label="命名空间" min-width="104" show-overflow-tooltip />
+        <el-table-column prop="name" label="名称" min-width="138" show-overflow-tooltip />
+        <el-table-column prop="kind" label="类型" width="106" />
+        <el-table-column label="域名解析" min-width="135" show-overflow-tooltip>
           <template #default="{ row }">
             <span v-if="!(row.domains || []).length" class="text-xs text-gray-400">-</span>
             <div v-else class="domain-list">
@@ -60,7 +60,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="120">
+        <el-table-column label="状态" width="96" align="center">
           <template #default="{ row }">
             <StatusBadge
               :text="workloadStatusMeta(row).text"
@@ -71,36 +71,36 @@
             />
           </template>
         </el-table-column>
-        <el-table-column label="副本" width="90">
+        <el-table-column label="副本" width="76" align="center">
           <template #default="{ row }">{{ row.ready }} / {{ row.replicas }}</template>
         </el-table-column>
-        <el-table-column label="滚动进度" width="160">
+        <el-table-column label="滚动进度" width="124">
           <template #default="{ row }">
-            <el-progress :percentage="rolloutPercent(row)" :status="rolloutStatus(row)" :stroke-width="10" />
+            <el-progress :percentage="rolloutPercent(row)" :status="rolloutStatus(row)" :stroke-width="8" />
           </template>
         </el-table-column>
-        <el-table-column label="镜像" min-width="200">
+        <el-table-column label="镜像" min-width="148" show-overflow-tooltip>
           <template #default="{ row }">
             <el-tooltip v-for="img in row.images || []" :key="img" :content="img" placement="top">
               <el-tag size="small" class="mr-2 image-tag">{{ img }}</el-tag>
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column label="创建时间" width="180">
+        <el-table-column label="创建时间" width="136" show-overflow-tooltip>
           <template #default="{ row }">
             <div>{{ formatTime(row.created_at) }}</div>
             <div class="text-xs text-gray-400">{{ formatSince(row.created_at) }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="260" fixed="right">
+        <el-table-column label="操作" width="206" fixed="right" align="center">
           <template #default="{ row }">
             <div class="action-wrap">
-              <el-button size="small" @click="openDetail(row)">详情</el-button>
-              <el-button size="small" type="primary" plain @click="openPods(row)">Pods</el-button>
-              <el-button size="small" @click="scaleWorkload(row)" :disabled="row.kind === 'DaemonSet'">扩缩容</el-button>
+              <el-button link size="small" @click="openDetail(row)">详情</el-button>
+              <el-button link size="small" type="primary" @click="openPods(row)">Pods</el-button>
+              <el-button link size="small" @click="scaleWorkload(row)" :disabled="row.kind === 'DaemonSet'">扩缩容</el-button>
               
               <el-dropdown trigger="click" @command="(cmd) => handleCommand(cmd, row)">
-                <el-button size="small">
+                <el-button link size="small">
                   更多<el-icon class="el-icon--right"><arrow-down /></el-icon>
                 </el-button>
                 <template #dropdown>
@@ -831,14 +831,16 @@ onMounted(async () => {
 
 <style scoped>
 .page-card { max-width: 100%; margin: 0; }
-.page-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 16px; }
-.page-desc { color: #606266; margin: 4px 0 0; }
-.page-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.summary-row { margin-bottom: 12px; }
-.card-title { color: #909399; font-size: 12px; }
-.card-value { font-size: 20px; font-weight: 600; margin-top: 6px; }
-.w-52 { width: 220px; }
-.w-40 { width: 160px; }
+.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; margin-bottom: 16px; }
+.page-desc { color: var(--el-text-color-secondary); margin: 4px 0 0; }
+.page-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.summary-row { margin-bottom: 12px; display: flex; flex-wrap: wrap; }
+.summary-row :deep(.el-col) { display: flex; }
+.summary-row :deep(.el-card) { width: 100%; height: 100%; }
+.card-title { color: var(--el-text-color-secondary); font-size: 12px; white-space: nowrap; }
+.card-value { font-size: 20px; font-weight: 700; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.w-52 { width: 170px; }
+.w-40 { width: 132px; }
 .mr-2 { margin-right: 6px; margin-bottom: 6px; }
 .table-scroll { overflow-x: auto; }
 .domain-list { display: flex; flex-wrap: wrap; gap: 6px; }

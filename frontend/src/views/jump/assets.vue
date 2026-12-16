@@ -33,24 +33,33 @@
       <el-select v-model="filters.protocol" clearable placeholder="协议" class="filter-item" @change="fetchAssets">
         <el-option v-for="p in protocols" :key="p" :label="p" :value="p" />
       </el-select>
-      <el-button @click="syncCMDB">同步CMDB</el-button>
-      <el-button @click="syncK8s">同步K8s</el-button>
-      <el-button @click="syncDocker">同步Docker</el-button>
-      <el-button @click="syncJumpServer">同步JumpServer</el-button>
+      <el-dropdown trigger="click">
+        <el-button>
+          按源同步<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+        </el-button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item @click="syncCMDB">同步 CMDB 主机</el-dropdown-item>
+            <el-dropdown-item @click="syncK8s">同步 K8s 集群</el-dropdown-item>
+            <el-dropdown-item @click="syncDocker">同步 Docker 宿主机</el-dropdown-item>
+            <el-dropdown-item divided @click="syncJumpServer">同步 JumpServer</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
     </div>
 
     <div class="table-scroll">
-      <el-table :fit="true" :data="assets" v-loading="loading" stripe style="width: 100%; min-width: 1420px" @selection-change="handleSelectionChange">
-        <el-table-column type="selection" width="50" />
-        <el-table-column prop="name" label="名称" min-width="180" show-overflow-tooltip />
-        <el-table-column prop="asset_type" label="类型" width="100" />
-        <el-table-column prop="protocol" label="协议" width="110" />
-        <el-table-column label="地址" min-width="220">
+      <el-table :fit="true" :data="assets" v-loading="loading" stripe style="width: 100%" @selection-change="handleSelectionChange">
+        <el-table-column type="selection" width="42" />
+        <el-table-column prop="name" label="名称" min-width="140" show-overflow-tooltip />
+        <el-table-column prop="asset_type" label="类型" width="84" />
+        <el-table-column prop="protocol" label="协议" width="86" />
+        <el-table-column label="地址" min-width="168" show-overflow-tooltip>
           <template #default="{ row }">{{ row.address || '-' }}:{{ row.port || '-' }}</template>
         </el-table-column>
-        <el-table-column prop="cluster" label="集群" min-width="130" />
-        <el-table-column prop="source" label="来源" width="140" />
-        <el-table-column label="运行状态" width="110">
+        <el-table-column prop="cluster" label="集群" min-width="104" show-overflow-tooltip />
+        <el-table-column prop="source" label="来源" width="106" show-overflow-tooltip />
+        <el-table-column label="运行状态" width="96" align="center">
           <template #default="{ row }">
             <StatusBadge
               :text="assetRuntimeByID[row.id]?.text || '未知'"
@@ -61,23 +70,23 @@
             />
           </template>
         </el-table-column>
-        <el-table-column label="状态说明" width="220" show-overflow-tooltip>
+        <el-table-column label="状态说明" min-width="120" show-overflow-tooltip>
           <template #default="{ row }">
             {{ assetRuntimeByID[row.id]?.reason || '-' }}
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="240" fixed="right">
+        <el-table-column label="操作" width="188" fixed="right" align="center">
           <template #default="{ row }">
             <el-button
               v-if="row.asset_type === 'host' && ['ssh', 'docker'].includes(row.protocol)"
-              size="small" type="success" @click="openConnectDialog(row)"
+              link size="small" type="success" @click="openConnectDialog(row)"
             >连接</el-button>
             <el-button
               v-if="['mysql', 'postgres'].includes(row.protocol)"
-              size="small" type="success" @click="openConnectDialog(row)"
-            >SQL控制台</el-button>
-            <el-button size="small" type="primary" plain @click="openEdit(row)">编辑</el-button>
-            <el-button size="small" type="danger" plain @click="removeAsset(row)">删除</el-button>
+              link size="small" type="success" @click="openConnectDialog(row)"
+            >SQL</el-button>
+            <el-button link size="small" type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-button link size="small" type="danger" @click="removeAsset(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>

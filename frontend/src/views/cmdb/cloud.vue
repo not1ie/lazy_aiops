@@ -248,15 +248,15 @@
           <!-- 云资源列表 -->
           <div class="table-container">
             <el-table :data="resources" v-loading="loadingResources" style="width: 100%" @selection-change="selectedResources = $event">
-              <el-table-column type="selection" width="44" />
-              <el-table-column label="分类" width="84">
+              <el-table-column type="selection" width="40" />
+              <el-table-column label="分类" width="76">
                 <template #default="{ row }">
                   <el-tag :type="categoryTagType(row.category || row.type)" effect="light" size="small">
                     {{ categoryLabel(row.category || row.type) }}
                   </el-tag>
                 </template>
               </el-table-column>
-              <el-table-column label="资源名称 / ID" min-width="200" show-overflow-tooltip>
+              <el-table-column label="资源名称 / ID" min-width="172" show-overflow-tooltip>
                 <template #default="{ row }">
                   <div class="res-name">{{ row.name }}</div>
                   <div class="res-id">{{ row.resource_id }}</div>
@@ -264,7 +264,7 @@
               </el-table-column>
 
               <!-- 动态核心字段：IP / 连接地址 / 域名 -->
-              <el-table-column :label="endpointColumnLabel" min-width="190" show-overflow-tooltip>
+              <el-table-column :label="endpointColumnLabel" min-width="168" show-overflow-tooltip>
                 <template #default="{ row }">
                   <template v-if="(row.category || row.type) === 'ecs'">
                     <div v-if="row.public_ip" class="ip-line"><span class="ip-badge pub">公</span>{{ row.public_ip }}</div>
@@ -278,21 +278,21 @@
               </el-table-column>
 
               <!-- 规格 / 引擎 / 存储类型 -->
-              <el-table-column :label="specColumnLabel" min-width="175" show-overflow-tooltip>
+              <el-table-column :label="specColumnLabel" min-width="148" show-overflow-tooltip>
                 <template #default="{ row }">
                   <div class="spec-main">{{ row.spec || '-' }}</div>
                   <div v-if="row.os_or_engine" class="spec-sub">{{ row.os_or_engine }}</div>
                 </template>
               </el-table-column>
 
-              <el-table-column label="地域 / 可用区" width="135" show-overflow-tooltip>
+              <el-table-column label="地域 / 可用区" width="118" show-overflow-tooltip>
                 <template #default="{ row }">
                   <div class="spec-main">{{ row.region || '-' }}</div>
                   <div v-if="row.zone" class="spec-sub">{{ row.zone }}</div>
                 </template>
               </el-table-column>
 
-              <el-table-column prop="status" label="状态" width="112">
+              <el-table-column prop="status" label="状态" width="104">
                 <template #default="{ row }">
                   <span class="status-pill" :class="`pill-${statusTagType(row.status)}`">
                     <span class="dot" :class="`dot-${statusTagType(row.status)}`"></span>
@@ -301,14 +301,14 @@
                 </template>
               </el-table-column>
 
-              <el-table-column label="计费" width="106">
+              <el-table-column label="计费" width="94">
                 <template #default="{ row }">
                   <span class="charge-text nowrap">{{ chargeLabel(row.charge_type) }}</span>
                 </template>
               </el-table-column>
 
               <!-- 过期时间与倒计时预警 -->
-              <el-table-column label="过期时间" min-width="156">
+              <el-table-column label="过期时间" width="124">
                 <template #default="{ row }">
                   <div v-if="row.expired_at" class="expire-cell">
                     <span class="expire-date">{{ formatDate(row.expired_at) }}</span>
@@ -322,7 +322,7 @@
                 </template>
               </el-table-column>
 
-              <el-table-column label="实例备注" min-width="195">
+              <el-table-column label="实例备注" min-width="160">
                 <template #default="{ row }">
                   <div v-if="editingRemarkId === row.id" class="remark-edit-box">
                     <el-input
@@ -348,7 +348,7 @@
                 </template>
               </el-table-column>
 
-              <el-table-column label="所属账号" min-width="160" show-overflow-tooltip>
+              <el-table-column label="所属账号" min-width="138" show-overflow-tooltip>
                 <template #default="{ row }">
                   <div class="spec-main">{{ row.account?.name || '-' }}</div>
                   <div v-if="row.provider || row.account?.provider" class="spec-sub">
@@ -357,7 +357,7 @@
                 </template>
               </el-table-column>
 
-              <el-table-column label="操作" width="136" fixed="right" align="center">
+              <el-table-column label="操作" width="120" fixed="right" align="center" class-name="action-col-cell">
                 <template #default="{ row }">
                   <div class="row-actions">
                     <button type="button" class="tbl-action is-edit" @click="openEdit('resources', row)">编辑</button>
@@ -1999,11 +1999,11 @@ onUnmounted(() => {
   padding: 0 18px;
 }
 
-/* 统一响应式分类统计条（自适应 100% ~ 175% 浏览器缩放与暗黑模式） */
+/* 统一响应式分类统计条（8张卡片在 1180px+ 始终单行等分，窄屏自动 4×2，绝不掉孤行） */
 .stat-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 8px;
   margin-bottom: 16px;
 }
 .stat-tile {
@@ -2189,6 +2189,11 @@ onUnmounted(() => {
   gap: 4px;
   white-space: nowrap;
 }
+:deep(.action-col-cell .cell) {
+  padding: 0 4px !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+}
 .tbl-action {
   appearance: none;
   border: none;
@@ -2358,7 +2363,10 @@ onUnmounted(() => {
 @media (max-width: 1180px) {
   .page-card :deep(.el-card__header) { padding: 14px 16px 12px; }
   .page-card :deep(.el-card__body) { padding: 12px 16px 16px; }
-  .stat-strip { grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 8px; }
+  .stat-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   .tile-value { font-size: 18px; }
+}
+@media (max-width: 640px) {
+  .stat-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 </style>

@@ -25,34 +25,34 @@
     </el-row>
 
     <div class="table-scroll">
-      <el-table :fit="true" :data="filteredData" v-loading="loading" stripe style="width: 100%; min-width: 1760px">
-        <el-table-column prop="name" label="设备名" min-width="180" />
-        <el-table-column label="类型" width="110">
+      <el-table :fit="true" :data="filteredData" v-loading="loading" stripe style="width: 100%">
+        <el-table-column prop="name" label="设备名" min-width="125" show-overflow-tooltip />
+        <el-table-column label="类型" width="88" align="center">
           <template #default="{ row }">
             <el-tag :type="row.device_type === 'firewall' ? 'warning' : 'info'">
               {{ row.device_type === 'firewall' ? '防火墙' : '交换机' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="vendor" label="厂商" width="120" />
-        <el-table-column prop="model" label="型号" min-width="160" />
-        <el-table-column prop="ip" label="管理IP" width="150" />
-        <el-table-column prop="manage_port" label="端口" width="90" />
-        <el-table-column prop="location" label="位置" min-width="140" />
-        <el-table-column label="状态" width="100">
+        <el-table-column prop="vendor" label="厂商" width="96" show-overflow-tooltip />
+        <el-table-column prop="model" label="型号" min-width="105" show-overflow-tooltip />
+        <el-table-column prop="ip" label="管理IP" width="128" show-overflow-tooltip />
+        <el-table-column prop="manage_port" label="端口" width="68" align="center" />
+        <el-table-column prop="location" label="位置" min-width="96" show-overflow-tooltip />
+        <el-table-column label="状态" width="86" align="center">
           <template #default="{ row }">
             <el-tag :type="statusTag(row)">{{ statusText(row) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="最后检查" width="180">
+        <el-table-column label="最后检查" width="144" show-overflow-tooltip>
           <template #default="{ row }">{{ formatTime(row.last_check_at) }}</template>
         </el-table-column>
-        <el-table-column prop="status_reason" label="状态说明" width="240" show-overflow-tooltip />
-        <el-table-column label="操作" width="300" fixed="right">
+        <el-table-column prop="status_reason" label="状态说明" min-width="115" show-overflow-tooltip />
+        <el-table-column label="操作" width="166" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button size="small" type="primary" plain @click="openDialog(row)">编辑</el-button>
-            <el-button size="small" type="success" plain :loading="testingId === row.id" @click="testDevice(row)">测试</el-button>
-            <el-button size="small" type="danger" plain @click="removeDevice(row)">删除</el-button>
+            <el-button link size="small" type="primary" @click="openDialog(row)">编辑</el-button>
+            <el-button link size="small" type="success" :loading="testingId === row.id" @click="testDevice(row)">测试</el-button>
+            <el-button link size="small" type="danger" @click="removeDevice(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>

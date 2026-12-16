@@ -12,28 +12,28 @@
     </div>
 
     <div class="table-scroll">
-      <el-table :fit="true" :data="clusters" v-loading="loading" stripe style="width: 100%; min-width: 1240px">
-      <el-table-column prop="name" label="名称" min-width="140" />
-      <el-table-column prop="display_name" label="显示名" min-width="140" />
-      <el-table-column prop="api_server" label="API Server" min-width="200" />
-      <el-table-column prop="version" label="版本" width="120" />
-      <el-table-column prop="status" label="状态" width="110">
+      <el-table :fit="true" :data="clusters" v-loading="loading" stripe style="width: 100%">
+      <el-table-column prop="name" label="名称" min-width="115" show-overflow-tooltip />
+      <el-table-column prop="display_name" label="显示名" min-width="115" show-overflow-tooltip />
+      <el-table-column prop="api_server" label="API Server" min-width="168" show-overflow-tooltip />
+      <el-table-column prop="version" label="版本" width="96" />
+      <el-table-column prop="status" label="状态" width="92" align="center">
         <template #default="scope">
           <el-tag :type="clusterStatusMeta(scope.row).type">
             {{ clusterStatusMeta(scope.row).text }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="最后检测" width="180">
+      <el-table-column label="最后检测" width="150" show-overflow-tooltip>
         <template #default="scope">{{ formatTime(scope.row.last_check_at) }}</template>
       </el-table-column>
-      <el-table-column prop="status_reason" label="状态说明" min-width="180" show-overflow-tooltip />
-      <el-table-column prop="description" label="描述" min-width="180" />
-      <el-table-column label="操作" width="240">
+      <el-table-column prop="status_reason" label="状态说明" min-width="130" show-overflow-tooltip />
+      <el-table-column prop="description" label="描述" min-width="120" show-overflow-tooltip />
+      <el-table-column label="操作" width="166" fixed="right" align="center">
         <template #default="scope">
-          <el-button size="small" @click="openEdit(scope.row)">编辑</el-button>
-          <el-button size="small" type="primary" :loading="testingId === scope.row.id" @click="testConnection(scope.row)">测试</el-button>
-          <el-button size="small" type="danger" @click="removeCluster(scope.row)">删除</el-button>
+          <el-button link size="small" type="primary" @click="openEdit(scope.row)">编辑</el-button>
+          <el-button link size="small" type="success" :loading="testingId === scope.row.id" @click="testConnection(scope.row)">测试</el-button>
+          <el-button link size="small" type="danger" @click="removeCluster(scope.row)">删除</el-button>
         </template>
       </el-table-column>
       </el-table>

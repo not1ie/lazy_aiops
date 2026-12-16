@@ -72,21 +72,33 @@
           </div>
 
           <div class="header-right">
-            <!-- MANGOS Sunken Search Input Groove -->
+            <!-- Apple Spotlight Search Pill -->
             <div class="search-spotlight-btn" @click="commandPaletteRef?.open()">
               <el-icon><Search /></el-icon>
               <span class="spotlight-placeholder">Search anything...</span>
               <span class="spotlight-kbd">⌘K</span>
             </div>
 
-            <!-- MANGOS Green Status Check-in Badge -->
-            <div class="checkin-badge">
+            <!-- Liquid Glass AI Copilot Header Trigger (never blocks tables) -->
+            <button
+              type="button"
+              class="ai-copilot-trigger"
+              title="Lazy Copilot 智能运维助手 (Alt+A)"
+              @click="copilotDockRef?.toggleDrawer()"
+            >
+              <span class="ai-trigger-dot"></span>
+              <span class="ai-trigger-label">AI 助手</span>
+              <span class="ai-trigger-kbd">⌥A</span>
+            </button>
+
+            <!-- SLA Health Pill -->
+            <div class="checkin-badge" @click="router.push('/dashboard')" title="查看系统健康大盘">
               <span class="checkin-dot"></span>
               <span class="checkin-text">SLA 正常</span>
             </div>
 
             <!-- Notification Icon Button -->
-            <div class="notification-btn-box">
+            <div class="notification-btn-box" @click="router.push('/alert/events')" title="查看告警通知">
               <el-icon><Bell /></el-icon>
               <span class="notification-red-dot"></span>
             </div>
@@ -97,8 +109,9 @@
               </div>
               <template #dropdown>
                 <el-dropdown-menu>
+                  <el-dropdown-item command="welcome">重播欢迎动效</el-dropdown-item>
+                  <el-dropdown-item command="theme">切换深浅主题</el-dropdown-item>
                   <el-dropdown-item command="password">修改密码</el-dropdown-item>
-                  <el-dropdown-item command="theme">切换主题</el-dropdown-item>
                   <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
                 </el-dropdown-menu>
               </template>
@@ -137,19 +150,22 @@
 
       <GlobalSearch v-model="globalSearchVisible" />
       <GlobalCommandPalette ref="commandPaletteRef" />
-      <LazyCopilotDock />
+      <LazyCopilotDock ref="copilotDockRef" :hide-floating-button="true" />
+      <WelcomeSplash ref="welcomeSplashRef" />
     </el-container>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, reactive, watch } from 'vue'
+import { computed, onMounted, ref, reactive } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { useTheme } from '@/utils/theme'
 import axios from 'axios'
 import GlobalCommandPalette from '@/components/GlobalCommandPalette.vue'
 import LazyCopilotDock from '@/components/LazyCopilotDock.vue'
 import GlobalSearch from '@/components/common/GlobalSearch.vue'
+import WelcomeSplash from '@/components/WelcomeSplash.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -158,6 +174,8 @@ const { isDark, toggleTheme } = useTheme()
 const isCollapsed = ref(false)
 const globalSearchVisible = ref(false)
 const commandPaletteRef = ref(null)
+const copilotDockRef = ref(null)
+const welcomeSplashRef = ref(null)
 const loading = ref(false)
 const changePasswordVisible = ref(false)
 const changePasswordSubmitting = ref(false)
@@ -168,45 +186,6 @@ const roleCode = ref(localStorage.getItem('role_code') || '')
 
 const currentTitle = computed(() => {
   return route.meta?.title || 'Dashboard'
-})
-
-const breadcrumbs = computed(() => {
-  const result = []
-  const currentPath = route.path
-  
-  for (const menu of menuData) {
-    if (menu.index === currentPath) {
-      result.push({ title: menu.title, path: menu.index })
-      break
-    }
-    if (menu.children) {
-      const child = menu.children.find(c => c.index === currentPath)
-      if (child) {
-        result.push({ title: menu.title, path: '' })
-        result.push({ title: child.title, path: child.index })
-        break
-      }
-    }
-  }
-  
-  if (result.length === 0 && route.meta && route.meta.title) {
-    if (currentPath.startsWith('/k8s/')) {
-      result.push({ title: '集群管理', path: '' })
-    } else if (currentPath.startsWith('/cmdb/') || currentPath === '/host') {
-      result.push({ title: '资产管理', path: '' })
-    } else if (currentPath.startsWith('/cicd/')) {
-      result.push({ title: '应用发布', path: '' })
-    } else if (currentPath.startsWith('/monitor/') || currentPath.startsWith('/alert/') || currentPath === '/remediation/logs' || currentPath.startsWith('/oncall/') || currentPath.startsWith('/notify/') || currentPath.startsWith('/domain/')) {
-      result.push({ title: '监控中心', path: '' })
-    } else if (currentPath.startsWith('/log/')) {
-      result.push({ title: '日志中心', path: '' })
-    } else if (currentPath.startsWith('/system/') || currentPath.startsWith('/cost/')) {
-      result.push({ title: '系统管理', path: '' })
-    }
-    result.push({ title: route.meta.title, path: currentPath })
-  }
-  
-  return result
 })
 
 const menuData = computed(() => {
@@ -349,6 +328,7 @@ const handleSelect = (index) => {
 const go = (path) => router.push(path)
 
 const handleUserCommand = (cmd) => {
+  if (cmd === 'welcome') { welcomeSplashRef.value?.play(); return }
   if (cmd === 'password') { changePasswordVisible.value = true; return }
   if (cmd === 'theme') { toggleTheme(); return }
   if (cmd === 'logout') {
@@ -413,23 +393,25 @@ const submitChangePassword = async () => {
   z-index: 10;
 }
 
-/* ── Floating Rounded Neumorphic Sidebar ── */
+/* ── Floating Apple Liquid Glass Sidebar ── */
 .aside {
   margin: 12px 0 12px 12px;
-  border-radius: 20px !important;
-  background: #ffffff !important;
-  box-shadow: 4px 6px 18px var(--neu-dark), -4px -4px 14px var(--neu-light) !important;
-  border: 1px solid rgba(255, 255, 255, 0.6) !important;
+  border-radius: 22px !important;
+  background: var(--sidebar-bg) !important;
+  backdrop-filter: blur(26px) saturate(185%);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  box-shadow: var(--glass-specular), var(--shadow-md) !important;
+  border: 1px solid var(--glass-border) !important;
   display: flex;
   flex-direction: column;
   z-index: 100;
   overflow: hidden;
-  padding: 16px 0 16px 0;
-  transition: width 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  padding: 16px 0 14px 0;
+  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 html[data-theme='dark'] .aside {
-  background: #1e2430 !important;
-  border: 1px solid rgba(255, 255, 255, 0.05) !important;
+  background: var(--sidebar-bg) !important;
+  border-color: var(--glass-border) !important;
 }
 
 /* Logo Header */
@@ -571,28 +553,44 @@ html[data-theme='dark'] .sider-menu :deep(.el-menu-item.is-active) {
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease;
 }
 
-/* 收缩态图标居中对齐与高质感选中态 */
+/* 收缩态图标严格居中对齐（修复顶级菜单项 el-menu-tooltip__trigger 默认左偏移） */
+.aside.is-collapsed .sider-menu :deep(.el-menu--collapse) {
+  width: 100% !important;
+}
 .aside.is-collapsed .sider-menu :deep(.el-menu-item),
 .aside.is-collapsed .sider-menu :deep(.el-sub-menu__title) {
-  margin: 5px 12px !important;
+  width: 44px !important;
+  height: 42px !important;
+  margin: 4px auto !important;
   padding: 0 !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
   border-left: none !important;
+  border-radius: 12px !important;
+}
+.aside.is-collapsed .sider-menu :deep(.el-menu-tooltip__trigger) {
+  width: 100% !important;
+  height: 100% !important;
+  padding: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  position: static !important;
 }
 .aside.is-collapsed .sider-menu :deep(.el-menu-item:hover) {
-  transform: scale(1.05);
+  transform: scale(1.04);
 }
 .aside.is-collapsed .sider-menu :deep(.el-menu-item.is-active),
 .aside.is-collapsed .sider-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
-  background: rgba(37, 99, 235, 0.1) !important;
+  background: rgba(37, 99, 235, 0.12) !important;
   color: #2563eb !important;
-  box-shadow: none !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65) !important;
   border-left: none !important;
 }
 .aside.is-collapsed .sider-menu :deep(.el-icon) {
   margin-right: 0 !important;
+  margin-left: 0 !important;
 }
 .aside.is-collapsed .sider-menu :deep(.el-sub-menu__icon-arrow) {
   display: none !important;
@@ -679,23 +677,27 @@ html[data-theme='dark'] .page-title-label { color: #f8fafc; }
   gap: 12px;
 }
 
-/* Sunken Search Input Groove */
+/* Liquid Glass Spotlight Search Pill */
 .search-spotlight-btn {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 14px;
-  border-radius: 14px;
-  background: #e6eaef;
-  box-shadow: var(--neu-concave-sm);
-  color: #64748b;
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-specular), var(--shadow-xs);
+  color: var(--el-text-color-secondary);
   font-size: 13px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
-html[data-theme='dark'] .search-spotlight-btn { background: #141820; }
 .search-spotlight-btn:hover {
-  color: #0f172a;
+  color: var(--el-text-color-primary);
+  border-color: rgba(37, 99, 235, 0.32);
+  transform: translateY(-0.5px);
 }
 .spotlight-placeholder {
   font-size: 12px;
@@ -703,12 +705,75 @@ html[data-theme='dark'] .search-spotlight-btn { background: #141820; }
 .spotlight-kbd {
   font-size: 10px;
   font-weight: 700;
-  padding: 2px 5px;
-  border-radius: 4px;
-  background: #ffffff;
-  box-shadow: 1px 1px 4px rgba(0,0,0,0.1);
-  color: #64748b;
-  font-family: monospace;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.06);
+  color: var(--el-text-color-secondary);
+  font-family: var(--font-mono);
+}
+html[data-theme='dark'] .spotlight-kbd {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* Liquid Glass AI Copilot Topbar Trigger */
+.ai-copilot-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(59, 130, 246, 0.26);
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.11) 0%, rgba(79, 70, 229, 0.11) 100%);
+  backdrop-filter: blur(16px) saturate(170%);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 2px 8px rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  white-space: nowrap;
+}
+.ai-copilot-trigger:hover {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(79, 70, 229, 0.18) 100%);
+  border-color: rgba(37, 99, 235, 0.44);
+  transform: translateY(-0.5px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 6px 16px rgba(37, 99, 235, 0.18);
+}
+.ai-copilot-trigger:active {
+  transform: scale(0.97);
+}
+html[data-theme='dark'] .ai-copilot-trigger {
+  color: #93c5fd;
+  border-color: rgba(96, 165, 250, 0.3);
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.22) 0%, rgba(79, 70, 229, 0.22) 100%);
+  box-shadow: none;
+}
+.ai-trigger-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #06b6d4;
+  box-shadow: 0 0 8px rgba(6, 182, 212, 0.8);
+  animation: aiDotPulse 2.2s ease-in-out infinite;
+}
+@keyframes aiDotPulse {
+  0%, 100% { transform: scale(0.92); opacity: 0.8; }
+  50% { transform: scale(1.22); opacity: 1; }
+}
+.ai-trigger-kbd {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(37, 99, 235, 0.1);
+  color: #2563eb;
+  font-family: var(--font-mono);
+}
+html[data-theme='dark'] .ai-trigger-kbd {
+  background: rgba(147, 197, 253, 0.16);
+  color: #bfdbfe;
 }
 
 /* Green Status Check-in Badge */
@@ -716,42 +781,52 @@ html[data-theme='dark'] .search-spotlight-btn { background: #141820; }
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 14px;
-  border-radius: 20px;
-  background: #22c55e;
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 700;
-  box-shadow: 0 4px 12px rgba(34, 197, 94, 0.35);
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.24);
+  color: #059669;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.checkin-badge:hover {
+  background: rgba(16, 185, 129, 0.18);
+}
+html[data-theme='dark'] .checkin-badge {
+  color: #34d399;
 }
 .checkin-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #ffffff;
+  background: #10b981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.7);
 }
 
 /* Notification Circle Button */
 .notification-btn-box {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
-  background: #ffffff;
-  box-shadow: var(--neu-convex-sm);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-specular), var(--shadow-xs);
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
   cursor: pointer;
-  color: #64748b;
-  transition: all 0.2s ease;
+  color: var(--el-text-color-secondary);
+  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
-html[data-theme='dark'] .notification-btn-box { background: #1e2430; }
-.notification-btn-box:hover { color: #0f172a; transform: translateY(-1px); }
+.notification-btn-box:hover { color: var(--el-text-color-primary); transform: translateY(-0.5px); }
 .notification-red-dot {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 7px;
+  right: 7px;
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -765,13 +840,17 @@ html[data-theme='dark'] .notification-btn-box { background: #1e2430; }
   align-items: center;
   cursor: pointer;
   border-radius: 50%;
-  box-shadow: var(--neu-convex-sm);
+  padding: 2px;
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-xs);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
+.user-chip:hover { transform: scale(1.04); }
 
 /* Main View Container */
 .main {
   flex: 1;
-  padding: 0 16px 16px 12px !important;
+  padding: 0 16px 18px 12px !important;
   overflow: auto;
   box-sizing: border-box;
 }
@@ -780,20 +859,19 @@ html[data-theme='dark'] .notification-btn-box { background: #1e2430; }
   will-change: opacity, transform;
 }
 
-/* Smooth Module Route & Header Title Transitions (Linear / Vercel style) */
+/* Crisp Apple Spring Module Transitions (zero overlap flicker) */
 .app-route-fade-enter-active {
-  transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .app-route-fade-leave-active {
-  transition: opacity 0.14s ease-in, transform 0.14s ease-in;
+  transition: opacity 0.1s ease-out;
 }
 .app-route-fade-enter-from {
   opacity: 0;
-  transform: translateY(8px);
+  transform: translateY(6px);
 }
 .app-route-fade-leave-to {
   opacity: 0;
-  transform: translateY(-4px);
 }
 
 .title-fade-enter-active,

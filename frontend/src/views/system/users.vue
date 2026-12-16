@@ -15,42 +15,42 @@
     </template>
 
     <div class="table-scroll">
-      <el-table :fit="true" :data="users" v-loading="loading" stripe style="width: 100%; min-width: 1360px">
-      <el-table-column prop="username" label="用户名" min-width="140" />
-      <el-table-column prop="nickname" label="昵称" min-width="120" />
-      <el-table-column prop="email" label="邮箱" min-width="180" />
-      <el-table-column prop="phone" label="电话" min-width="140" />
-      <el-table-column label="角色" min-width="120">
+      <el-table :fit="true" :data="users" v-loading="loading" stripe style="width: 100%">
+      <el-table-column prop="username" label="用户名" min-width="110" show-overflow-tooltip />
+      <el-table-column prop="nickname" label="昵称" min-width="96" show-overflow-tooltip />
+      <el-table-column prop="email" label="邮箱" min-width="155" show-overflow-tooltip />
+      <el-table-column prop="phone" label="电话" min-width="115" show-overflow-tooltip />
+      <el-table-column label="角色" min-width="105">
         <template #default="{ row }">
           <el-tag v-if="row.role">{{ row.role.name }}</el-tag>
           <span v-else>-</span>
         </template>
       </el-table-column>
-      <el-table-column label="状态" width="100">
+      <el-table-column label="状态" width="88" align="center">
         <template #default="{ row }">
           <StatusBadge v-bind="userStatusBadge(row)" />
         </template>
       </el-table-column>
-      <el-table-column label="创建时间" min-width="180">
+      <el-table-column label="创建时间" width="156" show-overflow-tooltip>
         <template #default="{ row }">
           {{ formatTime(row.created_at) }}
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="280" fixed="right">
+      <el-table-column label="操作" width="218" fixed="right" align="center" class-name="action-col">
         <template #default="{ row }">
-          <el-space size="8">
-            <el-button size="small" type="primary" plain @click="openEdit(row)">编辑</el-button>
-            <el-button size="small" type="warning" plain @click="openPassword(row)">重置密码</el-button>
+          <div class="user-row-actions">
+            <el-button link size="small" type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-button link size="small" type="warning" @click="openPassword(row)">重置密码</el-button>
             <el-button
+              link
               size="small"
               :type="row.status === 1 ? 'info' : 'success'"
-              plain
               @click="toggleStatus(row)"
             >
               {{ row.status === 1 ? '禁用' : '启用' }}
             </el-button>
-            <el-button size="small" type="danger" plain @click="removeUser(row)">删除</el-button>
-          </el-space>
+            <el-button link size="small" type="danger" @click="removeUser(row)">删除</el-button>
+          </div>
         </template>
       </el-table-column>
       </el-table>
@@ -306,6 +306,8 @@ onMounted(() => {
 .desc { color: #909399; font-size: 12px; margin-top: 4px; }
 .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .table-scroll { overflow-x: auto; }
+.user-row-actions { display: inline-flex; align-items: center; justify-content: center; gap: 2px; white-space: nowrap; }
+:deep(.action-col .cell) { padding: 0 4px !important; overflow: visible !important; text-overflow: clip !important; }
 .w-220 { width: 220px; }
 .w-100 { width: 100%; }
 </style>

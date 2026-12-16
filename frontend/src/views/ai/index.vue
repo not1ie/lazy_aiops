@@ -43,7 +43,7 @@
                   <el-button size="small" icon="Plus" @click="startNewSession">新建</el-button>
                 </div>
               </template>
-              <el-scrollbar max-height="620px">
+              <el-scrollbar max-height="calc(100vh - 340px)">
                 <div
                   v-for="item in sessions"
                   :key="item.id"
@@ -73,7 +73,7 @@
                 </div>
               </template>
 
-              <el-scrollbar ref="chatScrollRef" max-height="500px" class="chat-area">
+              <el-scrollbar ref="chatScrollRef" max-height="calc(100vh - 460px)" class="chat-area">
                 <el-empty v-if="!messages.length && !chatting" description="输入问题开始对话" :image-size="80" />
                 <div class="chat-stream">
                   <div v-for="msg in messages" :key="msg.id" class="msg-shell" :class="msg.role === 'user' ? 'role-user' : 'role-ai'">
@@ -1593,9 +1593,10 @@ onBeforeUnmount(() => {
 .session-time { color: var(--muted-text); font-size: 12px; margin-top: 8px; }
 .chat-area {
   border: 1px solid var(--el-border-color-light);
-  border-radius: 20px;
+  border-radius: 16px;
   padding: 12px;
-  background: rgba(255, 255, 255, 0.32);
+  min-height: 200px;
+  background: rgba(255, 255, 255, 0.36);
 }
 .chat-stream { display: flex; flex-direction: column; gap: 14px; }
 .msg-shell { display: flex; }
