@@ -26,33 +26,36 @@
 
     <div class="table-scroll">
       <el-table :fit="true" :data="filteredData" v-loading="loading" stripe style="width: 100%">
-        <el-table-column prop="name" label="设备名" min-width="125" show-overflow-tooltip />
-        <el-table-column label="类型" width="88" align="center">
+        <el-table-column prop="name" label="设备名" min-width="116" show-overflow-tooltip />
+        <el-table-column label="类型" width="84" align="center">
           <template #default="{ row }">
             <el-tag :type="row.device_type === 'firewall' ? 'warning' : 'info'">
               {{ row.device_type === 'firewall' ? '防火墙' : '交换机' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="vendor" label="厂商" width="96" show-overflow-tooltip />
-        <el-table-column prop="model" label="型号" min-width="105" show-overflow-tooltip />
-        <el-table-column prop="ip" label="管理IP" width="128" show-overflow-tooltip />
-        <el-table-column prop="manage_port" label="端口" width="68" align="center" />
-        <el-table-column prop="location" label="位置" min-width="96" show-overflow-tooltip />
-        <el-table-column label="状态" width="86" align="center">
+        <el-table-column prop="vendor" label="厂商" width="84" show-overflow-tooltip />
+        <el-table-column prop="model" label="型号" min-width="92" show-overflow-tooltip />
+        <el-table-column label="管理地址" width="142" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.ip || '-' }}:{{ row.manage_port || 22 }}</template>
+        </el-table-column>
+        <el-table-column prop="location" label="位置" min-width="86" show-overflow-tooltip />
+        <el-table-column label="状态" width="82" align="center">
           <template #default="{ row }">
             <el-tag :type="statusTag(row)">{{ statusText(row) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="最后检查" width="144" show-overflow-tooltip>
+        <el-table-column label="最后检查" width="132" show-overflow-tooltip>
           <template #default="{ row }">{{ formatTime(row.last_check_at) }}</template>
         </el-table-column>
-        <el-table-column prop="status_reason" label="状态说明" min-width="115" show-overflow-tooltip />
-        <el-table-column label="操作" width="166" fixed="right" align="center">
+        <el-table-column prop="status_reason" label="状态说明" min-width="108" show-overflow-tooltip />
+        <el-table-column label="操作" width="148" fixed="right" align="center" class-name="net-action-col">
           <template #default="{ row }">
-            <el-button link size="small" type="primary" @click="openDialog(row)">编辑</el-button>
-            <el-button link size="small" type="success" :loading="testingId === row.id" @click="testDevice(row)">测试</el-button>
-            <el-button link size="small" type="danger" @click="removeDevice(row)">删除</el-button>
+            <div class="net-row-actions">
+              <el-button link size="small" type="primary" @click="openDialog(row)">编辑</el-button>
+              <el-button link size="small" type="success" :loading="testingId === row.id" @click="testDevice(row)">测试</el-button>
+              <el-button link size="small" type="danger" @click="removeDevice(row)">删除</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -440,6 +443,24 @@ onMounted(fetchData)
 
 .table-scroll {
   overflow-x: auto;
+}
+.net-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+.net-row-actions :deep(.el-button + .el-button) {
+  margin-left: 0 !important;
+}
+.net-row-actions :deep(.el-button) {
+  padding: 3px 5px !important;
+}
+:deep(.net-action-col .cell) {
+  padding: 0 4px !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
 }
 
 .test-json {

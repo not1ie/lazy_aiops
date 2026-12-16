@@ -553,7 +553,16 @@ html[data-theme='dark'] .sider-menu :deep(.el-menu-item.is-active) {
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease;
 }
 
-/* 收缩态图标严格居中对齐（修复顶级菜单项 el-menu-tooltip__trigger 默认左偏移） */
+/* 收缩态图标严格居中对齐（消除 el-menu--collapse 64px 默认宽与滚动条造成的 3px 偏移） */
+.aside.is-collapsed .sider-menu {
+  width: 100% !important;
+  scrollbar-width: none;
+}
+.aside.is-collapsed .sider-menu::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+.aside.is-collapsed .sider-menu.el-menu--collapse,
 .aside.is-collapsed .sider-menu :deep(.el-menu--collapse) {
   width: 100% !important;
 }

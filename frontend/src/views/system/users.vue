@@ -16,27 +16,27 @@
 
     <div class="table-scroll">
       <el-table :fit="true" :data="users" v-loading="loading" stripe style="width: 100%">
-      <el-table-column prop="username" label="用户名" min-width="110" show-overflow-tooltip />
-      <el-table-column prop="nickname" label="昵称" min-width="96" show-overflow-tooltip />
-      <el-table-column prop="email" label="邮箱" min-width="155" show-overflow-tooltip />
-      <el-table-column prop="phone" label="电话" min-width="115" show-overflow-tooltip />
-      <el-table-column label="角色" min-width="105">
+      <el-table-column prop="username" label="用户名" min-width="104" show-overflow-tooltip />
+      <el-table-column prop="nickname" label="昵称" min-width="90" show-overflow-tooltip />
+      <el-table-column prop="email" label="邮箱" min-width="145" show-overflow-tooltip />
+      <el-table-column prop="phone" label="电话" min-width="108" show-overflow-tooltip />
+      <el-table-column label="角色" min-width="104">
         <template #default="{ row }">
           <el-tag v-if="row.role">{{ row.role.name }}</el-tag>
           <span v-else>-</span>
         </template>
       </el-table-column>
-      <el-table-column label="状态" width="88" align="center">
+      <el-table-column label="状态" width="96" align="center" class-name="status-col">
         <template #default="{ row }">
           <StatusBadge v-bind="userStatusBadge(row)" />
         </template>
       </el-table-column>
-      <el-table-column label="创建时间" width="156" show-overflow-tooltip>
+      <el-table-column label="创建时间" width="146" show-overflow-tooltip>
         <template #default="{ row }">
           {{ formatTime(row.created_at) }}
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="218" fixed="right" align="center" class-name="action-col">
+      <el-table-column label="操作" width="210" fixed="right" align="center" class-name="action-col">
         <template #default="{ row }">
           <div class="user-row-actions">
             <el-button link size="small" type="primary" @click="openEdit(row)">编辑</el-button>
@@ -307,7 +307,10 @@ onMounted(() => {
 .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .table-scroll { overflow-x: auto; }
 .user-row-actions { display: inline-flex; align-items: center; justify-content: center; gap: 2px; white-space: nowrap; }
-:deep(.action-col .cell) { padding: 0 4px !important; overflow: visible !important; text-overflow: clip !important; }
+.user-row-actions :deep(.el-button + .el-button) { margin-left: 0 !important; }
+.user-row-actions :deep(.el-button) { padding: 3px 5px !important; font-size: 12px !important; }
+:deep(.action-col .cell),
+:deep(.status-col .cell) { padding: 0 4px !important; overflow: visible !important; text-overflow: clip !important; }
 .w-220 { width: 220px; }
 .w-100 { width: 100%; }
 </style>

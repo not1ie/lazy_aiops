@@ -73,8 +73,8 @@
                 </div>
               </template>
 
-              <el-scrollbar ref="chatScrollRef" max-height="calc(100vh - 460px)" class="chat-area">
-                <el-empty v-if="!messages.length && !chatting" description="输入问题开始对话" :image-size="80" />
+              <el-scrollbar ref="chatScrollRef" height="240px" class="chat-area">
+                <el-empty v-if="!messages.length && !chatting" description="输入问题开始对话" :image-size="60" />
                 <div class="chat-stream">
                   <div v-for="msg in messages" :key="msg.id" class="msg-shell" :class="msg.role === 'user' ? 'role-user' : 'role-ai'">
                     <div class="msg-bubble">
@@ -181,71 +181,53 @@
               </el-scrollbar>
 
               <div class="chat-input-shell">
-                <div class="quick-prompts">
-                  <span class="muted">快捷提问：</span>
-                  <el-tag
-                    v-for="item in chatQuickPrompts"
-                    :key="item"
-                    size="small"
-                    effect="plain"
-                    class="prompt-tag"
-                    @click="applyChatPrompt(item)"
-                  >
-                    {{ item }}
-                  </el-tag>
-                </div>
-                <div class="runbook-assist">
-                  <el-select v-model="chatRunbookTemplate" size="small" class="runbook-select">
-                    <el-option v-for="item in runbookTemplates" :key="item.value" :label="item.label" :value="item.value" />
-                  </el-select>
-                  <el-button size="small" plain @click="applyRunbookTemplate">生成排障 Runbook 提示词</el-button>
-                </div>
-                <div class="context-pack-shell">
-                  <div class="context-pack-header">
-                    <div>
-                      <div class="section-title">自动场景上下文</div>
-                      <div class="section-meta">把最近浏览的业务页面摘要自动带给 AI，减少重复描述环境。</div>
-                    </div>
-                    <div class="context-pack-actions">
-                      <el-button link :disabled="contextPackLoading" @click="refreshContextPackPreview">刷新上下文</el-button>
-                      <el-switch v-model="autoContextEnabled" active-text="启用" inactive-text="关闭" />
-                    </div>
+                <div class="chat-assist-strip">
+                  <div class="quick-prompts">
+                    <span class="muted">快捷提问：</span>
+                    <el-tag
+                      v-for="item in chatQuickPrompts"
+                      :key="item"
+                      size="small"
+                      effect="plain"
+                      class="prompt-tag"
+                      @click="applyChatPrompt(item)"
+                    >
+                      {{ item }}
+                    </el-tag>
                   </div>
-                  <div v-if="lastBusinessContext" class="context-pack-card" :class="{ 'is-disabled': !autoContextEnabled }">
-                    <div class="context-pack-title">{{ lastBusinessContext.title || '最近业务页面' }}</div>
-                    <div class="context-pack-route">{{ lastBusinessContext.full_path || lastBusinessContext.path }}</div>
-                    <div class="context-pack-summary">
-                      {{ contextPackLoading ? '正在同步最近页面的运维摘要…' : (contextPackPreview?.summary || '最近页面已识别，发送时会自动拼接运维上下文。') }}
-                    </div>
-                    <div class="context-pack-tags">
-                      <el-tag size="small" effect="plain">{{ contextScopeLabel }}</el-tag>
-                      <el-tag v-if="lastBusinessContext.captured_at" size="small" effect="plain" type="info">{{ formatTime(lastBusinessContext.captured_at) }}</el-tag>
-                      <el-tag
-                        v-for="item in (contextPackPreview?.highlights || []).slice(0, 2)"
-                        :key="item"
-                        size="small"
-                        effect="plain"
-                        type="success"
-                      >
-                        {{ item }}
-                      </el-tag>
-                    </div>
+                  <div class="runbook-assist">
+                    <el-select v-model="chatRunbookTemplate" size="small" class="runbook-select">
+                      <el-option v-for="item in runbookTemplates" :key="item.value" :label="item.label" :value="item.value" />
+                    </el-select>
+                    <el-button size="small" plain @click="applyRunbookTemplate">Runbook 提示词</el-button>
                   </div>
-                  <el-empty v-else description="暂未捕获最近业务页面，请先浏览主机、K8s、监控或交付页面。" :image-size="56" />
+                </div>
+                <div class="context-pack-compact">
+                  <div class="context-compact-left">
+                    <span class="context-compact-title">自动场景上下文</span>
+                    <el-tag v-if="lastBusinessContext" size="small" effect="plain" type="primary">
+                      {{ lastBusinessContext.title || lastBusinessContext.path }}
+                    </el-tag>
+                    <span v-else class="context-compact-muted">浏览业务页后自动挂载摘要</span>
+                  </div>
+                  <div class="context-pack-actions">
+                    <el-button link size="small" :disabled="contextPackLoading" @click="refreshContextPackPreview">刷新</el-button>
+                    <el-switch v-model="autoContextEnabled" size="small" active-text="启用" />
+                  </div>
                 </div>
                 <el-input
                   ref="chatInputRef"
                   v-model="chatInput"
                   type="textarea"
-                  :rows="4"
+                  :rows="2"
                   resize="none"
                   placeholder="请输入你的问题，例如：如何排查某服务 CPU 持续过高？"
                   @keydown.enter.exact.prevent="sendChat"
                 />
-                <el-input v-model="chatContext" placeholder="上下文（可选）" class="mt-8" />
                 <div class="composer-footer mt-8">
-                  <div class="muted">Enter 发送，Shift + Enter 换行</div>
+                  <el-input v-model="chatContext" size="small" placeholder="附加环境上下文（可选）" class="composer-ctx-input" />
                   <div class="actions-right">
+                    <span class="muted composer-tip">Enter 发送</span>
                     <el-button type="primary" :loading="chatting" :disabled="chatting" @click="sendChat">{{ chatting ? '处理中...' : '发送' }}</el-button>
                   </div>
                 </div>
@@ -1594,9 +1576,52 @@ onBeforeUnmount(() => {
 .chat-area {
   border: 1px solid var(--el-border-color-light);
   border-radius: 16px;
-  padding: 12px;
-  min-height: 200px;
+  padding: 10px 12px;
   background: rgba(255, 255, 255, 0.36);
+}
+.chat-assist-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+.context-pack-compact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  margin: 8px 0;
+  border-radius: 11px;
+  background: rgba(37, 99, 235, 0.045);
+  border: 1px solid rgba(37, 99, 235, 0.12);
+}
+.context-compact-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.context-compact-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+  white-space: nowrap;
+}
+.context-compact-muted {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.composer-ctx-input {
+  max-width: 340px;
+}
+.composer-tip {
+  font-size: 12px;
+  margin-right: 8px;
+  white-space: nowrap;
 }
 .chat-stream { display: flex; flex-direction: column; gap: 14px; }
 .msg-shell { display: flex; }
