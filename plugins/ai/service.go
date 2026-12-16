@@ -111,13 +111,23 @@ func (s *AIService) Chat(req *ChatRequest, userID string) (*ChatResponse, error)
 		systemPrompt += "\n\n以下为平台实时 CMDB 多云资产库真实数据（请直接基于此数据作答，切勿编造）：\n" + cloudSnapshot
 	}
 
-	reply, tokens, err := s.core.AI.CallLLM(systemPrompt, messages)
-	if err != nil {
+	snap := s.core.AI.SnapshotConfig()
+	llmReady := snap.HasAPIKey || strings.EqualFold(strings.TrimSpace(snap.Provider), "ollama")
+
+	var reply string
+	var tokens int
+	var err error
+	if llmReady {
+		reply, tokens, err = s.core.AI.CallLLM(systemPrompt, messages)
+	}
+	if !llmReady || err != nil || (tokens == 0 && (strings.Contains(reply, "未配置") || strings.Contains(strings.ToLower(reply), "api_key"))) {
 		if localReply, localTraces, ok := s.tryLocalAssetIntelligenceReply(req.Message); ok {
 			reply = localReply
 			tokens = 0
 			toolTraces = append(toolTraces, localTraces...)
 			err = nil
+		} else if !llmReady {
+			reply, tokens, err = s.core.AI.CallLLM(systemPrompt, messages)
 		}
 	}
 	if err != nil {

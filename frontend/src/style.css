@@ -639,11 +639,14 @@ html[data-theme='dark'] .el-tag--info { color: #cbd5e1 !important; }
    ═══════════════════════════════════════ */
 .el-dialog {
   border-radius: 24px !important;
-  background: var(--glass-bg-heavy) !important;
+  background: rgba(255, 255, 255, 0.96) !important;
   backdrop-filter: blur(28px) saturate(190%) !important;
   -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
   border: 1px solid var(--glass-border) !important;
   box-shadow: var(--glass-specular), var(--shadow-lg) !important;
+}
+html[data-theme='dark'] .el-dialog {
+  background: rgba(18, 26, 42, 0.96) !important;
 }
 .el-dialog__header {
   border-bottom: 1px solid var(--glass-hairline) !important;
