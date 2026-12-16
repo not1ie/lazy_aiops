@@ -39,61 +39,66 @@
       <el-tabs v-model="activeTab" class="cloud-tabs">
         <!-- 云账号 Tab -->
         <el-tab-pane :label="`云账号 (${accounts.length})`" name="accounts">
-          <div class="table-container">
-            <el-table :data="accounts" v-loading="loadingAccounts" style="width: 100%" @selection-change="selectedAccounts = $event">
-              <el-table-column type="selection" width="44" />
-              <el-table-column prop="name" label="账号名称" min-width="230" show-overflow-tooltip>
-                <template #default="{ row }">
-                  <span class="account-name">{{ row.name }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column prop="provider" label="云厂商" width="100">
-                <template #default="{ row }">
-                  <el-tag :type="providerTagType(row.provider)" size="small" effect="light">
-                    {{ providerMap[row.provider] || row.provider }}
-                  </el-tag>
-                </template>
-              </el-table-column>
-              <el-table-column prop="region" label="同步范围" width="115">
-                <template #default="{ row }">
-                  <span class="muted-cell">{{ row.region || '全地域' }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column prop="status" label="状态" width="90">
-                <template #default="{ row }">
-                  <span class="status-dot-cell">
-                    <span class="dot" :class="row.status === 1 ? 'dot-ok' : (row.status === 2 ? 'dot-warn' : 'dot-off')"></span>
-                    <span>{{ row.status === 1 ? '正常' : (row.status === 2 ? '异常' : '禁用') }}</span>
-                  </span>
-                </template>
-              </el-table-column>
-              <el-table-column label="最近同步" width="155">
-                <template #default="{ row }">
-                  <span class="time-text">{{ formatDateTime(row.last_sync_at) || '尚未同步' }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column label="备注 / 提示" min-width="160" show-overflow-tooltip>
-                <template #default="{ row }">
-                  <span v-if="row.status_reason" class="warn-hint">{{ row.status_reason }}</span>
-                  <span v-else class="muted-cell">{{ row.description || '-' }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column label="操作" width="210" fixed="right" align="right">
-                <template #default="{ row }">
-                  <div class="row-actions">
-                    <el-button link type="success" size="small" :loading="row.syncing" @click="handleSyncAccount(row)">同步</el-button>
-                    <el-button link type="warning" size="small" @click="openTest(row)">测试</el-button>
-                    <el-button link type="primary" size="small" @click="openEdit('accounts', row)">编辑</el-button>
-                    <el-button link type="danger" size="small" @click="handleDelete('accounts', row)">删除</el-button>
-                  </div>
-                </template>
-              </el-table-column>
-            </el-table>
+          <div class="tab-panel-stage">
+            <div class="table-container">
+              <el-table :data="accounts" v-loading="loadingAccounts" style="width: 100%" @selection-change="selectedAccounts = $event">
+                <el-table-column type="selection" width="44" />
+                <el-table-column prop="name" label="账号名称" min-width="230" show-overflow-tooltip>
+                  <template #default="{ row }">
+                    <span class="account-name">{{ row.name }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="provider" label="云厂商" width="108">
+                  <template #default="{ row }">
+                    <span class="soft-badge" :class="`badge-${providerTagType(row.provider)}`">
+                      {{ providerMap[row.provider] || row.provider }}
+                    </span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="region" label="同步范围" width="115">
+                  <template #default="{ row }">
+                    <span class="muted-cell nowrap">{{ row.region || '全地域' }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="status" label="状态" width="112">
+                  <template #default="{ row }">
+                    <span class="status-pill" :class="row.status === 1 ? 'pill-ok' : (row.status === 2 ? 'pill-warn' : 'pill-off')">
+                      <span class="dot" :class="row.status === 1 ? 'dot-ok' : (row.status === 2 ? 'dot-warn' : 'dot-off')"></span>
+                      <span>{{ row.status === 1 ? '正常' : (row.status === 2 ? '异常' : '禁用') }}</span>
+                    </span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="最近同步" width="160">
+                  <template #default="{ row }">
+                    <span class="time-text nowrap">{{ formatDateTime(row.last_sync_at) || '尚未同步' }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="备注 / 提示" min-width="150" show-overflow-tooltip>
+                  <template #default="{ row }">
+                    <span v-if="row.status_reason" class="warn-hint">{{ row.status_reason }}</span>
+                    <span v-else class="muted-cell">{{ row.description || '-' }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="232" fixed="right" align="center">
+                  <template #default="{ row }">
+                    <div class="row-actions">
+                      <button type="button" class="tbl-action is-sync" :disabled="row.syncing" @click="handleSyncAccount(row)">
+                        {{ row.syncing ? '同步中...' : '同步' }}
+                      </button>
+                      <button type="button" class="tbl-action is-test" @click="openTest(row)">测试</button>
+                      <button type="button" class="tbl-action is-edit" @click="openEdit('accounts', row)">编辑</button>
+                      <button type="button" class="tbl-action is-del" @click="handleDelete('accounts', row)">删除</button>
+                    </div>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
           </div>
         </el-tab-pane>
 
         <!-- 云资源 Tab -->
         <el-tab-pane :label="`云资源 (${resourceSummary.total})`" name="resources">
+          <div class="tab-panel-stage">
           <!-- 统一响应式分类统计与切换条（合并原重复的卡片与切换栏，自适应缩放） -->
           <div class="stat-strip">
             <div
@@ -287,38 +292,37 @@
                 </template>
               </el-table-column>
 
-              <el-table-column prop="status" label="状态" width="96">
+              <el-table-column prop="status" label="状态" width="112">
                 <template #default="{ row }">
-                  <el-tag :type="statusTagType(row.status)" size="small" effect="light">{{ row.status || '-' }}</el-tag>
+                  <span class="status-pill" :class="`pill-${statusTagType(row.status)}`">
+                    <span class="dot" :class="`dot-${statusTagType(row.status)}`"></span>
+                    <span>{{ row.status || '-' }}</span>
+                  </span>
                 </template>
               </el-table-column>
 
-              <el-table-column label="计费" width="92">
+              <el-table-column label="计费" width="106">
                 <template #default="{ row }">
-                  <span class="charge-text">{{ chargeLabel(row.charge_type) }}</span>
+                  <span class="charge-text nowrap">{{ chargeLabel(row.charge_type) }}</span>
                 </template>
               </el-table-column>
 
               <!-- 过期时间与倒计时预警 -->
-              <el-table-column label="过期时间" min-width="165">
+              <el-table-column label="过期时间" min-width="156">
                 <template #default="{ row }">
                   <div v-if="row.expired_at" class="expire-cell">
                     <span class="expire-date">{{ formatDate(row.expired_at) }}</span>
-                    <el-tag
-                      :type="expireTagType(row.expire_status)"
-                      :effect="row.expire_status === 'expired' || row.expire_status === 'expiring_7' ? 'dark' : 'light'"
-                      size="small"
-                    >
+                    <span class="expire-pill" :class="`exp-${row.expire_status || 'none'}`">
                       {{ formatExpireBadge(row) }}
-                    </el-tag>
+                    </span>
                   </div>
-                  <span v-else class="expire-none">
+                  <span v-else class="expire-none nowrap">
                     {{ row.charge_type === 'PostPaid' ? '按量计费' : '长期有效' }}
                   </span>
                 </template>
               </el-table-column>
 
-              <el-table-column label="实例备注" min-width="170">
+              <el-table-column label="实例备注" min-width="195">
                 <template #default="{ row }">
                   <div v-if="editingRemarkId === row.id" class="remark-edit-box">
                     <el-input
@@ -334,15 +338,17 @@
                       <el-button size="small" @click="cancelInlineRemark">取消</el-button>
                     </div>
                   </div>
-                  <div v-else class="remark-display" @click="startInlineRemark(row)" title="点击编辑备注（同步不覆盖）">
-                    <span v-if="row.remark" class="remark-text">{{ row.remark }}</span>
-                    <span v-else class="remark-placeholder">+ 备注</span>
-                    <el-icon class="remark-edit-icon"><EditPen /></el-icon>
-                  </div>
+                  <el-tooltip v-else :content="row.remark || '点击添加实例备注（同步不覆盖）'" placement="top" :show-after="350" :disabled="!row.remark">
+                    <div class="remark-display" @click="startInlineRemark(row)">
+                      <span v-if="row.remark" class="remark-text">{{ row.remark }}</span>
+                      <span v-else class="remark-placeholder">+ 备注</span>
+                      <el-icon class="remark-edit-icon"><EditPen /></el-icon>
+                    </div>
+                  </el-tooltip>
                 </template>
               </el-table-column>
 
-              <el-table-column label="所属账号" min-width="150" show-overflow-tooltip>
+              <el-table-column label="所属账号" min-width="160" show-overflow-tooltip>
                 <template #default="{ row }">
                   <div class="spec-main">{{ row.account?.name || '-' }}</div>
                   <div v-if="row.provider || row.account?.provider" class="spec-sub">
@@ -351,11 +357,11 @@
                 </template>
               </el-table-column>
 
-              <el-table-column label="操作" width="110" fixed="right" align="right">
+              <el-table-column label="操作" width="136" fixed="right" align="center">
                 <template #default="{ row }">
                   <div class="row-actions">
-                    <el-button link type="primary" size="small" @click="openEdit('resources', row)">编辑</el-button>
-                    <el-button link type="danger" size="small" @click="handleDelete('resources', row)">删除</el-button>
+                    <button type="button" class="tbl-action is-edit" @click="openEdit('resources', row)">编辑</button>
+                    <button type="button" class="tbl-action is-del" @click="handleDelete('resources', row)">删除</button>
                   </div>
                 </template>
               </el-table-column>
@@ -372,6 +378,7 @@
               @size-change="fetchResources"
               @current-change="fetchResources"
             />
+          </div>
           </div>
         </el-tab-pane>
       </el-tabs>
@@ -1918,6 +1925,23 @@ onUnmounted(() => {
 .page-card {
   max-width: 100%;
   margin: 0;
+  transform: none !important;
+}
+.page-card:hover {
+  transform: none !important;
+}
+.tab-panel-stage {
+  animation: tabPanelReveal 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes tabPanelReveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 .page-card :deep(.el-card__header) {
   padding: 18px 22px 14px;
@@ -1996,8 +2020,11 @@ onUnmounted(() => {
 }
 .stat-tile:hover {
   border-color: rgba(37, 99, 235, 0.45);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.07);
+}
+.stat-tile:active {
+  transform: scale(0.98);
 }
 .stat-tile.active {
   border-color: #2563eb;
@@ -2094,40 +2121,103 @@ onUnmounted(() => {
   font-weight: 600;
   color: var(--el-text-color-primary);
 }
-.status-dot-cell {
+.nowrap {
+  white-space: nowrap;
+}
+.soft-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  line-height: 1.5;
+}
+.badge-warning { background: rgba(245, 158, 11, 0.12); color: #d97706; }
+.badge-primary { background: rgba(37, 99, 235, 0.1); color: #2563eb; }
+.badge-danger { background: rgba(239, 68, 68, 0.1); color: #dc2626; }
+.badge-success { background: rgba(16, 185, 129, 0.12); color: #059669; }
+.badge-info { background: rgba(100, 116, 139, 0.12); color: #475569; }
+
+.status-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
-  color: var(--el-text-color-regular);
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  line-height: 1.4;
 }
+.pill-ok, .pill-success { background: rgba(16, 185, 129, 0.11); color: #059669; }
+.pill-warn, .pill-warning { background: rgba(245, 158, 11, 0.12); color: #d97706; }
+.pill-off, .pill-danger { background: rgba(239, 68, 68, 0.11); color: #dc2626; }
+.pill-info { background: rgba(100, 116, 139, 0.12); color: #475569; }
+
 .dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
+  flex-shrink: 0;
 }
-.dot-ok { background: #22c55e; }
-.dot-warn { background: #f59e0b; }
-.dot-off { background: #ef4444; }
+.dot-ok, .dot-success { background: #10b981; }
+.dot-warn, .dot-warning { background: #f59e0b; }
+.dot-off, .dot-danger { background: #ef4444; }
+.dot-info { background: #64748b; }
+
+.expire-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  line-height: 1.4;
+}
+.exp-expired, .exp-expiring_7 { background: #ef4444; color: #ffffff; }
+.exp-expiring_30 { background: rgba(245, 158, 11, 0.15); color: #b45309; }
+.exp-normal { background: rgba(16, 185, 129, 0.12); color: #059669; }
+.exp-none { background: rgba(100, 116, 139, 0.12); color: #64748b; }
 
 .row-actions {
   display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
+  justify-content: center;
+  gap: 4px;
   white-space: nowrap;
 }
-.row-actions :deep(.el-button.is-link) {
-  box-shadow: none !important;
-  background: transparent !important;
-  padding: 2px 4px !important;
-  height: auto !important;
-  font-weight: 500 !important;
-  transform: none !important;
+.tbl-action {
+  appearance: none;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  line-height: 1.3;
+  transition: background-color 0.18s ease, color 0.18s ease, transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.row-actions :deep(.el-button.is-link:hover) {
-  opacity: 0.78;
+.tbl-action:active {
+  transform: scale(0.94);
 }
+.tbl-action:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.tbl-action.is-sync { color: #059669; }
+.tbl-action.is-sync:hover { background: rgba(16, 185, 129, 0.12); }
+.tbl-action.is-test { color: #d97706; }
+.tbl-action.is-test:hover { background: rgba(245, 158, 11, 0.12); }
+.tbl-action.is-edit { color: #2563eb; }
+.tbl-action.is-edit:hover { background: rgba(37, 99, 235, 0.1); }
+.tbl-action.is-del { color: #ef4444; }
+.tbl-action.is-del:hover { background: rgba(239, 68, 68, 0.1); }
 
 .res-name { font-weight: 600; color: var(--el-text-color-primary); line-height: 1.4; }
 .res-id { font-size: 11.5px; color: var(--el-text-color-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 1px; }
@@ -2179,7 +2269,11 @@ onUnmounted(() => {
   font-size: 12.5px;
   color: var(--el-text-color-regular);
   word-break: break-word;
-  line-height: 1.4;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .remark-placeholder {
   font-size: 12px;

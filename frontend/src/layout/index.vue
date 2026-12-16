@@ -3,11 +3,25 @@
     <!-- Main Central App Window Frame (MANGOS Reference Style) -->
     <el-container class="layout-container" v-loading="loading">
       <!-- Integrated Left Sidebar -->
-      <el-aside :width="isCollapsed ? '72px' : '230px'" class="aside">
-        <!-- Logo Header (LazyOps Title) -->
-        <div class="logo" style="justify-content: center; padding: 0 16px;">
-          <span class="logo-brand-title" v-show="!isCollapsed">LazyOps</span>
-          <span class="logo-brand-title" v-show="isCollapsed" style="font-size: 16px;">LO</span>
+      <el-aside :width="isCollapsed ? '72px' : '230px'" class="aside" :class="{ 'is-collapsed': isCollapsed }">
+        <!-- Brand Header (Linear / Vercel Minimalist Geometric Mark) -->
+        <div class="logo" @click="router.push('/dashboard')" title="LazyOps 仪表盘">
+          <div class="brand-mark">
+            <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" class="brand-svg">
+              <rect width="28" height="28" rx="8" fill="url(#lazyops-grad)" />
+              <path d="M9.5 8.5V18.5H18.5" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+              <circle cx="17.5" cy="11" r="2.6" fill="#93C5FD" />
+              <defs>
+                <linearGradient id="lazyops-grad" x1="0" y1="0" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#3B82F6" />
+                  <stop offset="1" stop-color="#4F46E5" />
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+          <transition name="brand-text-fade">
+            <span v-show="!isCollapsed" class="logo-brand-title">LazyOps</span>
+          </transition>
         </div>
 
         <el-menu
@@ -37,8 +51,11 @@
         </el-menu>
 
         <!-- Bottom Primary Action Button (+ Create Task / Release) -->
-        <div class="sidebar-footer" v-show="!isCollapsed">
-          <el-button class="sidebar-create-btn" type="primary" icon="Plus" @click="commandPaletteRef?.open()">
+        <div class="sidebar-footer">
+          <el-tooltip v-if="isCollapsed" content="新建运维任务 (⌘K)" placement="right">
+            <el-button class="sidebar-create-btn is-icon-only" type="primary" icon="Plus" @click="commandPaletteRef?.open()" />
+          </el-tooltip>
+          <el-button v-else class="sidebar-create-btn" type="primary" icon="Plus" @click="commandPaletteRef?.open()">
             新建运维任务
           </el-button>
         </div>
@@ -49,7 +66,9 @@
         <el-header class="header">
           <div class="header-left">
             <el-button class="icon-btn collapse-btn" :icon="isCollapsed ? 'Expand' : 'Fold'" @click="isCollapsed = !isCollapsed" />
-            <div class="page-title-label">{{ currentTitle }}</div>
+            <transition name="title-fade" mode="out-in">
+              <div class="page-title-label" :key="currentTitle">{{ currentTitle }}</div>
+            </transition>
           </div>
 
           <div class="header-right">
@@ -89,7 +108,11 @@
 
         <el-main class="main">
           <router-view v-slot="{ Component, route }">
-            <component :is="Component" :key="route.fullPath" />
+            <transition name="app-route-fade" mode="out-in">
+              <div class="route-view-stage" :key="route.fullPath">
+                <component :is="Component" />
+              </div>
+            </transition>
           </router-view>
         </el-main>
       </el-container>
@@ -415,19 +438,56 @@ html[data-theme='dark'] .aside {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 10px;
   padding: 0 16px;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
+  cursor: pointer;
+  user-select: none;
+  transition: padding 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.aside.is-collapsed .logo {
+  padding: 0;
+  gap: 0;
+}
+.brand-mark {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 9px;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+}
+.logo:hover .brand-mark {
+  transform: scale(1.06) rotate(-2deg);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.38);
+}
+.brand-svg {
+  width: 30px;
+  height: 30px;
+  display: block;
 }
 .logo-brand-title {
   font-family: 'Outfit', sans-serif !important;
-  font-size: 22px !important;
+  font-size: 20px !important;
   font-weight: 800 !important;
   letter-spacing: -0.03em !important;
   color: #0f172a !important;
-  text-align: center;
+  white-space: nowrap;
 }
 html[data-theme='dark'] .logo-brand-title {
   color: #f8fafc !important;
+}
+.brand-text-fade-enter-active,
+.brand-text-fade-leave-active {
+  transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.brand-text-fade-enter-from,
+.brand-text-fade-leave-to {
+  opacity: 0;
+  transform: translateX(-6px);
 }
 
 /* ── Menu Navigation ── */
@@ -465,21 +525,22 @@ html[data-theme='dark'] .logo-brand-title {
 
 .sider-menu :deep(.el-menu-item:hover) {
   color: #0f172a !important;
-  background: rgba(255, 255, 255, 0.6) !important;
+  background: rgba(37, 99, 235, 0.06) !important;
+  transform: translateX(2px);
 }
 
 /* MANGOS Extruded 3D Pure White Active Pill */
 .sider-menu :deep(.el-menu-item.is-active) {
   background: #ffffff !important;
   box-shadow: 4px 6px 18px rgba(166, 180, 200, 0.45), -4px -4px 12px #ffffff !important;
-  color: #0f172a !important;
+  color: #2563eb !important;
   font-weight: 700 !important;
-  border-left: 4px solid #2563eb !important;
+  border-left: 3.5px solid #2563eb !important;
   border-radius: 12px !important;
 }
 html[data-theme='dark'] .sider-menu :deep(.el-menu-item.is-active) {
   background: #1e2430 !important;
-  color: #f8fafc !important;
+  color: #60a5fa !important;
   box-shadow: 4px 6px 18px rgba(0,0,0,0.5), -4px -4px 12px rgba(40,48,64,0.4) !important;
 }
 
@@ -491,12 +552,12 @@ html[data-theme='dark'] .sider-menu :deep(.el-menu-item.is-active) {
   color: #64748b !important;
   font-size: 13px !important;
   font-weight: 500 !important;
-  transition: all 0.2s ease !important;
+  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
 .sider-menu :deep(.el-sub-menu__title:hover) {
   color: #0f172a !important;
-  background: rgba(255, 255, 255, 0.6) !important;
+  background: rgba(37, 99, 235, 0.06) !important;
 }
 
 .sider-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
@@ -507,23 +568,60 @@ html[data-theme='dark'] .sider-menu :deep(.el-menu-item.is-active) {
 .sider-menu :deep(.el-icon) {
   font-size: 16px !important;
   margin-right: 10px !important;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease;
+}
+
+/* 收缩态图标居中对齐与高质感选中态 */
+.aside.is-collapsed .sider-menu :deep(.el-menu-item),
+.aside.is-collapsed .sider-menu :deep(.el-sub-menu__title) {
+  margin: 5px 12px !important;
+  padding: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-left: none !important;
+}
+.aside.is-collapsed .sider-menu :deep(.el-menu-item:hover) {
+  transform: scale(1.05);
+}
+.aside.is-collapsed .sider-menu :deep(.el-menu-item.is-active),
+.aside.is-collapsed .sider-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
+  background: rgba(37, 99, 235, 0.1) !important;
+  color: #2563eb !important;
+  box-shadow: none !important;
+  border-left: none !important;
+}
+.aside.is-collapsed .sider-menu :deep(.el-icon) {
+  margin-right: 0 !important;
+}
+.aside.is-collapsed .sider-menu :deep(.el-sub-menu__icon-arrow) {
+  display: none !important;
 }
 
 /* Sidebar Footer Primary Action Button */
 .sidebar-footer {
-  padding: 16px 16px 4px 16px;
+  padding: 12px 14px 4px 14px;
   margin-top: auto;
+  display: flex;
+  justify-content: center;
 }
 .sidebar-create-btn {
   width: 100% !important;
-  height: 42px !important;
-  border-radius: 20px !important;
+  height: 40px !important;
+  border-radius: 14px !important;
   background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
   color: #ffffff !important;
   font-size: 13px !important;
   font-weight: 700 !important;
   border: none !important;
-  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.35), var(--neu-convex-sm) !important;
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.3), var(--neu-convex-sm) !important;
+  transition: all 0.24s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.sidebar-create-btn.is-icon-only {
+  width: 40px !important;
+  height: 40px !important;
+  padding: 0 !important;
+  border-radius: 12px !important;
 }
 
 /* ── Right Panel Container ── */
@@ -673,16 +771,41 @@ html[data-theme='dark'] .notification-btn-box { background: #1e2430; }
 /* Main View Container */
 .main {
   flex: 1;
-  padding: 0 !important;
+  padding: 0 16px 16px 12px !important;
   overflow: auto;
   box-sizing: border-box;
 }
-
-/* Transitions */
-.app-route-fade-enter-active,
-.app-route-fade-leave-active {
-  transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+.route-view-stage {
+  min-height: 100%;
+  will-change: opacity, transform;
 }
-.app-route-fade-enter-from { opacity: 0; transform: translateY(6px); }
-.app-route-fade-leave-to { opacity: 0; transform: translateY(-4px); }
+
+/* Smooth Module Route & Header Title Transitions (Linear / Vercel style) */
+.app-route-fade-enter-active {
+  transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.app-route-fade-leave-active {
+  transition: opacity 0.14s ease-in, transform 0.14s ease-in;
+}
+.app-route-fade-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+.app-route-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.title-fade-enter-active,
+.title-fade-leave-active {
+  transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.title-fade-enter-from {
+  opacity: 0;
+  transform: translateY(4px);
+}
+.title-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
 </style>
