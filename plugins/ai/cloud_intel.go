@@ -308,7 +308,7 @@ func (s *AIService) tryLocalAssetIntelligenceReply(message string) (string, []AI
 	if strings.Contains(lower, "centos") || strings.Contains(lower, "老旧") || strings.Contains(lower, "mysql 5.6") || strings.Contains(lower, "eol") {
 		var legacy []cmdb.CloudResource
 		for _, r := range resources {
-			osLow := strings.ToLower(r.OSOrEngine)
+			osLow := strings.Join(strings.Fields(strings.ToLower(r.OSOrEngine)), " ")
 			if strings.Contains(osLow, "centos 6") || strings.Contains(osLow, "mysql 5.6") || strings.Contains(osLow, "ubuntu 14") || strings.Contains(osLow, "ubuntu 16") {
 				legacy = append(legacy, r)
 			}

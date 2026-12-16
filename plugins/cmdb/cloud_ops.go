@@ -233,6 +233,14 @@ func (h *HostHandler) AutoExtractCloudProjects(c *gin.Context) {
 // Feature 1: 一键纳管云资源 ECS 到 CMDB 主机管理 & 堡垒机资产
 // ============================================================
 
+func trimRunes(s string, max int) string {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) <= max {
+		return string(r)
+	}
+	return string(r[:max])
+}
+
 // AdoptCloudResourcesToHosts 一键纳管选中的云资源（ECS）到主机管理与堡垒机
 func (h *HostHandler) AdoptCloudResourcesToHosts(c *gin.Context) {
 	var req struct {
@@ -271,10 +279,29 @@ func (h *HostHandler) AdoptCloudResourcesToHosts(c *gin.Context) {
 		return
 	}
 
+	// 验证外部传入的 credential_id / group_id 是否真实存在，防止外键约束报错
+	validCredID := strings.TrimSpace(req.CredentialID)
+	if validCredID != "" {
+		var cnt int64
+		h.db.Model(&Credential{}).Where("id = ?", validCredID).Count(&cnt)
+		if cnt == 0 {
+			validCredID = ""
+		}
+	}
+	validGroupID := strings.TrimSpace(req.GroupID)
+	if validGroupID != "" {
+		var cnt int64
+		h.db.Model(&HostGroup{}).Where("id = ?", validGroupID).Count(&cnt)
+		if cnt == 0 {
+			validGroupID = ""
+		}
+	}
+
 	adopted := 0
 	updated := 0
 	skipped := 0
 	jumpSynced := 0
+	var errMsgs []string
 	var resultHosts []Host
 
 	hasJumpTable := req.SyncJump && h.db.Migrator().HasTable("jump_assets")
@@ -316,11 +343,30 @@ func (h *HostHandler) AdoptCloudResourcesToHosts(c *gin.Context) {
 		if proj != "" {
 			tagParts = append(tagParts, "project:"+proj)
 		}
-		tags := strings.Join(tagParts, ",")
+		tags := trimRunes(strings.Join(tagParts, ","), 250)
 
 		desc := strings.TrimSpace(r.Remark)
 		if desc == "" && proj != "" {
 			desc = proj
+		}
+		desc = trimRunes(desc, 500)
+
+		// 若用户未手动选分组，按项目名自动归组（保证 group_id 满足外键约束且主机按项目井井有条）
+		targetGroupID := validGroupID
+		if targetGroupID == "" {
+			grpName := trimRunes(proj, 60)
+			if grpName == "" {
+				grpName = "云主机"
+			}
+			var grp HostGroup
+			if err := h.db.Where("name = ?", grpName).First(&grp).Error; err == gorm.ErrRecordNotFound {
+				grp = HostGroup{Name: grpName, Description: "从云资源一键纳管自动创建"}
+				if err := h.db.Create(&grp).Error; err == nil {
+					targetGroupID = grp.ID
+				}
+			} else if err == nil {
+				targetGroupID = grp.ID
+			}
 		}
 
 		var existing Host
@@ -328,54 +374,74 @@ func (h *HostHandler) AdoptCloudResourcesToHosts(c *gin.Context) {
 		var hostRecord Host
 		if err == gorm.ErrRecordNotFound {
 			hostRecord = Host{
-				Name:         firstNonEmpty(r.Name, r.ResourceID, ip),
-				IP:           ip,
+				Name:         trimRunes(firstNonEmpty(r.Name, r.ResourceID, ip), 120),
+				IP:           trimRunes(ip, 60),
 				Port:         req.SSHPort,
-				OS:           r.OSOrEngine,
+				OS:           trimRunes(r.OSOrEngine, 60),
 				Status:       1,
 				StatusReason: "从云资源一键纳管",
-				GroupID:      strings.TrimSpace(req.GroupID),
-				CredentialID: strings.TrimSpace(req.CredentialID),
-				CPU:          cpu,
-				Memory:       mem,
+				GroupID:      targetGroupID,
+				CredentialID: validCredID,
+				CPU:          trimRunes(cpu, 60),
+				Memory:       trimRunes(mem, 60),
 				Tags:         tags,
 				Description:  desc,
 			}
-			if createErr := h.db.Create(&hostRecord).Error; createErr != nil {
+			// 关键修复：MySQL hosts.group_id / hosts.credential_id 有外键约束，空字符串 '' 会触发 Error 1452，必须 Omit 让数据库存 NULL
+			createTx := h.db
+			var omitCols []string
+			if hostRecord.GroupID == "" {
+				omitCols = append(omitCols, "GroupID")
+			}
+			if hostRecord.CredentialID == "" {
+				omitCols = append(omitCols, "CredentialID")
+			}
+			if len(omitCols) > 0 {
+				createTx = createTx.Omit(omitCols...)
+			}
+			if createErr := createTx.Create(&hostRecord).Error; createErr != nil {
+				log.Printf("[CMDB] adopt host create failed (%s/%s): %v", hostRecord.Name, hostRecord.IP, createErr)
+				errMsgs = append(errMsgs, fmt.Sprintf("%s(%s): %v", hostRecord.Name, hostRecord.IP, createErr))
 				skipped++
 				continue
 			}
 			adopted++
 		} else if err == nil {
 			updates := map[string]interface{}{
-				"name": firstNonEmpty(r.Name, existing.Name),
+				"name": trimRunes(firstNonEmpty(r.Name, existing.Name), 120),
 				"tags": tags,
 			}
 			if r.OSOrEngine != "" {
-				updates["os"] = r.OSOrEngine
+				updates["os"] = trimRunes(r.OSOrEngine, 60)
 			}
 			if cpu != "" {
-				updates["cpu"] = cpu
+				updates["cpu"] = trimRunes(cpu, 60)
 			}
 			if mem != "" {
-				updates["memory"] = mem
+				updates["memory"] = trimRunes(mem, 60)
 			}
 			if desc != "" && strings.TrimSpace(existing.Description) == "" {
 				updates["description"] = desc
 			}
-			if strings.TrimSpace(req.GroupID) != "" {
-				updates["group_id"] = strings.TrimSpace(req.GroupID)
+			if targetGroupID != "" && (validGroupID != "" || strings.TrimSpace(existing.GroupID) == "") {
+				updates["group_id"] = targetGroupID
 			}
-			if strings.TrimSpace(req.CredentialID) != "" {
-				updates["credential_id"] = strings.TrimSpace(req.CredentialID)
+			if validCredID != "" {
+				updates["credential_id"] = validCredID
 			}
 			if req.SSHPort > 0 && existing.Port == 0 {
 				updates["port"] = req.SSHPort
 			}
-			_ = h.db.Model(&existing).Updates(updates).Error
+			if updErr := h.db.Model(&existing).Updates(updates).Error; updErr != nil {
+				log.Printf("[CMDB] adopt host update failed (%s/%s): %v", existing.Name, existing.IP, updErr)
+				errMsgs = append(errMsgs, fmt.Sprintf("%s(%s): %v", existing.Name, existing.IP, updErr))
+				skipped++
+				continue
+			}
 			_ = h.db.First(&hostRecord, "id = ?", existing.ID)
 			updated++
 		} else {
+			errMsgs = append(errMsgs, fmt.Sprintf("%s: %v", r.Name, err))
 			skipped++
 			continue
 		}
@@ -409,6 +475,8 @@ func (h *HostHandler) AdoptCloudResourcesToHosts(c *gin.Context) {
 				}
 				if err := h.db.Table("jump_assets").Create(row).Error; err == nil {
 					jumpSynced++
+				} else {
+					log.Printf("[CMDB] adopt jump_assets create failed (%s): %v", hostRecord.IP, err)
 				}
 			} else {
 				_ = h.db.Table("jump_assets").
@@ -426,12 +494,26 @@ func (h *HostHandler) AdoptCloudResourcesToHosts(c *gin.Context) {
 		}
 	}
 
+	if adopted == 0 && updated == 0 && len(errMsgs) > 0 {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"code":    500,
+			"message": "纳管写入主机表失败: " + errMsgs[0],
+			"data": gin.H{
+				"adopted": 0,
+				"updated": 0,
+				"skipped": skipped,
+				"errors":  errMsgs,
+			},
+		})
+		return
+	}
+
 	msg := fmt.Sprintf("纳管完成：新增主机 %d 台，更新 %d 台", adopted, updated)
 	if jumpSynced > 0 {
 		msg += fmt.Sprintf("，已同步堡垒机 %d 台", jumpSynced)
 	}
 	if skipped > 0 {
-		msg += fmt.Sprintf("（跳过非 ECS 或无 IP 资源 %d 项）", skipped)
+		msg += fmt.Sprintf("（跳过 %d 项）", skipped)
 	}
 
 	c.JSON(http.StatusOK, gin.H{
@@ -442,6 +524,7 @@ func (h *HostHandler) AdoptCloudResourcesToHosts(c *gin.Context) {
 			"updated":     updated,
 			"skipped":     skipped,
 			"jump_synced": jumpSynced,
+			"errors":      errMsgs,
 			"hosts":       resultHosts,
 		},
 	})
