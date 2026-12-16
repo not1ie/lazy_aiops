@@ -209,6 +209,7 @@ func (p *CMDBPlugin) RegisterRoutes(g *gin.RouterGroup) {
 		cloudResources.POST("", h.CreateCloudResource)
 		cloudResources.GET("/:id", h.GetCloudResource)
 		cloudResources.PUT("/:id", h.UpdateCloudResource)
+		cloudResources.PATCH("/:id/remark", h.UpdateCloudResourceRemark)
 		cloudResources.DELETE("/:id", h.DeleteCloudResource)
 	}
 }

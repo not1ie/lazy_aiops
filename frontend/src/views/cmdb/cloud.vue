@@ -178,9 +178,9 @@
             </el-select>
             <el-input
               v-model="resourceFilters.keyword"
-              placeholder="搜索名称 / ID / IP / 域名 / 规格 / 标签"
+              placeholder="搜索名称 / ID / IP / 域名 / 规格 / 备注"
               clearable
-              style="width: 300px"
+              style="width: 310px"
               @clear="fetchResources"
               @keyup.enter="fetchResources"
             >
@@ -265,6 +265,30 @@
               </template>
             </el-table-column>
 
+            <el-table-column label="实例备注" min-width="190">
+              <template #default="{ row }">
+                <div v-if="editingRemarkId === row.id" class="remark-edit-box">
+                  <el-input
+                    v-model="editingRemarkValue"
+                    size="small"
+                    placeholder="输入业务用途/负责人等备注"
+                    maxlength="200"
+                    @keyup.enter="saveInlineRemark(row)"
+                    @keyup.esc="cancelInlineRemark"
+                  />
+                  <div class="remark-edit-actions">
+                    <el-button size="small" type="primary" :loading="savingRemark" @click="saveInlineRemark(row)">保存</el-button>
+                    <el-button size="small" @click="cancelInlineRemark">取消</el-button>
+                  </div>
+                </div>
+                <div v-else class="remark-display" @click="startInlineRemark(row)" title="点击编辑备注（自动同步不会覆盖）">
+                  <span v-if="row.remark" class="remark-text">{{ row.remark }}</span>
+                  <span v-else class="remark-placeholder">+ 添加备注</span>
+                  <el-icon class="remark-edit-icon"><EditPen /></el-icon>
+                </div>
+              </template>
+            </el-table-column>
+
             <el-table-column label="所属账号" min-width="130" show-overflow-tooltip>
               <template #default="{ row }">
                 <div>{{ row.account?.name || '-' }}</div>
@@ -274,10 +298,12 @@
               </template>
             </el-table-column>
 
-            <el-table-column label="操作" width="145" fixed="right">
+            <el-table-column label="操作" width="150" fixed="right">
               <template #default="{ row }">
-                <el-button size="small" type="primary" plain @click="openEdit('resources', row)">编辑</el-button>
-                <el-button size="small" type="danger" plain @click="handleDelete('resources', row)">删除</el-button>
+                <el-space size="6">
+                  <el-button size="small" type="primary" plain @click="openEdit('resources', row)">编辑</el-button>
+                  <el-button size="small" type="danger" plain @click="handleDelete('resources', row)">删除</el-button>
+                </el-space>
               </template>
             </el-table-column>
           </el-table>
@@ -425,6 +451,9 @@
         <el-form-item label="标签">
           <el-input v-model="resourceForm.tags" placeholder="逗号分隔，如 env=prod,owner=ops" />
         </el-form-item>
+        <el-form-item label="实例备注">
+          <el-input v-model="resourceForm.remark" type="textarea" :rows="2" placeholder="记录业务归属、负责人、续费计划等（自动同步时保留不覆盖）" />
+        </el-form-item>
       </el-form>
 
       <template #footer>
@@ -561,6 +590,10 @@ const testSuccess = ref('')
 const syncResultVisible = ref(false)
 const syncResultData = ref(null)
 
+const editingRemarkId = ref('')
+const editingRemarkValue = ref('')
+const savingRemark = ref(false)
+
 const activeSelectedCount = computed(() => (
   activeTab.value === 'accounts' ? selectedAccounts.value.length : selectedResources.value.length
 ))
@@ -615,7 +648,8 @@ const resourceForm = reactive({
   os_or_engine: '',
   charge_type: 'PrePaid',
   expired_at: null,
-  tags: ''
+  tags: '',
+  remark: ''
 })
 
 const headers = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` })
@@ -788,6 +822,38 @@ watch(
   }
 )
 
+const startInlineRemark = (row) => {
+  editingRemarkId.value = row.id
+  editingRemarkValue.value = row.remark || ''
+}
+
+const cancelInlineRemark = () => {
+  editingRemarkId.value = ''
+  editingRemarkValue.value = ''
+}
+
+const saveInlineRemark = async (row) => {
+  savingRemark.value = true
+  try {
+    const res = await axios.patch(
+      `/api/v1/cmdb/cloud/resources/${row.id}/remark`,
+      { remark: editingRemarkValue.value },
+      { headers: headers() }
+    )
+    if (res.data?.code === 0) {
+      row.remark = res.data.data?.remark ?? editingRemarkValue.value.trim()
+      ElMessage.success('备注已保存')
+      cancelInlineRemark()
+    } else {
+      ElMessage.error(res.data?.message || '保存备注失败')
+    }
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '保存备注失败'))
+  } finally {
+    savingRemark.value = false
+  }
+}
+
 const handleSyncAccount = async (row) => {
   row.syncing = true
   try {
@@ -860,7 +926,8 @@ const openCreate = (tab) => {
       os_or_engine: '',
       charge_type: 'PrePaid',
       expired_at: null,
-      tags: ''
+      tags: '',
+      remark: ''
     })
   }
   dialogVisible.value = true
@@ -897,7 +964,8 @@ const openEdit = async (tab, row) => {
       os_or_engine: row.os_or_engine || '',
       charge_type: row.charge_type || '',
       expired_at: row.expired_at || null,
-      tags: row.tags || ''
+      tags: row.tags || '',
+      remark: row.remark || ''
     })
     dialogVisible.value = true
   }
@@ -1056,7 +1124,7 @@ const submitImport = async () => {
 const exportCSV = () => {
   const headersArr = activeTab.value === 'accounts'
     ? ['name', 'provider', 'region', 'status', 'last_sync_at', 'description']
-    : ['category', 'name', 'resource_id', 'region', 'zone', 'public_ip', 'private_ip', 'endpoint', 'spec', 'os_or_engine', 'status', 'charge_type', 'expired_at', 'expire_days']
+    : ['category', 'name', 'resource_id', 'region', 'zone', 'public_ip', 'private_ip', 'endpoint', 'spec', 'os_or_engine', 'status', 'charge_type', 'expired_at', 'expire_days', 'remark']
   const rows = (activeTab.value === 'accounts' ? accounts.value : resources.value)
     .map(r => headersArr.map(k => r[k] ?? ''))
   const csv = [headersArr.join(','), ...rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))].join('\n')
@@ -1207,6 +1275,49 @@ onMounted(async () => {
 .expire-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
 .expire-date { font-size: 12.5px; font-weight: 500; color: #334155; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .expire-none { font-size: 12px; color: #94a3b8; }
+
+.remark-display {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 4px;
+  transition: background 0.15s ease;
+  min-height: 28px;
+}
+.remark-display:hover {
+  background: #f1f5f9;
+}
+.remark-display:hover .remark-edit-icon {
+  opacity: 1;
+}
+.remark-text {
+  font-size: 12.5px;
+  color: #334155;
+  word-break: break-word;
+  line-height: 1.4;
+}
+.remark-placeholder {
+  font-size: 12px;
+  color: #94a3b8;
+}
+.remark-edit-icon {
+  font-size: 13px;
+  color: #0284c7;
+  opacity: 0.45;
+  flex-shrink: 0;
+  transition: opacity 0.15s ease;
+}
+.remark-edit-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.remark-edit-actions {
+  display: flex;
+  gap: 6px;
+}
 
 .sync-counts-grid {
   display: grid;

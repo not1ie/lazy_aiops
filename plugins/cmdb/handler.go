@@ -3193,14 +3193,14 @@ func (h *HostHandler) ListCloudResources(c *gin.Context) {
 	if keyword := strings.TrimSpace(c.Query("keyword")); keyword != "" {
 		like := "%" + keyword + "%"
 		baseQuery = baseQuery.Where(
-			"name LIKE ? OR resource_id LIKE ? OR ip LIKE ? OR public_ip LIKE ? OR private_ip LIKE ? OR endpoint LIKE ? OR spec LIKE ? OR os_or_engine LIKE ? OR tags LIKE ?",
-			like, like, like, like, like, like, like, like, like,
+			"name LIKE ? OR resource_id LIKE ? OR ip LIKE ? OR public_ip LIKE ? OR private_ip LIKE ? OR endpoint LIKE ? OR spec LIKE ? OR os_or_engine LIKE ? OR tags LIKE ? OR remark LIKE ?",
+			like, like, like, like, like, like, like, like, like, like,
 		)
 	}
 
-	// 计算当前账号/关键词下的全部分类统计与过期预警数
+	// 计算当前账号/关键词下的全部分类统计与过期预警数（必须先 Session 克隆，避免 Select 污染 baseQuery）
 	var allForSummary []CloudResource
-	_ = baseQuery.Select("id, type, category, expired_at").Find(&allForSummary).Error
+	_ = baseQuery.Session(&gorm.Session{}).Select("id, type, category, expired_at").Find(&allForSummary).Error
 	byCategory := map[string]int{
 		"ecs":    0,
 		"rds":    0,
@@ -3436,6 +3436,7 @@ func (h *HostHandler) UpdateCloudResource(c *gin.Context) {
 		"charge_type":  normalizeChargeType(req.ChargeType),
 		"expired_at":   req.ExpiredAt,
 		"tags":         req.Tags,
+		"remark":       req.Remark,
 	}
 	if err := h.db.Model(&resource).Updates(updates).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
@@ -3444,6 +3445,31 @@ func (h *HostHandler) UpdateCloudResource(c *gin.Context) {
 	_ = h.db.First(&resource, "id = ?", id)
 	fillCloudResourceMeta(&resource)
 	c.JSON(http.StatusOK, gin.H{"code": 0, "data": resource})
+}
+
+// UpdateCloudResourceRemark 快捷更新云资源实例备注（自动同步时会保留，不被覆盖）
+func (h *HostHandler) UpdateCloudResourceRemark(c *gin.Context) {
+	id := c.Param("id")
+	var resource CloudResource
+	if err := h.db.First(&resource, "id = ?", id).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"code": 404, "message": "云资源不存在"})
+		return
+	}
+	var req struct {
+		Remark string `json:"remark"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "参数错误"})
+		return
+	}
+	remark := strings.TrimSpace(req.Remark)
+	if err := h.db.Model(&resource).Update("remark", remark).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
+		return
+	}
+	resource.Remark = remark
+	fillCloudResourceMeta(&resource)
+	c.JSON(http.StatusOK, gin.H{"code": 0, "data": resource, "message": "备注已保存"})
 }
 
 // DeleteCloudResource 删除云资源
