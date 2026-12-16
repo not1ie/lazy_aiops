@@ -577,13 +577,13 @@ onMounted(() => {
 
 .login-submit {
   width: 100%;
-  height: 54px;
+  height: 52px;
   border: none;
-  border-radius: 18px;
-  background: linear-gradient(180deg, #2492ff 0%, #0a84ff 50%, #0071e3 100%);
+  border-radius: 999px !important;
+  background: linear-gradient(135deg, #0a7aff 0%, #2563eb 52%, #4f46e5 100%) !important;
   font-weight: 700;
-  letter-spacing: 0.02em;
-  box-shadow: 0 16px 40px rgba(0, 113, 227, 0.26);
+  letter-spacing: 0.03em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 14px 36px rgba(10, 122, 255, 0.32) !important;
 }
 
 :deep(.login-card .el-card__body) {

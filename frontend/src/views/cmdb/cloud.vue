@@ -2008,28 +2008,29 @@ onUnmounted(() => {
 }
 .stat-tile {
   background: var(--glass-bg, #ffffff);
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  border-radius: 14px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 2px 8px rgba(15, 23, 42, 0.03);
+  border-radius: 16px;
   padding: 11px 13px;
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s ease, border-color 0.2s ease, background-color 0.2s ease;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   min-width: 0;
 }
 .stat-tile:hover {
-  border-color: rgba(37, 99, 235, 0.45);
+  border-color: rgba(10, 122, 255, 0.42);
   transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 8px 20px rgba(10, 122, 255, 0.1);
 }
 .stat-tile:active {
-  transform: scale(0.98);
+  transform: scale(0.965);
 }
 .stat-tile.active {
-  border-color: #2563eb;
-  background: rgba(37, 99, 235, 0.06);
-  box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.25);
+  border-color: #0a7aff;
+  background: linear-gradient(135deg, rgba(10, 122, 255, 0.09) 0%, rgba(79, 70, 229, 0.05) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 4px 14px rgba(10, 122, 255, 0.14);
 }
 .stat-tile.tile-alert.has-alert {
   border-color: rgba(239, 68, 68, 0.35);
@@ -2196,33 +2197,36 @@ onUnmounted(() => {
 }
 .tbl-action {
   appearance: none;
-  border: none;
+  border: 1px solid transparent;
   background: transparent;
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 600;
-  padding: 4px 8px;
-  border-radius: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
   line-height: 1.3;
-  transition: background-color 0.18s ease, color 0.18s ease, transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
 }
-.tbl-action:active {
-  transform: scale(0.94);
+.tbl-action:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.tbl-action:active:not(:disabled) {
+  transform: scale(0.93);
 }
 .tbl-action:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
 .tbl-action.is-sync { color: #059669; }
-.tbl-action.is-sync:hover { background: rgba(16, 185, 129, 0.12); }
+.tbl-action.is-sync:hover { background: rgba(16, 185, 129, 0.12); border-color: rgba(16, 185, 129, 0.22); }
 .tbl-action.is-test { color: #d97706; }
-.tbl-action.is-test:hover { background: rgba(245, 158, 11, 0.12); }
-.tbl-action.is-edit { color: #2563eb; }
-.tbl-action.is-edit:hover { background: rgba(37, 99, 235, 0.1); }
-.tbl-action.is-del { color: #ef4444; }
-.tbl-action.is-del:hover { background: rgba(239, 68, 68, 0.1); }
+.tbl-action.is-test:hover { background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.24); }
+.tbl-action.is-edit { color: #0a7aff; }
+.tbl-action.is-edit:hover { background: rgba(10, 122, 255, 0.11); border-color: rgba(10, 122, 255, 0.22); }
+.tbl-action.is-del { color: #e11d48; }
+.tbl-action.is-del:hover { background: rgba(244, 63, 94, 0.11); border-color: rgba(244, 63, 94, 0.22); }
 
 .res-name { font-weight: 600; color: var(--el-text-color-primary); line-height: 1.4; }
 .res-id { font-size: 11.5px; color: var(--el-text-color-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 1px; }

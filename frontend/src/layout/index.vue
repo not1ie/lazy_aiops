@@ -493,53 +493,53 @@ html[data-theme='dark'] .logo-brand-title {
 }
 
 .sider-menu :deep(.el-menu-item) {
-  height: 42px !important;
-  line-height: 42px !important;
-  margin: 4px 12px !important;
-  border-radius: 12px !important;
-  color: #64748b !important;
+  height: 40px !important;
+  line-height: 40px !important;
+  margin: 3px 12px !important;
+  border-radius: 999px !important;
+  color: var(--sidebar-text-muted) !important;
   font-size: 13px !important;
   font-weight: 500 !important;
   background: transparent !important;
   box-shadow: none !important;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
 .sider-menu :deep(.el-menu-item:hover) {
-  color: #0f172a !important;
-  background: rgba(37, 99, 235, 0.06) !important;
+  color: var(--sidebar-text) !important;
+  background: rgba(10, 122, 255, 0.07) !important;
   transform: translateX(2px);
 }
 
-/* MANGOS Extruded 3D Pure White Active Pill */
+/* Apple Glacier Sapphire Liquid Glass Active Capsule */
 .sider-menu :deep(.el-menu-item.is-active) {
-  background: #ffffff !important;
-  box-shadow: 4px 6px 18px rgba(166, 180, 200, 0.45), -4px -4px 12px #ffffff !important;
-  color: #2563eb !important;
+  background: linear-gradient(135deg, rgba(10, 122, 255, 0.13) 0%, rgba(79, 70, 229, 0.09) 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 4px 14px rgba(10, 122, 255, 0.12) !important;
+  color: #0a7aff !important;
   font-weight: 700 !important;
-  border-left: 3.5px solid #2563eb !important;
-  border-radius: 12px !important;
+  border-left: none !important;
+  border-radius: 999px !important;
 }
 html[data-theme='dark'] .sider-menu :deep(.el-menu-item.is-active) {
-  background: #1e2430 !important;
+  background: linear-gradient(135deg, rgba(10, 122, 255, 0.22) 0%, rgba(79, 70, 229, 0.18) 100%) !important;
   color: #60a5fa !important;
-  box-shadow: 4px 6px 18px rgba(0,0,0,0.5), -4px -4px 12px rgba(40,48,64,0.4) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 4px 16px rgba(10, 122, 255, 0.22) !important;
 }
 
 .sider-menu :deep(.el-sub-menu__title) {
-  height: 42px !important;
-  line-height: 42px !important;
-  margin: 4px 12px !important;
-  border-radius: 12px !important;
-  color: #64748b !important;
+  height: 40px !important;
+  line-height: 40px !important;
+  margin: 3px 12px !important;
+  border-radius: 999px !important;
+  color: var(--sidebar-text-muted) !important;
   font-size: 13px !important;
   font-weight: 500 !important;
-  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
 .sider-menu :deep(.el-sub-menu__title:hover) {
-  color: #0f172a !important;
-  background: rgba(37, 99, 235, 0.06) !important;
+  color: var(--sidebar-text) !important;
+  background: rgba(10, 122, 255, 0.065) !important;
 }
 
 .sider-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
@@ -615,20 +615,20 @@ html[data-theme='dark'] .sider-menu :deep(.el-menu-item.is-active) {
 .sidebar-create-btn {
   width: 100% !important;
   height: 40px !important;
-  border-radius: 14px !important;
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
+  border-radius: 999px !important;
+  background: linear-gradient(135deg, #0a7aff 0%, #2563eb 55%, #4f46e5 100%) !important;
   color: #ffffff !important;
   font-size: 13px !important;
   font-weight: 700 !important;
-  border: none !important;
-  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.3), var(--neu-convex-sm) !important;
-  transition: all 0.24s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  border: 1px solid rgba(37, 99, 235, 0.3) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 6px 18px rgba(10, 122, 255, 0.3) !important;
+  transition: all 0.24s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
 }
 .sidebar-create-btn.is-icon-only {
   width: 40px !important;
   height: 40px !important;
   padding: 0 !important;
-  border-radius: 12px !important;
+  border-radius: 50% !important;
 }
 
 /* ── Right Panel Container ── */
@@ -661,16 +661,21 @@ html[data-theme='dark'] .sider-menu :deep(.el-menu-item.is-active) {
 }
 
 .collapse-btn {
-  border: none !important;
-  background: #ffffff !important;
-  box-shadow: var(--neu-convex-sm) !important;
-  color: #64748b !important;
+  border: 1px solid var(--glass-border) !important;
+  background: var(--glass-bg) !important;
+  backdrop-filter: blur(16px) saturate(170%);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  box-shadow: var(--glass-specular), var(--shadow-xs) !important;
+  color: var(--el-text-color-secondary) !important;
   width: 34px !important;
   height: 34px !important;
-  border-radius: 10px !important;
+  border-radius: 999px !important;
   padding: 0 !important;
 }
-html[data-theme='dark'] .collapse-btn { background: #1e2430 !important; }
+.collapse-btn:hover {
+  color: #0a7aff !important;
+  border-color: rgba(10, 122, 255, 0.34) !important;
+}
 
 .page-title-label {
   font-size: 18px;
