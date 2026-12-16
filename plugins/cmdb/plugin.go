@@ -21,6 +21,7 @@ type CMDBPlugin struct {
 	core         *core.Core
 	cfg          map[string]interface{}
 	statusTicker *time.Ticker
+	cloudTicker  *time.Ticker
 	stopCh       chan struct{}
 	wg           sync.WaitGroup
 }
@@ -41,8 +42,10 @@ func (p *CMDBPlugin) Start() error {
 	handler := NewHostHandler(p.core.DB, p.core.Config.JWT.Secret)
 	interval := p.statusSyncInterval()
 	p.statusTicker = time.NewTicker(interval)
+	cloudInterval := p.cloudSyncInterval()
+	p.cloudTicker = time.NewTicker(cloudInterval)
 	p.stopCh = make(chan struct{})
-	p.wg.Add(1)
+	p.wg.Add(2)
 	go func() {
 		defer p.wg.Done()
 		if _, err := handler.syncHostStatuses(nil, 2*time.Second); err != nil {
@@ -61,6 +64,30 @@ func (p *CMDBPlugin) Start() error {
 			}
 		}
 	}()
+	// 云资产后台定时热更新调度器（自动防重增量更新 ECS/RDS/OSS/域名/Redis/SLB 及过期时间）
+	go func() {
+		defer p.wg.Done()
+		select {
+		case <-p.stopCh:
+			return
+		case <-time.After(15 * time.Second):
+			ran, created, updated := handler.syncEnabledCloudAccountsBackground(cloudInterval)
+			if ran > 0 {
+				log.Printf("[CMDB] cloud bootstrap auto-sync finished: accounts=%d created=%d updated=%d", ran, created, updated)
+			}
+		}
+		for {
+			select {
+			case <-p.stopCh:
+				return
+			case <-p.cloudTicker.C:
+				ran, created, updated := handler.syncEnabledCloudAccountsBackground(0)
+				if ran > 0 {
+					log.Printf("[CMDB] cloud periodic auto-sync finished: accounts=%d created=%d updated=%d", ran, created, updated)
+				}
+			}
+		}
+	}()
 	return nil
 }
 
@@ -69,12 +96,52 @@ func (p *CMDBPlugin) Stop() error {
 		p.statusTicker.Stop()
 		p.statusTicker = nil
 	}
+	if p.cloudTicker != nil {
+		p.cloudTicker.Stop()
+		p.cloudTicker = nil
+	}
 	if p.stopCh != nil {
 		close(p.stopCh)
 		p.stopCh = nil
 	}
 	p.wg.Wait()
 	return nil
+}
+
+func (p *CMDBPlugin) cloudSyncInterval() time.Duration {
+	const fallback = 10 * time.Minute
+	if p.cfg == nil {
+		return fallback
+	}
+	value, ok := p.cfg["cloud_sync_interval_minutes"]
+	if !ok {
+		return fallback
+	}
+	parse := func(raw string) time.Duration {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n <= 0 {
+			return fallback
+		}
+		if n < 2 {
+			n = 2
+		}
+		if n > 1440 {
+			n = 1440
+		}
+		return time.Duration(n) * time.Minute
+	}
+	switch v := value.(type) {
+	case int:
+		return parse(strconv.Itoa(v))
+	case int64:
+		return parse(strconv.FormatInt(v, 10))
+	case float64:
+		return parse(strconv.Itoa(int(v)))
+	case string:
+		return parse(v)
+	default:
+		return fallback
+	}
 }
 
 func (p *CMDBPlugin) statusSyncInterval() time.Duration {
@@ -197,6 +264,7 @@ func (p *CMDBPlugin) RegisterRoutes(g *gin.RouterGroup) {
 	{
 		cloudAccounts.GET("", h.ListCloudAccounts)
 		cloudAccounts.POST("", h.CreateCloudAccount)
+		cloudAccounts.POST("/batch-sync", h.BatchSyncCloudAccounts)
 		cloudAccounts.GET("/:id", h.GetCloudAccount)
 		cloudAccounts.POST("/:id/test", h.TestCloudAccount)
 		cloudAccounts.POST("/:id/sync", h.SyncCloudAccountResources)

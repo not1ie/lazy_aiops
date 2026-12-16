@@ -4,11 +4,27 @@
       <template #header>
         <div class="header">
           <div>
-            <div class="title">云资源管理</div>
-            <div class="desc">多云账号接入、全品类资产自动发现（ECS / RDS / OSS / 域名 / Redis / SLB）与到期预警</div>
+            <div class="title-row">
+              <span class="title">云资源管理</span>
+              <span class="hot-refresh-pill" :class="{ paused: !autoRefreshEnabled }" @click="autoRefreshEnabled = !autoRefreshEnabled" title="点击切换自动热刷新；后端同时每 10 分钟自动定时巡检同步云端变更">
+                <span class="pulse-dot" :class="{ active: autoRefreshEnabled }"></span>
+                <span>{{ autoRefreshEnabled ? '热更新已开启 (30s)' : '热更新已暂停' }}</span>
+                <span v-if="lastRefreshedAt" class="refresh-time">· {{ lastRefreshedAt }}</span>
+              </span>
+            </div>
+            <div class="desc">多云账号接入、全品类资产自动发现（ECS / RDS / OSS / 域名 / Redis / SLB）与到期预警（后台每 10 分钟自动增量热同步，0 重复）</div>
           </div>
           <div class="actions">
             <el-button type="primary" icon="Plus" @click="openCreate(activeTab)">新增</el-button>
+            <el-button
+              type="success"
+              icon="Refresh"
+              :loading="batchSyncing"
+              :disabled="accounts.length === 0"
+              @click="handleBatchSync"
+            >
+              {{ activeTab === 'accounts' && selectedAccounts.length > 0 ? `批量同步资产 (${selectedAccounts.length})` : '一键同步全部账号' }}
+            </el-button>
             <el-button icon="Upload" @click="openImport">批量导入</el-button>
             <el-button icon="Download" @click="exportCSV">导出</el-button>
             <el-button type="danger" plain icon="Delete" :disabled="activeSelectedCount === 0" @click="handleBatchDelete">
@@ -24,7 +40,7 @@
         <el-tab-pane label="云账号" name="accounts">
           <el-table :fit="true" :data="accounts" v-loading="loadingAccounts" stripe @selection-change="selectedAccounts = $event">
             <el-table-column type="selection" width="48" />
-            <el-table-column prop="name" label="账号名称" min-width="160" />
+            <el-table-column prop="name" label="账号名称" min-width="240" show-overflow-tooltip />
             <el-table-column prop="provider" label="云厂商" width="110">
               <template #default="{ row }">
                 <el-tag :type="providerTagType(row.provider)" size="small">{{ providerMap[row.provider] || row.provider }}</el-tag>
@@ -463,9 +479,16 @@
     </el-dialog>
 
     <!-- 同步结果详情弹窗 -->
-    <el-dialog append-to-body v-model="syncResultVisible" title="云资产同步结果" width="560px">
+    <el-dialog append-to-body v-model="syncResultVisible" :title="syncResultData?.is_batch ? '批量云资产同步结果' : '云资产同步结果'" width="680px">
       <div v-if="syncResultData" class="sync-result-box">
-        <el-alert type="success" :closable="false" show-icon :title="`共扫描 ${syncResultData.scanned_regions || 0} 个地域，发现 ${syncResultData.total_synced || 0} 项资产（新增 ${syncResultData.created_count || 0}、更新 ${syncResultData.updated_count || 0}）`" />
+        <el-alert
+          :type="syncResultData.failed_accounts > 0 ? 'warning' : 'success'"
+          :closable="false"
+          show-icon
+          :title="syncResultData.is_batch
+            ? `批量同步完成：成功 ${syncResultData.success_accounts || 0}/${syncResultData.total_accounts || 0} 个账号，共发现 ${syncResultData.total_synced || 0} 项资产（新增 ${syncResultData.created_count || 0}、变更更新 ${syncResultData.updated_count || 0}、无变化 ${syncResultData.unchanged_count || 0}，0 重复${syncResultData.removed_count > 0 ? `、清理已释放 ${syncResultData.removed_count}` : ''}）`
+            : `共扫描 ${syncResultData.scanned_regions || 0} 个地域，发现 ${syncResultData.total_synced || 0} 项资产（新增 ${syncResultData.created_count || 0}、变更更新 ${syncResultData.updated_count || 0}、无变化 ${syncResultData.unchanged_count || 0}，0 重复${syncResultData.removed_count > 0 ? `、清理已释放 ${syncResultData.removed_count}` : ''}）`"
+        />
         <div class="sync-counts-grid">
           <div class="sync-count-item"><span>ECS 云服务器</span><strong>{{ syncResultData.counts_by_type?.ecs || 0 }}</strong></div>
           <div class="sync-count-item"><span>RDS 数据库</span><strong>{{ syncResultData.counts_by_type?.rds || 0 }}</strong></div>
@@ -474,13 +497,45 @@
           <div class="sync-count-item"><span>Redis 缓存</span><strong>{{ syncResultData.counts_by_type?.redis || 0 }}</strong></div>
           <div class="sync-count-item"><span>SLB 负载均衡</span><strong>{{ syncResultData.counts_by_type?.slb || 0 }}</strong></div>
         </div>
+
+        <el-table
+          v-if="syncResultData.is_batch && Array.isArray(syncResultData.results) && syncResultData.results.length > 0"
+          :data="syncResultData.results"
+          size="small"
+          border
+          stripe
+          max-height="220"
+          class="mt-12"
+        >
+          <el-table-column prop="account_name" label="云账号" min-width="180" show-overflow-tooltip />
+          <el-table-column label="结果" width="80">
+            <template #default="{ row }">
+              <el-tag :type="row.success ? 'success' : 'danger'" size="small">{{ row.success ? '成功' : '失败' }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="total_synced" label="发现" width="65" align="center" />
+          <el-table-column label="新增 / 更新 / 无变化" width="150" align="center">
+            <template #default="{ row }">
+              <span v-if="row.success">{{ row.created_count }} / {{ row.updated_count }} / {{ row.unchanged_count }}</span>
+              <span v-else class="text-danger">-</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="说明" min-width="160" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span v-if="!row.success" class="text-danger">{{ row.error }}</span>
+              <span v-else-if="row.warnings && row.warnings.length" class="warn-hint">{{ row.warnings.join('；') }}</span>
+              <span v-else class="text-success">全部同步正常</span>
+            </template>
+          </el-table-column>
+        </el-table>
+
         <el-alert
           v-if="syncResultData.warnings && syncResultData.warnings.length > 0"
           type="warning"
           :closable="false"
           show-icon
           class="mt-12"
-          title="部分产品未同步（可能缺少对应 RAM 只读权限）："
+          title="部分产品或账号提示："
         >
           <ul class="warn-list">
             <li v-for="(w, idx) in syncResultData.warnings" :key="idx">{{ w }}</li>
@@ -642,7 +697,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, watch } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import axios from 'axios'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
@@ -721,6 +776,10 @@ const testSuccess = ref('')
 
 const syncResultVisible = ref(false)
 const syncResultData = ref(null)
+const batchSyncing = ref(false)
+const autoRefreshEnabled = ref(true)
+const lastRefreshedAt = ref('')
+let hotRefreshTimer = null
 
 const editingRemarkId = ref('')
 const editingRemarkValue = ref('')
@@ -883,22 +942,30 @@ const selectExpireAlertCard = () => {
   }
 }
 
-const fetchAccounts = async () => {
-  loadingAccounts.value = true
+const markRefreshedNow = () => {
+  const d = new Date()
+  const pad = (n) => String(n).padStart(2, '0')
+  lastRefreshedAt.value = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+}
+
+const fetchAccounts = async (silent = false) => {
+  if (!silent) loadingAccounts.value = true
   try {
     const res = await axios.get('/api/v1/cmdb/cloud/accounts', { headers: headers() })
     if (res.data.code === 0) {
-      accounts.value = res.data.data || []
+      const syncingMap = new Map(accounts.value.map(a => [a.id, a.syncing]))
+      accounts.value = (res.data.data || []).map(a => ({ ...a, syncing: syncingMap.get(a.id) || false }))
+      markRefreshedNow()
     }
   } catch (error) {
-    ElMessage.error(getErrorMessage(error, '加载云账号失败'))
+    if (!silent) ElMessage.error(getErrorMessage(error, '加载云账号失败'))
   } finally {
-    loadingAccounts.value = false
+    if (!silent) loadingAccounts.value = false
   }
 }
 
-const fetchResources = async () => {
-  loadingResources.value = true
+const fetchResources = async (silent = false) => {
+  if (!silent) loadingResources.value = true
   try {
     const res = await axios.get('/api/v1/cmdb/cloud/resources', {
       headers: headers(),
@@ -932,11 +999,12 @@ const fetchResources = async () => {
         resources.value = Array.isArray(resData) ? resData : []
         totalResources.value = resources.value.length
       }
+      markRefreshedNow()
     }
   } catch (error) {
-    ElMessage.error(getErrorMessage(error, '加载云资源失败'))
+    if (!silent) ElMessage.error(getErrorMessage(error, '加载云资源失败'))
   } finally {
-    loadingResources.value = false
+    if (!silent) loadingResources.value = false
   }
 }
 
@@ -989,13 +1057,12 @@ const saveInlineRemark = async (row) => {
 const handleSyncAccount = async (row) => {
   row.syncing = true
   try {
-    const res = await axios.post(`/api/v1/cmdb/cloud/accounts/${row.id}/sync`, {}, { headers: headers(), timeout: 60000 })
+    const res = await axios.post(`/api/v1/cmdb/cloud/accounts/${row.id}/sync`, {}, { headers: headers(), timeout: 90000 })
     if (res.data?.code === 0) {
       ElMessage.success(res.data.message || '云资产自动发现与同步完成！')
       syncResultData.value = res.data.data || null
       syncResultVisible.value = true
-      await fetchAccounts()
-      await fetchResources()
+      await Promise.all([fetchAccounts(true), fetchResources(true)])
     } else {
       ElMessage.error(res.data?.message || '同步失败')
     }
@@ -1006,9 +1073,37 @@ const handleSyncAccount = async (row) => {
   }
 }
 
+const handleBatchSync = async () => {
+  const targetIds = (activeTab.value === 'accounts' && selectedAccounts.value.length > 0)
+    ? selectedAccounts.value.map(a => a.id)
+    : []
+  batchSyncing.value = true
+  try {
+    const res = await axios.post(
+      '/api/v1/cmdb/cloud/accounts/batch-sync',
+      { account_ids: targetIds, scan_all_regions: true },
+      { headers: headers(), timeout: 180000 }
+    )
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || '批量同步完成！')
+      syncResultData.value = res.data.data || null
+      syncResultVisible.value = true
+      await Promise.all([fetchAccounts(true), fetchResources(true)])
+    } else {
+      ElMessage.error(res.data?.message || '批量同步失败')
+    }
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '批量同步云资产异常'))
+  } finally {
+    batchSyncing.value = false
+  }
+}
+
 const goToSyncedResources = () => {
   syncResultVisible.value = false
-  if (syncResultData.value?.account_id) {
+  if (syncResultData.value?.is_batch) {
+    resourceFilters.account_id = ''
+  } else if (syncResultData.value?.account_id) {
     resourceFilters.account_id = syncResultData.value.account_id
   }
   resourceFilters.category = 'all'
@@ -1744,16 +1839,69 @@ watch(activeTab, (val) => {
   }
 })
 
+const runSilentHotRefresh = () => {
+  if (!autoRefreshEnabled.value) return
+  // 编辑备注、弹窗打开或正在同步时暂停自动刷新，避免打断操作
+  if (editingRemarkId.value || dialogVisible.value || importVisible.value || batchSyncing.value) return
+  if (activeTab.value === 'accounts') {
+    fetchAccounts(true)
+  } else {
+    fetchResources(true)
+  }
+}
+
 onMounted(async () => {
   await fetchAccounts()
   await fetchResources()
+  hotRefreshTimer = setInterval(runSilentHotRefresh, 30000)
+})
+
+onUnmounted(() => {
+  if (hotRefreshTimer) {
+    clearInterval(hotRefreshTimer)
+    hotRefreshTimer = null
+  }
 })
 </script>
 
 <style scoped>
 .page-card { max-width: 100%; margin: 0; }
 .header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .title { font-size: 18px; font-weight: 600; }
+.hot-refresh-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #15803d;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  padding: 2px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.2s ease;
+}
+.hot-refresh-pill.paused {
+  color: #64748b;
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+.pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+.pulse-dot.active {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+}
+.refresh-time {
+  color: #64748b;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
 .desc { color: #909399; margin-top: 4px; font-size: 13px; }
 .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .cloud-tabs { margin-top: 8px; }
