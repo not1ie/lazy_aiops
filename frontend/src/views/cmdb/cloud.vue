@@ -386,9 +386,15 @@
                 </template>
               </el-table-column>
 
-              <el-table-column label="操作" width="120" fixed="right" align="center" class-name="action-col-cell">
+              <el-table-column label="操作" width="152" fixed="right" align="center" class-name="action-col-cell">
                 <template #default="{ row }">
                   <div class="row-actions">
+                    <button
+                      v-if="(row.category || row.type) === 'ecs' && findAdoptedHost(row)"
+                      type="button"
+                      class="tbl-action is-ssh"
+                      @click="openCloudWebSSH(row)"
+                    >直连</button>
                     <button type="button" class="tbl-action is-edit" @click="openEdit('resources', row)">编辑</button>
                     <button type="button" class="tbl-action is-del" @click="handleDelete('resources', row)">删除</button>
                   </div>
@@ -857,6 +863,14 @@
 
           <!-- 一键复制 & 快捷动作 -->
           <div class="detail-quick-bar">
+            <el-button
+              v-if="(detailResource.category || detailResource.type) === 'ecs' && findAdoptedHost(detailResource)"
+              size="small"
+              type="primary"
+              @click="openCloudWebSSH(detailResource)"
+            >
+              ⚡ WebSSH 直连
+            </el-button>
             <el-button v-if="(detailResource.category || detailResource.type) === 'ecs'" size="small" type="primary" plain @click="copyQuickConn(detailResource, 'ssh')">
               复制 SSH 命令
             </el-button>
@@ -864,7 +878,7 @@
               复制连接串 / 地址
             </el-button>
             <el-button v-if="(detailResource.category || detailResource.type) === 'ecs'" size="small" type="success" plain @click="openAdoptDialog([detailResource])">
-              一键纳管到主机
+              {{ findAdoptedHost(detailResource) ? '免密 SSH 配置' : '一键纳管 + 免密' }}
             </el-button>
             <el-button
               v-if="(detailResource.category || detailResource.type) === 'ecs'"
@@ -924,44 +938,204 @@
       </div>
     </el-drawer>
 
-    <!-- Feature 1: 一键纳管云主机到 CMDB 主机管理 / 堡垒机弹窗 -->
-    <el-dialog append-to-body v-model="adoptDialogVisible" title="一键纳管云主机到主机管理 / 堡垒机" width="540px">
-      <el-alert
-        type="info"
-        :closable="false"
-        show-icon
-        :title="`已选中 ${adoptTargets.length} 台 ECS 云主机，将自动写入主机名、IP、规格、操作系统与项目备注（按 IP 幂等防重）。`"
-        style="margin-bottom: 14px;"
-      />
-      <el-form :model="adoptForm" label-width="110px">
-        <el-form-item label="首选接入 IP">
-          <el-radio-group v-model="adoptForm.ip_prefer">
-            <el-radio label="public">优先公网 IP</el-radio>
-            <el-radio label="private">优先内网 IP</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item label="SSH 端口">
-          <el-input-number v-model="adoptForm.ssh_port" :min="1" :max="65535" />
-        </el-form-item>
-        <el-form-item label="绑定 SSH 凭据">
-          <el-select v-model="adoptForm.credential_id" placeholder="可选：选择已有凭据，纳管后可直接 WebSSH" clearable style="width: 100%">
-            <el-option v-for="cred in hostCredentials" :key="cred.id" :label="`${cred.name} (${cred.username || cred.type})`" :value="cred.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="分配主机分组">
-          <el-select v-model="adoptForm.group_id" placeholder="可选：选择资产分组" clearable style="width: 100%">
-            <el-option v-for="grp in hostGroups" :key="grp.id" :label="grp.name" :value="grp.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="同步堡垒机">
-          <el-switch v-model="adoptForm.sync_jump" active-text="同步写入堡垒机资产（WebSSH 就绪）" />
-        </el-form-item>
-      </el-form>
+    <!-- Feature 1: 一键纳管云主机 + 自动配置免密 SSH 到主机管理 / 堡垒机弹窗 -->
+    <el-dialog append-to-body v-model="adoptDialogVisible" title="一键纳管云主机与自动免密 SSH 接入" width="700px">
+      <!-- 阶段一：配置表单 -->
+      <template v-if="adoptResultRows.length === 0">
+        <el-alert
+          type="info"
+          :closable="false"
+          show-icon
+          :title="`已选中 ${adoptTargets.length} 台 ECS 云主机，将自动写入主机名、IP、规格、操作系统与项目分组（按 IP 幂等防重）。`"
+          style="margin-bottom: 12px;"
+        />
+
+        <!-- 实时预检状态条 -->
+        <div class="ssh-precheck-bar" v-loading="adoptPrecheckLoading">
+          <div class="precheck-chips">
+            <span class="precheck-chip" :class="adoptPrecheck.cloud_assistant_online > 0 ? 'is-ok' : 'is-warn'">
+              ☁️ 云助手在线 {{ adoptPrecheck.cloud_assistant_online }} / {{ adoptPrecheck.total || adoptTargets.length }} 台
+            </span>
+            <span class="precheck-chip is-info">
+              🔑 {{ adoptPrecheck.managed_credential?.exists ? '复用统一免密 RSA 密钥' : '自动生成统一免密 RSA 密钥' }}
+            </span>
+            <span v-if="adoptPrecheck.egress_ip" class="precheck-chip is-neutral">
+              🌐 本机出口 IP: {{ adoptPrecheck.egress_ip }}
+            </span>
+          </div>
+          <div v-if="adoptPrecheck.cloud_assistant_offline > 0" class="precheck-hint">
+            有 {{ adoptPrecheck.cloud_assistant_offline }} 台未运行云助手（如老旧 CentOS 6.5），可在下方选填「一次性引导密码」自动写入公钥，密码绝不落库。
+          </div>
+        </div>
+
+        <el-form :model="adoptForm" label-width="116px" size="default">
+          <el-form-item label="自动免密 SSH">
+            <el-switch
+              v-model="adoptForm.auto_setup_ssh"
+              active-text="开启（自动下发统一公钥并验证连通，纳管后直接 WebSSH）"
+            />
+          </el-form-item>
+
+          <!-- 自动免密配置卡片 -->
+          <div v-if="adoptForm.auto_setup_ssh" class="ssh-bootstrap-panel">
+            <el-form-item label="免密注入方式">
+              <el-select v-model="adoptForm.auth_method" style="width: 100%">
+                <el-option label="智能自动（优先阿里云云助手免重启，离线则用引导密码）" value="auto" />
+                <el-option label="仅阿里云云助手（零密码、免重启）" value="cloud_assistant" />
+                <el-option label="一次性密码 / 旧私钥引导注入（密码不落库）" value="password" />
+                <el-option label="绑定阿里云密钥对（需重启 ECS 后生效）" value="attach_keypair" />
+              </el-select>
+            </el-form-item>
+
+            <div class="adopt-inline-grid">
+              <el-form-item label="SSH 登录用户">
+                <el-input v-model="adoptForm.ssh_user" placeholder="root" />
+              </el-form-item>
+              <el-form-item label="默认 SSH 端口">
+                <el-input-number v-model="adoptForm.ssh_port" :min="1" :max="65535" style="width: 100%" />
+              </el-form-item>
+            </div>
+
+            <el-form-item label="自动探测端口">
+              <el-switch
+                v-model="adoptForm.auto_detect_port"
+                active-text="自动识别 sshd 真实监听端口并回填 CMDB（解决非 22 端口）"
+              />
+            </el-form-item>
+
+            <el-form-item label="安全组单 IP 放行">
+              <div class="sg-row">
+                <el-switch
+                  v-model="adoptForm.allow_security_group"
+                  active-text="仅放行 LazyOps 单出口 IP/32（绝不放 0.0.0.0/0）"
+                />
+                <el-input
+                  v-if="adoptForm.allow_security_group"
+                  v-model="adoptForm.egress_ip"
+                  size="small"
+                  :placeholder="adoptPrecheck.egress_ip ? `默认 ${adoptPrecheck.egress_ip}` : '填写本机公网出口 IPv4'"
+                  style="margin-top: 8px;"
+                />
+              </div>
+            </el-form-item>
+
+            <el-form-item
+              v-if="adoptForm.auth_method === 'password' || (adoptForm.auth_method === 'auto' && adoptPrecheck.cloud_assistant_offline > 0)"
+              label="一次性引导密码"
+            >
+              <el-input
+                v-model="adoptForm.bootstrap_password"
+                type="password"
+                show-password
+                autocomplete="new-password"
+                placeholder="选填：仅本次 SSH 写入公钥使用，绝不保存到数据库"
+              />
+            </el-form-item>
+          </div>
+
+          <div class="adopt-inline-grid" style="margin-top: 10px;">
+            <el-form-item label="首选接入 IP">
+              <el-radio-group v-model="adoptForm.ip_prefer">
+                <el-radio label="public">优先公网 IP</el-radio>
+                <el-radio label="private">优先内网 IP</el-radio>
+              </el-radio-group>
+            </el-form-item>
+            <el-form-item v-if="!adoptForm.auto_setup_ssh" label="SSH 端口">
+              <el-input-number v-model="adoptForm.ssh_port" :min="1" :max="65535" style="width: 100%" />
+            </el-form-item>
+          </div>
+
+          <el-form-item label="绑定 SSH 凭据">
+            <el-select
+              v-model="adoptForm.credential_id"
+              :placeholder="adoptForm.auto_setup_ssh ? '留空自动生成/复用 LazyOps 统一免密 RSA 密钥' : '可选：选择已有凭据，纳管后可直接 WebSSH'"
+              clearable
+              style="width: 100%"
+            >
+              <el-option v-for="cred in hostCredentials" :key="cred.id" :label="`${cred.name} (${cred.username || cred.type})`" :value="cred.id" />
+            </el-select>
+          </el-form-item>
+
+          <el-form-item label="分配主机分组">
+            <el-select v-model="adoptForm.group_id" placeholder="留空按实例所属项目自动创建/归组" clearable style="width: 100%">
+              <el-option v-for="grp in hostGroups" :key="grp.id" :label="grp.name" :value="grp.id" />
+            </el-select>
+          </el-form-item>
+
+          <el-form-item label="同步堡垒机">
+            <el-switch v-model="adoptForm.sync_jump" active-text="同步写入堡垒机资产（端口与免密凭据同步生效）" />
+          </el-form-item>
+        </el-form>
+      </template>
+
+      <!-- 阶段二：纳管与免密执行结果明细 + 一键 WebSSH 直连 -->
+      <template v-else>
+        <el-alert
+          :type="adoptResultSummary.ssh_ready_count > 0 ? 'success' : 'warning'"
+          :closable="false"
+          show-icon
+          :title="adoptResultSummary.message || '纳管完成'"
+          style="margin-bottom: 12px;"
+        />
+        <el-table :data="adoptResultRows" size="small" border max-height="360">
+          <el-table-column label="云主机 / 接入地址" min-width="180">
+            <template #default="{ row }">
+              <div class="res-host-name">{{ row.name }}</div>
+              <div class="res-host-addr">{{ row.ssh_user || 'root' }}@{{ row.ip }}:{{ row.port || 22 }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column label="接入方式" width="96" align="center">
+            <template #default="{ row }">
+              <el-tag size="small" effect="plain">{{ sshMethodLabel(row.method) }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="免密状态与诊断" min-width="230">
+            <template #default="{ row }">
+              <div class="res-status-line">
+                <el-tag :type="sshResultTagType(row.status)" size="small" effect="light">
+                  {{ sshResultStatusLabel(row.status) }}
+                </el-tag>
+                <span v-if="row.sg_authorized" class="sg-tag">安全组已放行</span>
+              </div>
+              <div class="res-msg">{{ row.message }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="110" align="center">
+            <template #default="{ row }">
+              <el-button
+                v-if="row.host_id"
+                size="small"
+                :type="row.ssh_ready ? 'primary' : 'default'"
+                @click="openResultWebSSH(row)"
+              >
+                WebSSH
+              </el-button>
+              <span v-else class="muted-cell">-</span>
+            </template>
+          </el-table-column>
+        </el-table>
+      </template>
+
       <template #footer>
-        <el-button @click="adoptDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="adopting" @click="submitAdoptHosts">确认一键纳管</el-button>
+        <template v-if="adoptResultRows.length === 0">
+          <el-button @click="adoptDialogVisible = false">取消</el-button>
+          <el-button type="primary" :loading="adopting" @click="submitAdoptHosts">
+            {{ adoptForm.auto_setup_ssh ? '一键纳管并自动配置免密' : '确认一键纳管' }}
+          </el-button>
+        </template>
+        <template v-else>
+          <el-button @click="adoptResultRows = []">调整配置重试</el-button>
+          <el-button type="primary" plain @click="goHostManagement">前往主机管理</el-button>
+          <el-button type="primary" @click="adoptDialogVisible = false">完成</el-button>
+        </template>
       </template>
     </el-dialog>
+
+    <!-- 站内 WebSSH 终端抽屉（纳管后直接免密连入） -->
+    <WebTerminalDrawer
+      v-model="terminalDrawerVisible"
+      :host-info="activeTerminalHost"
+    />
 
     <!-- Feature 2: 到期预警推送预览弹窗 -->
     <el-dialog append-to-body v-model="notifyDialogVisible" title="云资产到期预警推送（钉钉 / 飞书 / 企微）" width="660px">
@@ -987,6 +1161,7 @@ import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import axios from 'axios'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import WebTerminalDrawer from '@/components/common/WebTerminalDrawer.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -1057,14 +1232,36 @@ const rebooting = ref(false)
 const adoptDialogVisible = ref(false)
 const adoptTargets = ref([])
 const adopting = ref(false)
+const adoptPrecheckLoading = ref(false)
+const adoptPrecheck = ref({
+  total: 0,
+  cloud_assistant_online: 0,
+  cloud_assistant_offline: 0,
+  egress_ip: '',
+  managed_credential: { exists: false, id: '', name: '' },
+  items: []
+})
+const adoptResultRows = ref([])
+const adoptResultSummary = ref({ message: '', ssh_ready_count: 0 })
 const hostCredentials = ref([])
 const hostGroups = ref([])
+const adoptedHostByIP = ref({})
+const terminalDrawerVisible = ref(false)
+const activeTerminalHost = ref(null)
+
 const adoptForm = reactive({
   ip_prefer: 'public',
   ssh_port: 22,
   credential_id: '',
   group_id: '',
-  sync_jump: true
+  sync_jump: true,
+  auto_setup_ssh: true,
+  ssh_user: 'root',
+  auth_method: 'auto',
+  auto_detect_port: true,
+  allow_security_group: false,
+  egress_ip: '',
+  bootstrap_password: ''
 })
 
 const notifyDialogVisible = ref(false)
@@ -2334,6 +2531,90 @@ const handleRebootResource = async (row) => {
   }
 }
 
+const fetchAdoptedHosts = async () => {
+  try {
+    const res = await axios.get('/api/v1/cmdb/hosts', { headers: headers() })
+    const list = res.data?.data || []
+    const map = {}
+    for (const h of list) {
+      if (h?.ip) map[String(h.ip).trim()] = h
+    }
+    adoptedHostByIP.value = map
+  } catch {}
+}
+
+const findAdoptedHost = (resource) => {
+  if (!resource) return null
+  const candidates = [resource.public_ip, resource.private_ip, resource.ip].filter(Boolean)
+  for (const ip of candidates) {
+    const found = adoptedHostByIP.value[String(ip).trim()]
+    if (found) return found
+  }
+  return null
+}
+
+const openCloudWebSSH = (resource) => {
+  const host = findAdoptedHost(resource)
+  if (!host) {
+    ElMessage.warning('该云主机尚未纳管到 CMDB，请先一键纳管')
+    openAdoptDialog([resource])
+    return
+  }
+  activeTerminalHost.value = {
+    id: host.id,
+    name: host.name || resource.name,
+    hostname: host.name || resource.name,
+    ip: host.ip,
+    port: host.port || 22,
+    username: host.credential?.username || 'root',
+    os: host.os || resource.os_or_engine || ''
+  }
+  terminalDrawerVisible.value = true
+}
+
+const openResultWebSSH = (row) => {
+  if (!row?.host_id) return
+  adoptDialogVisible.value = false
+  activeTerminalHost.value = {
+    id: row.host_id,
+    name: row.name,
+    hostname: row.name,
+    ip: row.ip,
+    port: row.port || 22,
+    username: row.ssh_user || 'root'
+  }
+  terminalDrawerVisible.value = true
+}
+
+const goHostManagement = () => {
+  adoptDialogVisible.value = false
+  router.push('/host')
+}
+
+const sshMethodLabel = (m) => ({
+  cloud_assistant: '阿里云助手',
+  password_bootstrap: '密码引导',
+  attach_keypair: '云密钥对',
+  existing_key: '已有免密',
+  skipped: '仅纳管'
+}[m] || m || '-')
+
+const sshResultStatusLabel = (s) => ({
+  ready: '免密就绪',
+  injected_unreachable: '公钥已写·待通网',
+  pending_reboot: '待重启生效',
+  skipped: '跳过注入',
+  failed: '注入失败'
+}[s] || s || '-')
+
+const sshResultTagType = (s) => ({
+  ready: 'success',
+  injected_unreachable: 'warning',
+  pending_reboot: 'warning',
+  skipped: 'info',
+  failed: 'danger'
+}[s] || 'info')
+
 const openAdoptDialog = async (targets) => {
   const ecsOnly = (targets || []).filter((r) => String(r.category || r.type || '').toLowerCase() === 'ecs')
   if (ecsOnly.length === 0) {
@@ -2341,15 +2622,31 @@ const openAdoptDialog = async (targets) => {
     return
   }
   adoptTargets.value = ecsOnly
+  adoptResultRows.value = []
+  adoptResultSummary.value = { message: '', ssh_ready_count: 0 }
+  adoptForm.bootstrap_password = ''
   adoptDialogVisible.value = true
+  adoptPrecheckLoading.value = true
   try {
-    const [credRes, grpRes] = await Promise.all([
+    const [credRes, grpRes, preRes] = await Promise.all([
       axios.get('/api/v1/cmdb/credentials', { headers: headers() }),
-      axios.get('/api/v1/cmdb/groups', { headers: headers() })
+      axios.get('/api/v1/cmdb/groups', { headers: headers() }),
+      axios.post('/api/v1/cmdb/cloud/resources/ssh-precheck', {
+        resource_ids: ecsOnly.map((r) => r.id),
+        ssh_user: adoptForm.ssh_user || 'root'
+      }, { headers: headers() }).catch(() => null)
     ])
     hostCredentials.value = credRes.data?.data || []
     hostGroups.value = grpRes.data?.data || []
-  } catch {}
+    if (preRes?.data?.code === 0 && preRes.data.data) {
+      adoptPrecheck.value = preRes.data.data
+      if (preRes.data.data.egress_ip && !adoptForm.egress_ip) {
+        adoptForm.egress_ip = preRes.data.data.egress_ip
+      }
+    }
+  } catch {} finally {
+    adoptPrecheckLoading.value = false
+  }
 }
 
 const submitAdoptHosts = async () => {
@@ -2361,19 +2658,38 @@ const submitAdoptHosts = async () => {
       group_id: adoptForm.group_id,
       ssh_port: adoptForm.ssh_port,
       ip_prefer: adoptForm.ip_prefer,
-      sync_jump: adoptForm.sync_jump
-    }, { headers: headers() })
+      sync_jump: adoptForm.sync_jump,
+      auto_setup_ssh: adoptForm.auto_setup_ssh,
+      ssh_user: adoptForm.ssh_user || 'root',
+      auth_method: adoptForm.auth_method || 'auto',
+      auto_detect_port: adoptForm.auto_detect_port,
+      allow_security_group: adoptForm.allow_security_group,
+      egress_ip: adoptForm.egress_ip,
+      bootstrap_password: adoptForm.bootstrap_password
+    }, { headers: headers(), timeout: 120000 })
     if (res.data?.code === 0) {
-      adoptDialogVisible.value = false
+      adoptForm.bootstrap_password = ''
+      await fetchAdoptedHosts()
+      const data = res.data.data || {}
+      const sshRows = Array.isArray(data.ssh_results) ? data.ssh_results : []
       ElMessage.success(res.data.message || '已成功纳管到主机管理')
-      try {
-        await ElMessageBox.confirm('已成功写入 CMDB 主机管理与堡垒机，是否立即前往「主机管理」连接 WebSSH？', '纳管成功', {
-          confirmButtonText: '前往主机管理',
-          cancelButtonText: '留在本页',
-          type: 'success'
-        })
-        router.push('/host')
-      } catch {}
+      if (adoptForm.auto_setup_ssh && sshRows.length > 0) {
+        adoptResultRows.value = sshRows
+        adoptResultSummary.value = {
+          message: res.data.message || '纳管与免密配置已完成',
+          ssh_ready_count: data.ssh_ready_count || 0
+        }
+      } else {
+        adoptDialogVisible.value = false
+        try {
+          await ElMessageBox.confirm('已成功写入 CMDB 主机管理与堡垒机，是否立即前往「主机管理」连接 WebSSH？', '纳管成功', {
+            confirmButtonText: '前往主机管理',
+            cancelButtonText: '留在本页',
+            type: 'success'
+          })
+          router.push('/host')
+        } catch {}
+      }
     }
   } catch (e) {
     ElMessage.error(getErrorMessage(e, '一键纳管失败'))
@@ -2433,7 +2749,7 @@ watch(activeTab, (val) => {
 
 const runSilentHotRefresh = () => {
   if (!autoRefreshEnabled.value) return
-  if (editingRemarkId.value || dialogVisible.value || importVisible.value || batchSyncing.value || detailDrawerVisible.value || adoptDialogVisible.value || notifyDialogVisible.value) return
+  if (editingRemarkId.value || dialogVisible.value || importVisible.value || batchSyncing.value || detailDrawerVisible.value || adoptDialogVisible.value || notifyDialogVisible.value || terminalDrawerVisible.value) return
   if (activeTab.value === 'accounts') {
     fetchAccounts(true)
   } else if (activeTab.value === 'projects') {
@@ -2458,7 +2774,7 @@ onMounted(async () => {
   if (route.query?.keyword) {
     resourceFilters.keyword = String(route.query.keyword)
   }
-  await Promise.all([fetchAccounts(), fetchResources(), fetchProjects()])
+  await Promise.all([fetchAccounts(), fetchResources(), fetchProjects(), fetchAdoptedHosts()])
   hotRefreshTimer = setInterval(runSilentHotRefresh, 30000)
 })
 
@@ -2982,6 +3298,110 @@ onUnmounted(() => {
 .test-tip { color: var(--el-text-color-secondary); margin-top: 8px; }
 .helper-row { margin-top: 6px; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.4; }
 .pagination-wrapper { display: flex; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
+
+.tbl-action.is-ssh {
+  color: #0f766e;
+  background: rgba(20, 184, 166, 0.12);
+  border-color: rgba(20, 184, 166, 0.28);
+}
+.tbl-action.is-ssh:hover {
+  color: #ffffff;
+  background: #0d9488;
+  border-color: #0d9488;
+}
+
+.ssh-precheck-bar {
+  background: rgba(241, 245, 249, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+}
+.precheck-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.precheck-chip {
+  font-size: 12px;
+  font-weight: 500;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+.precheck-chip.is-ok {
+  background: rgba(16, 185, 129, 0.12);
+  color: #047857;
+  border-color: rgba(16, 185, 129, 0.25);
+}
+.precheck-chip.is-warn {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+  border-color: rgba(245, 158, 11, 0.28);
+}
+.precheck-chip.is-info {
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+  border-color: rgba(37, 99, 235, 0.2);
+}
+.precheck-chip.is-neutral {
+  background: rgba(100, 116, 139, 0.1);
+  color: #475569;
+  border-color: rgba(100, 116, 139, 0.2);
+}
+.precheck-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #b45309;
+  line-height: 1.45;
+}
+.ssh-bootstrap-panel {
+  background: rgba(248, 250, 252, 0.82);
+  border: 1px solid rgba(37, 99, 235, 0.16);
+  border-radius: 14px;
+  padding: 14px 14px 4px;
+  margin-bottom: 10px;
+}
+.adopt-inline-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.sg-row {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.res-host-name {
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+  font-size: 13px;
+}
+.res-host-addr {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  color: var(--el-text-color-secondary);
+}
+.res-status-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sg-tag {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+}
+.res-msg {
+  margin-top: 4px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--el-text-color-secondary);
+}
 
 @media (max-width: 1180px) {
   .page-card :deep(.el-card__header) { padding: 14px 16px 12px; }

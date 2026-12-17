@@ -282,6 +282,8 @@ func (p *CMDBPlugin) RegisterRoutes(g *gin.RouterGroup) {
 		cloudResources.GET("", h.ListCloudResources)
 		cloudResources.POST("", h.CreateCloudResource)
 		cloudResources.POST("/adopt-hosts", h.AdoptCloudResourcesToHosts)
+		cloudResources.POST("/ssh-precheck", h.PrecheckCloudSSHBootstrap)
+		cloudResources.POST("/setup-ssh", h.SetupCloudResourcesSSH)
 		cloudResources.POST("/auto-extract-projects", h.AutoExtractCloudProjects)
 		cloudResources.GET("/:id", h.GetCloudResource)
 		cloudResources.PUT("/:id", h.UpdateCloudResource)

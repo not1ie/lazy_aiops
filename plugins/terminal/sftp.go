@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lazyautoops/lazy-auto-ops/internal/core"
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
 )
@@ -71,31 +72,18 @@ func (h *TerminalHandler) getSFTPClient(sessionID string) (*sftp.Client, func(),
 		return nil, nil, fmt.Errorf("终端会话不存在: %w", err)
 	}
 
-	// 构建 SSH 认证
-	authMethods := []ssh.AuthMethod{}
-	if strings.TrimSpace(session.Password) != "" {
-		authMethods = append(authMethods, ssh.Password(session.Password))
+	// 构建同时兼容老旧系统与现代系统的 SSH 认证配置
+	sshConfig, err := core.BuildCompatSSHClientConfig(session.Username, session.Password, session.PrivateKey, "", 8*time.Second)
+	if err != nil {
+		return nil, nil, err
 	}
-	if strings.TrimSpace(session.PrivateKey) != "" {
-		signer, err := ssh.ParsePrivateKey([]byte(session.PrivateKey))
-		if err == nil {
-			authMethods = append(authMethods, ssh.PublicKeys(signer))
-		}
-	}
-	if len(authMethods) == 0 {
+	if len(sshConfig.Auth) == 0 {
 		return nil, nil, fmt.Errorf("未找到有效密码或私钥认证信息")
 	}
 
 	port := session.Port
 	if port <= 0 {
 		port = 22
-	}
-
-	sshConfig := &ssh.ClientConfig{
-		User:            session.Username,
-		Auth:            authMethods,
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
-		Timeout:         6 * time.Second,
 	}
 
 	addr := fmt.Sprintf("%s:%d", session.Host, port)

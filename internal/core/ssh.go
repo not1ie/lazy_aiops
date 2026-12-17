@@ -4,13 +4,102 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"log"
 	"net"
+	"strings"
 	"sync"
 	"time"
 
-	"log"
 	"golang.org/x/crypto/ssh"
 )
+
+// BuildCompatSSHClientConfig 构造同时兼容现代 Linux 与 CentOS 6.5 (OpenSSH 5.3) 老旧算法的 SSH 客户端配置
+func BuildCompatSSHClientConfig(username, password, privateKey, passphrase string, timeout time.Duration) (*ssh.ClientConfig, error) {
+	if strings.TrimSpace(username) == "" {
+		username = "root"
+	}
+	if timeout <= 0 {
+		timeout = 10 * time.Second
+	}
+
+	var authMethods []ssh.AuthMethod
+	if key := strings.TrimSpace(privateKey); key != "" {
+		var (
+			signer ssh.Signer
+			err    error
+		)
+		if pass := strings.TrimSpace(passphrase); pass != "" {
+			signer, err = ssh.ParsePrivateKeyWithPassphrase([]byte(key), []byte(pass))
+		} else {
+			signer, err = ssh.ParsePrivateKey([]byte(key))
+		}
+		if err != nil {
+			return nil, fmt.Errorf("解析 SSH 私钥失败: %w", err)
+		}
+		authMethods = append(authMethods, ssh.PublicKeys(signer))
+	}
+	if pw := strings.TrimSpace(password); pw != "" {
+		authMethods = append(authMethods, ssh.Password(pw))
+		authMethods = append(authMethods, ssh.KeyboardInteractive(func(user, instruction string, questions []string, echos []bool) ([]string, error) {
+			answers := make([]string, len(questions))
+			for i := range questions {
+				answers[i] = pw
+			}
+			return answers, nil
+		}))
+	}
+
+	cfg := ssh.Config{
+		KeyExchanges: []string{
+			"curve25519-sha256",
+			"curve25519-sha256@libssh.org",
+			"ecdh-sha2-nistp256",
+			"ecdh-sha2-nistp384",
+			"ecdh-sha2-nistp521",
+			"diffie-hellman-group14-sha256",
+			"diffie-hellman-group-exchange-sha256",
+			"diffie-hellman-group14-sha1",
+			"diffie-hellman-group-exchange-sha1",
+			"diffie-hellman-group1-sha1",
+		},
+		Ciphers: []string{
+			"aes128-gcm@openssh.com",
+			"aes256-gcm@openssh.com",
+			"chacha20-poly1305@openssh.com",
+			"aes128-ctr",
+			"aes192-ctr",
+			"aes256-ctr",
+			"aes128-cbc",
+			"3des-cbc",
+		},
+		MACs: []string{
+			"hmac-sha2-256-etm@openssh.com",
+			"hmac-sha2-512-etm@openssh.com",
+			"hmac-sha2-256",
+			"hmac-sha2-512",
+			"hmac-sha1",
+			"hmac-sha1-96",
+		},
+	}
+
+	return &ssh.ClientConfig{
+		Config:  cfg,
+		User:    strings.TrimSpace(username),
+		Auth:    authMethods,
+		HostKeyAlgorithms: []string{
+			ssh.KeyAlgoED25519,
+			ssh.KeyAlgoECDSA256,
+			ssh.KeyAlgoECDSA384,
+			ssh.KeyAlgoECDSA521,
+			ssh.KeyAlgoRSASHA512,
+			ssh.KeyAlgoRSASHA256,
+			ssh.KeyAlgoRSA,
+			ssh.KeyAlgoDSA,
+		},
+		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+		Timeout:         timeout,
+	}, nil
+}
 
 // SSHClient SSH 客户端配置
 type SSHClient struct {
@@ -53,13 +142,14 @@ func init() {
 
 func (s *SSHClient) getPooledClient() (*ssh.Client, error) {
 	addr := fmt.Sprintf("%s:%d", s.Host, s.Port)
+	poolKey := fmt.Sprintf("%s@%s", s.Username, addr)
 
 	poolMu.RLock()
-	if pConn, ok := clientMap[addr]; ok {
+	if pConn, ok := clientMap[poolKey]; ok {
 		// Quick check if connection is still alive
 		_, _, err := pConn.client.SendRequest("keepalive@openssh.com", true, nil)
 		if err == nil {
-			log.Printf("[SSH Pool] Reusing connection to %s", addr)
+			log.Printf("[SSH Pool] Reusing connection to %s", poolKey)
 			pConn.lastUsed = time.Now()
 			poolMu.RUnlock()
 			return pConn.client, nil
@@ -69,27 +159,15 @@ func (s *SSHClient) getPooledClient() (*ssh.Client, error) {
 		poolMu.RUnlock()
 
 		poolMu.Lock()
-		delete(clientMap, addr)
+		delete(clientMap, poolKey)
 		poolMu.Unlock()
 	} else {
 		poolMu.RUnlock()
 	}
 
-	config := &ssh.ClientConfig{
-		User: s.Username,
-		Auth: []ssh.AuthMethod{},
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
-		Timeout:         s.Timeout,
-	}
-
-	if s.Password != "" {
-		config.Auth = append(config.Auth, ssh.Password(s.Password))
-	}
-	if s.Key != "" {
-		signer, err := ssh.ParsePrivateKey([]byte(s.Key))
-		if err == nil {
-			config.Auth = append(config.Auth, ssh.PublicKeys(signer))
-		}
+	config, err := BuildCompatSSHClientConfig(s.Username, s.Password, s.Key, "", s.Timeout)
+	if err != nil {
+		return nil, err
 	}
 
 	conn, err := net.DialTimeout("tcp", addr, config.Timeout)
@@ -109,7 +187,7 @@ func (s *SSHClient) getPooledClient() (*ssh.Client, error) {
 	client := ssh.NewClient(sshConn, chans, reqs)
 
 	poolMu.Lock()
-	clientMap[addr] = &pooledConn{
+	clientMap[poolKey] = &pooledConn{
 		client:   client,
 		lastUsed: time.Now(),
 	}
@@ -128,9 +206,9 @@ func (s *SSHClient) ExecuteWithPool(command string) (string, string, error) {
 	session, err := client.NewSession()
 	if err != nil {
 		// If session creation fails, maybe the connection dropped. Force reconnect next time.
-		addr := fmt.Sprintf("%s:%d", s.Host, s.Port)
+		poolKey := fmt.Sprintf("%s@%s:%d", s.Username, s.Host, s.Port)
 		poolMu.Lock()
-		delete(clientMap, addr)
+		delete(clientMap, poolKey)
 		poolMu.Unlock()
 		client.Close()
 		return "", "", err
@@ -147,21 +225,9 @@ func (s *SSHClient) ExecuteWithPool(command string) (string, string, error) {
 
 // Execute 执行远程命令
 func (s *SSHClient) Execute(command string) (string, string, error) {
-	config := &ssh.ClientConfig{
-		User: s.Username,
-		Auth: []ssh.AuthMethod{},
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
-		Timeout:         s.Timeout,
-	}
-
-	if s.Password != "" {
-		config.Auth = append(config.Auth, ssh.Password(s.Password))
-	}
-	if s.Key != "" {
-		signer, err := ssh.ParsePrivateKey([]byte(s.Key))
-		if err == nil {
-			config.Auth = append(config.Auth, ssh.PublicKeys(signer))
-		}
+	config, err := BuildCompatSSHClientConfig(s.Username, s.Password, s.Key, "", s.Timeout)
+	if err != nil {
+		return "", "", err
 	}
 
 	addr := fmt.Sprintf("%s:%d", s.Host, s.Port)
@@ -199,21 +265,9 @@ func (s *SSHClient) Execute(command string) (string, string, error) {
 
 // ExecuteStream 执行远程命令并将输出实时写入传入的 Writer
 func (s *SSHClient) ExecuteStream(command string, stdoutWriter, stderrWriter io.Writer) error {
-	config := &ssh.ClientConfig{
-		User: s.Username,
-		Auth: []ssh.AuthMethod{},
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
-		Timeout:         s.Timeout,
-	}
-
-	if s.Password != "" {
-		config.Auth = append(config.Auth, ssh.Password(s.Password))
-	}
-	if s.Key != "" {
-		signer, err := ssh.ParsePrivateKey([]byte(s.Key))
-		if err == nil {
-			config.Auth = append(config.Auth, ssh.PublicKeys(signer))
-		}
+	config, err := BuildCompatSSHClientConfig(s.Username, s.Password, s.Key, "", s.Timeout)
+	if err != nil {
+		return err
 	}
 
 	addr := fmt.Sprintf("%s:%d", s.Host, s.Port)

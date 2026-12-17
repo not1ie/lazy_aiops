@@ -693,26 +693,12 @@ func (h *TerminalHandler) HandleWebSocket(c *gin.Context) {
 }
 
 func (h *TerminalHandler) connectSSH(session *TerminalSession) (*SSHSession, error) {
-	var authMethods []ssh.AuthMethod
-
-	// 密码认证
-	if session.Password != "" {
-		authMethods = append(authMethods, ssh.Password(session.Password))
+	config, err := core.BuildCompatSSHClientConfig(session.Username, session.Password, session.PrivateKey, "", 10*time.Second)
+	if err != nil {
+		return nil, err
 	}
-
-	// 密钥认证
-	if session.PrivateKey != "" {
-		signer, err := ssh.ParsePrivateKey([]byte(session.PrivateKey))
-		if err == nil {
-			authMethods = append(authMethods, ssh.PublicKeys(signer))
-		}
-	}
-
-	config := &ssh.ClientConfig{
-		User:            session.Username,
-		Auth:            authMethods,
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
-		Timeout:         10 * time.Second,
+	if len(config.Auth) == 0 {
+		return nil, errors.New("未找到有效密码或私钥认证信息")
 	}
 
 	addr := fmt.Sprintf("%s:%d", session.Host, session.Port)
