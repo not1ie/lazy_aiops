@@ -1,18 +1,19 @@
 <template>
-  <el-card class="page-card discovery-page">
-    <!-- 顶部标题与双维度切换（单机/本地服务 vs K8s 集群服务） -->
+  <el-card class="page-card discovery-page" shadow="never">
+    <!-- 顶部标题与双维度切换（Linear / Vercel 风格克制排版） -->
     <div class="page-header">
       <div class="header-title-wrap">
         <div class="title-line">
           <h2>服务发现与关联</h2>
-          <div class="scope-segmented">
+          <div class="scope-segmented" role="tablist">
             <button
               type="button"
               class="scope-pill"
               :class="{ active: scopeMode === 'host' }"
               @click="switchScope('host')"
             >
-              <span>🖥️ 单机 / 本地服务</span>
+              <el-icon class="pill-ico"><Monitor /></el-icon>
+              <span>单机 / 本地服务</span>
               <span class="scope-count">{{ hostSummary.total }}</span>
             </button>
             <button
@@ -21,14 +22,15 @@
               :class="{ active: scopeMode === 'cluster' }"
               @click="switchScope('cluster')"
             >
-              <span>☸️ K8s 集群服务</span>
+              <el-icon class="pill-ico"><Grid /></el-icon>
+              <span>K8s 集群服务</span>
               <span class="scope-count">{{ clusters.length }}</span>
             </button>
           </div>
         </div>
         <p class="page-desc">
           {{ scopeMode === 'host'
-            ? '以单一主机或全部纳管主机为单位，通过只读 SSH 自动发现本地监听进程、容器与活跃依赖，并关联业务项目及服务拓扑。'
+            ? '以单一主机或全部纳管主机为单位，通过只读 SSH 自动发现监听服务、容器与活跃依赖，并关联业务项目及服务拓扑。'
             : '以 Kubernetes 集群为单位管理 Service 与 Ingress 服务发现资源。' }}
         </p>
       </div>
@@ -51,17 +53,17 @@
             :value="h.id"
           />
         </el-select>
-        <el-button type="primary" :loading="discovering" @click="discoverHostServices">
-          🔍 {{ selectedHostId ? '发现该主机服务' : '一键发现全部主机服务' }}
+        <el-button type="primary" icon="Search" :loading="discovering" @click="discoverHostServices">
+          {{ selectedHostId ? '发现该主机服务' : '一键发现全部主机服务' }}
         </el-button>
-        <el-button plain :loading="syncingTopology" @click="syncToTopology">
-          🕸️ 同步到拓扑
+        <el-button plain icon="Share" :loading="syncingTopology" @click="syncToTopology">
+          同步到拓扑
         </el-button>
-        <el-button plain @click="openManualDialog">+ 手动登记</el-button>
-        <el-button v-if="selectedHostObj" type="success" plain @click="openHostWebSSH(selectedHostObj)">
-          ⚡ WebSSH
+        <el-button plain icon="Plus" @click="openManualDialog">手动登记</el-button>
+        <el-button v-if="selectedHostObj" plain icon="Connection" @click="openHostWebSSH(selectedHostObj)">
+          WebSSH
         </el-button>
-        <el-button icon="Refresh" @click="fetchHostServices">刷新</el-button>
+        <el-button plain icon="Refresh" @click="fetchHostServices">刷新</el-button>
       </div>
 
       <!-- K8s 集群模式工具栏 -->
@@ -73,44 +75,62 @@
           <el-option label="全部" value="" />
           <el-option v-for="ns in namespaces" :key="ns.name" :label="ns.name" :value="ns.name" />
         </el-select>
-        <el-input v-model="keyword" placeholder="搜索名称/端口/Host" class="w-52" clearable />
-        <el-button icon="Refresh" @click="fetchK8sData">刷新</el-button>
+        <el-input v-model="keyword" placeholder="搜索名称 / 端口 / Host" prefix-icon="Search" class="w-52" clearable />
+        <el-button plain icon="Refresh" @click="fetchK8sData">刷新</el-button>
       </div>
     </div>
 
     <!-- ===================== 模式一：单机 / 本地服务发现 ===================== -->
     <div v-if="scopeMode === 'host'" class="mode-stage">
-      <!-- 汇总指标条 -->
+      <!-- Stripe / Linear 风格 KPI 指标带 -->
       <div class="stat-strip">
         <div class="stat-tile" :class="{ active: hostTypeFilter === 'all' }" @click="setHostTypeFilter('all')">
-          <div class="tile-label">全部本地服务</div>
+          <div class="tile-head">
+            <span class="tile-label">全部本地服务</span>
+            <el-icon class="tile-ico"><Menu /></el-icon>
+          </div>
           <div class="tile-value">{{ hostSummary.total }}</div>
           <div class="tile-sub">覆盖 {{ hostSummary.hosts_count }} 台主机</div>
         </div>
         <div class="stat-tile" :class="{ active: hostTypeFilter === 'service' }" @click="setHostTypeFilter('service')">
-          <div class="tile-label">业务应用服务</div>
-          <div class="tile-value is-blue">{{ hostSummary.by_type?.service || 0 }}</div>
+          <div class="tile-head">
+            <span class="tile-label">业务应用服务</span>
+            <span class="tile-dot is-blue"></span>
+          </div>
+          <div class="tile-value">{{ hostSummary.by_type?.service || 0 }}</div>
           <div class="tile-sub">Java / Go / Node / Python</div>
         </div>
         <div class="stat-tile" :class="{ active: hostTypeFilter === 'gateway' }" @click="setHostTypeFilter('gateway')">
-          <div class="tile-label">网关 / 代理</div>
-          <div class="tile-value is-teal">{{ hostSummary.by_type?.gateway || 0 }}</div>
+          <div class="tile-head">
+            <span class="tile-label">网关 / 代理</span>
+            <span class="tile-dot is-teal"></span>
+          </div>
+          <div class="tile-value">{{ hostSummary.by_type?.gateway || 0 }}</div>
           <div class="tile-sub">Nginx / HAProxy / Apache</div>
         </div>
         <div class="stat-tile" :class="{ active: hostTypeFilter === 'database' }" @click="setHostTypeFilter('database')">
-          <div class="tile-label">数据库</div>
-          <div class="tile-value is-amber">{{ hostSummary.by_type?.database || 0 }}</div>
+          <div class="tile-head">
+            <span class="tile-label">数据库</span>
+            <span class="tile-dot is-amber"></span>
+          </div>
+          <div class="tile-value">{{ hostSummary.by_type?.database || 0 }}</div>
           <div class="tile-sub">MySQL / PG / Mongo</div>
         </div>
         <div class="stat-tile" :class="{ active: hostTypeFilter === 'cache' }" @click="setHostTypeFilter('cache')">
-          <div class="tile-label">缓存 / 消息队列</div>
-          <div class="tile-value is-purple">{{ (hostSummary.by_type?.cache || 0) + (hostSummary.by_type?.mq || 0) }}</div>
+          <div class="tile-head">
+            <span class="tile-label">缓存 / 消息队列</span>
+            <span class="tile-dot is-indigo"></span>
+          </div>
+          <div class="tile-value">{{ (hostSummary.by_type?.cache || 0) + (hostSummary.by_type?.mq || 0) }}</div>
           <div class="tile-sub">Redis / Kafka / MQ</div>
         </div>
         <div class="stat-tile" :class="{ active: hostTypeFilter === 'container' }" @click="setHostTypeFilter('container')">
-          <div class="tile-label">容器 / 已入拓扑</div>
-          <div class="tile-value is-green">{{ hostSummary.synced_topology_count }}</div>
-          <div class="tile-sub">容器 {{ hostSummary.by_type?.container || 0 }} 项</div>
+          <div class="tile-head">
+            <span class="tile-label">已同步拓扑</span>
+            <span class="tile-dot is-emerald"></span>
+          </div>
+          <div class="tile-value">{{ hostSummary.synced_topology_count }}</div>
+          <div class="tile-sub">容器服务 {{ hostSummary.by_type?.container || 0 }} 项</div>
         </div>
       </div>
 
@@ -128,93 +148,100 @@
         <el-input
           v-model="hostKeyword"
           placeholder="搜索服务名 / 主机名 / IP / 端口 / 进程 / 项目"
+          prefix-icon="Search"
           class="w-72"
           clearable
           @keyup.enter="fetchHostServices"
           @clear="fetchHostServices"
         />
-        <el-button @click="fetchHostServices">查询</el-button>
+        <el-button plain @click="fetchHostServices">查询</el-button>
         <span v-if="selectedHostServiceRows.length > 0" class="sel-hint">
-          已勾选 {{ selectedHostServiceRows.length }} 项
+          已选 {{ selectedHostServiceRows.length }} 项
         </span>
         <div class="filter-right">
-          <el-button link type="primary" @click="router.push('/cmdb/topology')">查看服务拓扑图 →</el-button>
+          <button type="button" class="topo-link-btn" @click="router.push('/cmdb/topology')">
+            <el-icon><Share /></el-icon>
+            <span>查看服务拓扑图</span>
+            <el-icon><ArrowRight /></el-icon>
+          </button>
         </div>
       </div>
 
       <!-- 本地服务列表 -->
-      <div class="table-scroll" v-loading="loadingHostServices">
+      <div class="table-frame" v-loading="loadingHostServices">
         <el-table
           :data="hostServices"
-          stripe
+          class="refined-table"
           style="width: 100%; min-width: 980px"
           @selection-change="selectedHostServiceRows = $event"
         >
           <el-table-column type="selection" width="44" />
-          <el-table-column label="服务名称 / 进程" min-width="210">
+          <el-table-column label="服务名称 / 进程" min-width="190">
             <template #default="{ row }">
               <div class="svc-name-main">{{ row.name }}</div>
               <el-tooltip :content="row.command_line || row.process_name || '-'" placement="top" :show-after="300" :disabled="!row.command_line">
                 <div class="svc-name-sub">
                   <span>{{ row.process_name || row.source }}</span>
-                  <span v-if="row.pid"> · PID {{ row.pid }}</span>
+                  <span v-if="row.pid" class="mono-inline"> · PID {{ row.pid }}</span>
                 </div>
               </el-tooltip>
             </template>
           </el-table-column>
 
-          <el-table-column label="所属主机" min-width="175">
+          <el-table-column label="所属主机" min-width="160">
             <template #default="{ row }">
               <button type="button" class="host-chip" @click="filterBySingleHost(row.host_id)">
-                {{ row.host_name || '-' }}
+                <el-icon class="chip-ico"><Monitor /></el-icon>
+                <span>{{ row.host_name || '-' }}</span>
               </button>
               <div class="mono-sub">{{ row.host_ip || '-' }}</div>
             </template>
           </el-table-column>
 
-          <el-table-column label="类型 / 来源" width="128">
+          <el-table-column label="类型 / 来源" width="124">
             <template #default="{ row }">
               <div class="type-stack">
-                <el-tag :type="hostSvcTypeTag(row.service_type)" size="small" effect="light">
+                <span class="type-badge" :class="`t-${row.service_type || 'service'}`">
                   {{ hostSvcTypeLabel(row.service_type) }}
-                </el-tag>
+                </span>
                 <span class="src-sub">{{ sourceLabel(row.source) }}</span>
               </div>
             </template>
           </el-table-column>
 
-          <el-table-column label="监听端口" width="155">
+          <el-table-column label="监听端口" width="148">
             <template #default="{ row }">
-              <div class="port-badge">
-                <span>{{ row.listen_addr || '0.0.0.0' }}:<strong>{{ row.port || '-' }}</strong></span>
+              <div class="port-chip">
+                <span class="port-addr">{{ row.listen_addr || '0.0.0.0' }}</span>
+                <span class="port-sep">:</span>
+                <span class="port-num">{{ row.port || '-' }}</span>
               </div>
-              <div class="mono-sub">{{ (row.protocol || 'tcp').toUpperCase() }}</div>
+              <div class="proto-sub">{{ (row.protocol || 'tcp').toUpperCase() }}</div>
             </template>
           </el-table-column>
 
-          <el-table-column label="所属项目 / 关联应用" min-width="155">
+          <el-table-column label="所属项目 / 应用" min-width="150">
             <template #default="{ row }">
               <div v-if="row.project" class="proj-pill">{{ row.project }}</div>
               <div v-else class="muted-text">未归属项目</div>
-              <div v-if="row.linked_app" class="svc-name-sub">应用: {{ row.linked_app }}</div>
+              <div v-if="row.linked_app" class="svc-name-sub">{{ row.linked_app }}</div>
             </template>
           </el-table-column>
 
-          <el-table-column label="上下游依赖关联" min-width="210">
+          <el-table-column label="上下游依赖关联" min-width="200">
             <template #default="{ row }">
               <div class="links-wrap">
-                <el-tag
-                  v-for="(lk, idx) in parseLinks(row.linked_targets).slice(0, 3)"
+                <span
+                  v-for="(lk, idx) in parseLinks(row.linked_targets).slice(0, 2)"
                   :key="idx"
-                  size="small"
-                  effect="plain"
-                  :type="lk.auto ? 'success' : 'primary'"
-                  class="link-chip"
+                  class="dep-chip"
+                  :class="{ 'is-auto': lk.auto }"
                 >
-                  → {{ lk.name }}
-                </el-tag>
-                <span v-if="parseLinks(row.linked_targets).length > 3" class="more-link">
-                  +{{ parseLinks(row.linked_targets).length - 3 }}
+                  <el-icon class="dep-ico"><Link /></el-icon>
+                  <span class="dep-text">{{ lk.name }}</span>
+                </span>
+                <span v-if="parseLinks(row.linked_targets).length > 2" class="more-link">
+                  +{{ parseLinks(row.linked_targets).length - 2 }}
                 </span>
                 <button
                   v-if="parseLinks(row.linked_targets).length === 0"
@@ -222,20 +249,25 @@
                   class="add-link-btn"
                   @click="openLinkDrawer(row)"
                 >
-                  + 关联依赖
+                  <el-icon><Plus /></el-icon>
+                  <span>关联依赖</span>
                 </button>
               </div>
             </template>
           </el-table-column>
 
-          <el-table-column label="拓扑" width="88" align="center">
+          <el-table-column label="拓扑" width="94" align="center">
             <template #default="{ row }">
-              <el-tag v-if="row.topology_node_id" type="success" size="small" effect="light">已同步</el-tag>
-              <span v-else class="muted-text">未同步</span>
+              <span v-if="row.topology_node_id" class="status-badge is-synced">
+                <span class="status-dot"></span>已同步
+              </span>
+              <span v-else class="status-badge is-idle">
+                <span class="status-dot"></span>未同步
+              </span>
             </template>
           </el-table-column>
 
-          <el-table-column label="操作" width="144" fixed="right" align="center">
+          <el-table-column label="操作" width="148" fixed="right" align="center" class-name="action-col-cell">
             <template #default="{ row }">
               <div class="row-actions">
                 <button type="button" class="tbl-action is-edit" @click="openLinkDrawer(row)">关联</button>
@@ -245,8 +277,8 @@
           </el-table-column>
 
           <template #empty>
-            <el-empty description="暂未发现本地服务，点击上方「一键发现全部主机服务」或选择单一主机扫描" :image-size="72">
-              <el-button type="primary" :loading="discovering" @click="discoverHostServices">立即扫描主机服务</el-button>
+            <el-empty description="暂未发现本地服务，点击上方「一键发现全部主机服务」或选择单一主机扫描" :image-size="68">
+              <el-button type="primary" icon="Search" :loading="discovering" @click="discoverHostServices">立即扫描主机服务</el-button>
             </el-empty>
           </template>
         </el-table>
@@ -260,28 +292,28 @@
         type="info"
         :closable="false"
         show-icon
-        title="当前尚未接入 Kubernetes 集群，你可以先切换到「🖥️ 单机 / 本地服务」发现并管理云主机/本地主机服务，或前往「集群管理」接入 K8s。"
+        title="当前尚未接入 Kubernetes 集群，你可以切换到「单机 / 本地服务」发现并管理云主机/本地主机服务，或前往「集群管理」接入 K8s。"
         style="margin-bottom: 14px;"
       />
       <el-tabs v-model="activeTab">
         <el-tab-pane label="Services" name="services">
-          <el-row :gutter="14" class="summary-row">
-            <el-col :span="4"><el-card shadow="never"><div class="card-title">总数</div><div class="card-value">{{ serviceStats.total }}</div></el-card></el-col>
-            <el-col :span="4"><el-card shadow="never"><div class="card-title">ClusterIP</div><div class="card-value">{{ serviceStats.clusterip }}</div></el-card></el-col>
-            <el-col :span="4"><el-card shadow="never"><div class="card-title">NodePort</div><div class="card-value">{{ serviceStats.nodeport }}</div></el-card></el-col>
-            <el-col :span="4"><el-card shadow="never"><div class="card-title">LoadBalancer</div><div class="card-value">{{ serviceStats.loadbalancer }}</div></el-card></el-col>
-            <el-col :span="4"><el-card shadow="never"><div class="card-title">ExternalName</div><div class="card-value">{{ serviceStats.externalname }}</div></el-card></el-col>
-          </el-row>
-          <div class="tab-filters">
-            <el-select v-model="serviceTypeFilter" placeholder="类型" class="w-40" clearable>
+          <div class="stat-strip stat-strip-5">
+            <div class="stat-tile"><div class="tile-label">总数</div><div class="tile-value">{{ serviceStats.total }}</div></div>
+            <div class="stat-tile"><div class="tile-label">ClusterIP</div><div class="tile-value">{{ serviceStats.clusterip }}</div></div>
+            <div class="stat-tile"><div class="tile-label">NodePort</div><div class="tile-value">{{ serviceStats.nodeport }}</div></div>
+            <div class="stat-tile"><div class="tile-label">LoadBalancer</div><div class="tile-value">{{ serviceStats.loadbalancer }}</div></div>
+            <div class="stat-tile"><div class="tile-label">ExternalName</div><div class="tile-value">{{ serviceStats.externalname }}</div></div>
+          </div>
+          <div class="filter-bar">
+            <el-select v-model="serviceTypeFilter" placeholder="服务类型" class="w-40" clearable>
               <el-option label="ClusterIP" value="ClusterIP" />
               <el-option label="NodePort" value="NodePort" />
               <el-option label="LoadBalancer" value="LoadBalancer" />
               <el-option label="ExternalName" value="ExternalName" />
             </el-select>
           </div>
-          <div class="table-scroll">
-            <el-table :fit="true" :data="filteredServices" stripe style="width: 100%; min-width: 1120px">
+          <div class="table-frame">
+            <el-table :fit="true" :data="filteredServices" class="refined-table" style="width: 100%; min-width: 1040px">
               <el-table-column prop="namespace" label="命名空间" min-width="140" />
               <el-table-column prop="name" label="名称" min-width="200" />
               <el-table-column prop="type" label="类型" width="120" />
@@ -299,7 +331,7 @@
               <el-table-column label="创建时间" min-width="180">
                 <template #default="scope">
                   <div>{{ formatTime(scope.row.created_at) }}</div>
-                  <div class="text-xs text-gray-400">{{ formatSince(scope.row.created_at) }}</div>
+                  <div class="svc-name-sub">{{ formatSince(scope.row.created_at) }}</div>
                 </template>
               </el-table-column>
             </el-table>
@@ -307,13 +339,13 @@
         </el-tab-pane>
 
         <el-tab-pane label="Ingresses" name="ingresses">
-          <el-row :gutter="14" class="summary-row">
-            <el-col :span="6"><el-card shadow="never"><div class="card-title">总数</div><div class="card-value">{{ ingressStats.total }}</div></el-card></el-col>
-            <el-col :span="6"><el-card shadow="never"><div class="card-title">带 Host</div><div class="card-value">{{ ingressStats.withHosts }}</div></el-card></el-col>
-            <el-col :span="6"><el-card shadow="never"><div class="card-title">Class 数</div><div class="card-value">{{ ingressStats.classes }}</div></el-card></el-col>
-          </el-row>
-          <div class="table-scroll">
-            <el-table :fit="true" :data="filteredIngresses" stripe style="width: 100%; min-width: 1000px">
+          <div class="stat-strip stat-strip-3">
+            <div class="stat-tile"><div class="tile-label">总数</div><div class="tile-value">{{ ingressStats.total }}</div></div>
+            <div class="stat-tile"><div class="tile-label">带 Host</div><div class="tile-value">{{ ingressStats.withHosts }}</div></div>
+            <div class="stat-tile"><div class="tile-label">Class 数</div><div class="tile-value">{{ ingressStats.classes }}</div></div>
+          </div>
+          <div class="table-frame">
+            <el-table :fit="true" :data="filteredIngresses" class="refined-table" style="width: 100%; min-width: 960px">
               <el-table-column prop="namespace" label="命名空间" min-width="140" />
               <el-table-column prop="name" label="名称" min-width="200" />
               <el-table-column prop="class_name" label="Class" width="160" />
@@ -325,7 +357,7 @@
               <el-table-column label="创建时间" min-width="180">
                 <template #default="scope">
                   <div>{{ formatTime(scope.row.created_at) }}</div>
-                  <div class="text-xs text-gray-400">{{ formatSince(scope.row.created_at) }}</div>
+                  <div class="svc-name-sub">{{ formatSince(scope.row.created_at) }}</div>
                 </template>
               </el-table-column>
             </el-table>
@@ -343,7 +375,10 @@
     >
       <div v-if="editingService" class="drawer-content">
         <div class="drawer-meta-card">
-          <div><strong>所属主机：</strong>{{ editingService.host_name }} ({{ editingService.host_ip }}:{{ editingService.port }})</div>
+          <div class="meta-row">
+            <span class="meta-k">所属主机</span>
+            <span class="meta-v">{{ editingService.host_name }} ({{ editingService.host_ip }}:{{ editingService.port }})</span>
+          </div>
           <div v-if="editingService.command_line" class="cmd-preview">{{ editingService.command_line }}</div>
         </div>
 
@@ -396,15 +431,15 @@
                   :value="`${c.type}|${c.id || ''}|${c.endpoint}`"
                 />
               </el-select>
-              <el-button type="primary" plain @click="addCandidateLink">添加</el-button>
+              <el-button type="primary" plain icon="Plus" @click="addCandidateLink">添加</el-button>
             </div>
 
             <div v-if="linkForm.linked_targets.length > 0" class="linked-list">
               <div v-for="(lk, idx) in linkForm.linked_targets" :key="idx" class="linked-item">
-                <div>
+                <div class="linked-info">
                   <span class="linked-name">{{ lk.name }}</span>
                   <span class="linked-ep">{{ lk.endpoint }}</span>
-                  <el-tag v-if="lk.auto" size="small" type="success" effect="plain" style="margin-left: 6px;">自动发现</el-tag>
+                  <span v-if="lk.auto" class="auto-badge">自动发现</span>
                 </div>
                 <el-button link type="danger" size="small" @click="removeLink(idx)">移除</el-button>
               </div>
@@ -488,7 +523,6 @@ import WebTerminalDrawer from '@/components/common/WebTerminalDrawer.vue'
 const router = useRouter()
 const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` })
 
-// 视图模式：host (单机/本地服务) | cluster (K8s 集群)
 const scopeMode = ref('host')
 
 // ================= 单机 / 本地服务状态 =================
@@ -511,7 +545,6 @@ const hostSummary = reactive({
 
 const selectedHostObj = computed(() => hosts.value.find((h) => h.id === selectedHostId.value) || null)
 
-// 关联抽屉状态
 const linkDrawerVisible = ref(false)
 const editingService = ref(null)
 const savingLink = ref(false)
@@ -527,7 +560,6 @@ const linkForm = reactive({
   remark: ''
 })
 
-// 手动登记弹窗
 const manualDialogVisible = ref(false)
 const savingManual = ref(false)
 const manualForm = reactive({
@@ -540,7 +572,6 @@ const manualForm = reactive({
   remark: ''
 })
 
-// WebSSH 抽屉
 const terminalDrawerVisible = ref(false)
 const activeTerminalHost = ref(null)
 
@@ -797,15 +828,6 @@ const hostSvcTypeLabel = (t) => ({
   system: '系统'
 }[t] || t || '服务')
 
-const hostSvcTypeTag = (t) => ({
-  service: 'primary',
-  gateway: 'success',
-  database: 'warning',
-  cache: 'danger',
-  mq: 'info',
-  container: ''
-}[t] || 'info')
-
 const sourceLabel = (s) => ({
   listen_port: '端口发现',
   docker: 'Docker',
@@ -925,14 +947,22 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.page-card { max-width: 100%; margin: 0; }
+.discovery-page {
+  max-width: 100%;
+  margin: 0;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: #ffffff;
+}
+
 .page-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  margin-bottom: 16px;
+  padding-bottom: 16px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid #f1f5f9;
 }
 .title-line {
   display: flex;
@@ -940,16 +970,33 @@ onMounted(async () => {
   gap: 14px;
   flex-wrap: wrap;
 }
-.title-line h2 { margin: 0; font-size: 19px; font-weight: 700; }
-.page-desc { color: var(--el-text-color-secondary); margin: 6px 0 0; font-size: 13px; }
-.page-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.title-line h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: #09090b;
+}
+.page-desc {
+  color: #64748b;
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.page-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
 
+/* Vercel / Linear 风格分段切换器 */
 .scope-segmented {
   display: inline-flex;
   padding: 3px;
-  border-radius: 999px;
-  background: rgba(148, 163, 184, 0.14);
-  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 10px;
+  background: #f1f5f9;
+  border: 1px solid rgba(15, 23, 42, 0.06);
 }
 .scope-pill {
   display: inline-flex;
@@ -957,58 +1004,122 @@ onMounted(async () => {
   gap: 6px;
   border: none;
   background: transparent;
-  color: var(--el-text-color-regular);
+  color: #64748b;
   font-size: 12.5px;
   font-weight: 500;
   padding: 5px 12px;
-  border-radius: 999px;
+  border-radius: 7px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all 0.16s ease;
+}
+.scope-pill:hover {
+  color: #0f172a;
 }
 .scope-pill.active {
   background: #ffffff;
-  color: #1d4ed8;
+  color: #0f172a;
   font-weight: 600;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.14);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(15, 23, 42, 0.04);
+}
+.pill-ico {
+  font-size: 14px;
+  color: inherit;
 }
 .scope-count {
   font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   padding: 0 6px;
+  height: 18px;
+  line-height: 18px;
   border-radius: 999px;
+  background: rgba(15, 23, 42, 0.06);
+  color: #475569;
+}
+.scope-pill.active .scope-count {
   background: rgba(37, 99, 235, 0.1);
-  color: #1d4ed8;
+  color: #2563eb;
 }
 
+/* Stripe / Linear 风格 KPI 指标卡片 */
 .stat-strip {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 10px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
+.stat-strip-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.stat-strip-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
 .stat-tile {
-  background: rgba(248, 250, 252, 0.78);
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  border-radius: 14px;
-  padding: 12px 14px;
+  position: relative;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 13px 15px;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+  overflow: hidden;
 }
 .stat-tile:hover {
-  border-color: rgba(37, 99, 235, 0.36);
-  transform: translateY(-1px);
+  border-color: #cbd5e1;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
 }
 .stat-tile.active {
   border-color: #2563eb;
-  background: rgba(37, 99, 235, 0.06);
+  box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.16), 0 4px 12px rgba(37, 99, 235, 0.06);
 }
-.tile-label { font-size: 12px; color: var(--el-text-color-secondary); }
-.tile-value { font-size: 22px; font-weight: 700; margin-top: 4px; color: var(--el-text-color-primary); font-variant-numeric: tabular-nums; }
-.tile-value.is-blue { color: #2563eb; }
-.tile-value.is-teal { color: #0d9488; }
-.tile-value.is-amber { color: #d97706; }
-.tile-value.is-purple { color: #7c3aed; }
-.tile-value.is-green { color: #059669; }
-.tile-sub { font-size: 11.5px; color: var(--el-text-color-secondary); margin-top: 2px; }
+.stat-tile.active::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: #2563eb;
+}
+.tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.tile-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: #64748b;
+}
+.tile-ico {
+  font-size: 13px;
+  color: #94a3b8;
+}
+.tile-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+}
+.tile-dot.is-blue { background: #2563eb; }
+.tile-dot.is-teal { background: #0d9488; }
+.tile-dot.is-amber { background: #d97706; }
+.tile-dot.is-indigo { background: #6366f1; }
+.tile-dot.is-emerald { background: #059669; }
+.tile-value {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin-top: 6px;
+  color: #09090b;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.tile-sub {
+  font-size: 11.5px;
+  color: #94a3b8;
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 .filter-bar {
   display: flex;
@@ -1020,93 +1131,261 @@ onMounted(async () => {
 .filter-right { margin-left: auto; }
 .sel-hint { font-size: 12px; color: #2563eb; font-weight: 500; }
 
-.svc-name-main { font-weight: 600; color: var(--el-text-color-primary); font-size: 13.5px; }
-.svc-name-sub { font-size: 11.5px; color: var(--el-text-color-secondary); margin-top: 2px; }
-.mono-sub { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--el-text-color-secondary); margin-top: 2px; }
+.topo-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.topo-link-btn:hover {
+  border-color: #cbd5e1;
+  background: #ffffff;
+  color: #2563eb;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
 
-.host-chip {
-  border: 1px solid rgba(37, 99, 235, 0.22);
-  background: rgba(37, 99, 235, 0.08);
-  color: #1d4ed8;
+/* 精致细边框表格容器 */
+.table-frame {
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  overflow-x: auto;
+  background: #ffffff;
+}
+.refined-table :deep(th.el-table__cell) {
+  background: #f8fafc !important;
+  color: #64748b !important;
   font-size: 12px;
   font-weight: 600;
+  letter-spacing: 0.01em;
+  border-bottom: 1px solid #e5e7eb;
+  padding: 10px 0;
+}
+.refined-table :deep(td.el-table__cell) {
+  border-bottom: 1px solid #f1f5f9;
+  padding: 11px 0;
+}
+.refined-table :deep(.action-col-cell .cell) {
+  overflow: visible;
+  text-overflow: clip;
+  padding: 0 8px;
+}
+
+.svc-name-main {
+  font-weight: 600;
+  color: #09090b;
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.svc-name-sub {
+  font-size: 11.5px;
+  color: #64748b;
+  margin-top: 2px;
+}
+.mono-inline { font-family: var(--font-mono); }
+.mono-sub {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: #64748b;
+  margin-top: 3px;
+}
+
+.host-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 500;
   padding: 2px 9px;
-  border-radius: 999px;
+  border-radius: 6px;
   cursor: pointer;
   transition: all 0.15s ease;
 }
-.host-chip:hover { background: #2563eb; color: #fff; }
+.host-chip:hover {
+  border-color: #2563eb;
+  color: #2563eb;
+  background: rgba(37, 99, 235, 0.05);
+}
+.chip-ico { font-size: 12px; color: #64748b; }
+.host-chip:hover .chip-ico { color: #2563eb; }
 
 .type-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
-.src-sub { font-size: 11px; color: var(--el-text-color-secondary); }
-
-.port-badge {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12.5px;
-  color: var(--el-text-color-primary);
+.type-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
 }
+.type-badge.t-service { color: #1d4ed8; background: #eff6ff; border-color: #dbeafe; }
+.type-badge.t-gateway { color: #0f766e; background: #f0fdfa; border-color: #ccfbf1; }
+.type-badge.t-database { color: #b45309; background: #fffbeb; border-color: #fef3c7; }
+.type-badge.t-cache { color: #6d28d9; background: #f5f3ff; border-color: #ede9fe; }
+.type-badge.t-mq { color: #4338ca; background: #eef2ff; border-color: #e0e7ff; }
+.type-badge.t-container { color: #334155; background: #f1f5f9; border-color: #e2e8f0; }
+.src-sub { font-size: 11px; color: #94a3b8; }
+
+.port-chip {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #334155;
+}
+.port-sep { color: #94a3b8; margin: 0 1px; }
+.port-num { font-weight: 600; color: #09090b; }
+.proto-sub {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #94a3b8;
+  margin-top: 3px;
+  letter-spacing: 0.04em;
+}
+
 .proj-pill {
   display: inline-block;
   font-size: 12px;
   font-weight: 500;
   padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.06);
-  color: var(--el-text-color-primary);
+  border-radius: 6px;
+  background: #f4f4f5;
+  color: #27272a;
 }
-.muted-text { font-size: 12px; color: var(--el-text-color-placeholder); }
+.muted-text { font-size: 12px; color: #94a3b8; }
 
-.links-wrap { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-.link-chip { max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
-.more-link { font-size: 11.5px; color: var(--el-text-color-secondary); }
+.links-wrap { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.dep-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 145px;
+  font-size: 11.5px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #334155;
+}
+.dep-chip.is-auto {
+  background: #f0fdf4;
+  border-color: #dcfce7;
+  color: #15803d;
+}
+.dep-ico { font-size: 11px; flex-shrink: 0; }
+.dep-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.more-link {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #f1f5f9;
+}
 .add-link-btn {
-  border: 1px dashed rgba(148, 163, 184, 0.6);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 1px dashed #cbd5e1;
   background: transparent;
-  color: var(--el-text-color-secondary);
+  color: #64748b;
   font-size: 11.5px;
   padding: 2px 8px;
-  border-radius: 999px;
-  cursor: pointer;
-}
-.add-link-btn:hover { border-color: #2563eb; color: #2563eb; }
-
-.row-actions { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
-.tbl-action {
-  border: 1px solid transparent;
-  border-radius: 999px;
-  padding: 3px 10px;
-  font-size: 12px;
-  white-space: nowrap;
-  flex-shrink: 0;
+  border-radius: 6px;
   cursor: pointer;
   transition: all 0.15s ease;
 }
-.tbl-action.is-edit {
-  color: #1d4ed8;
-  background: rgba(37, 99, 235, 0.1);
-  border-color: rgba(37, 99, 235, 0.22);
-}
-.tbl-action.is-edit:hover { background: #2563eb; color: #fff; }
-.tbl-action.is-del {
-  color: #dc2626;
-  background: rgba(239, 68, 68, 0.08);
-  border-color: rgba(239, 68, 68, 0.2);
-}
-.tbl-action.is-del:hover { background: #dc2626; color: #fff; }
+.add-link-btn:hover { border-color: #2563eb; color: #2563eb; }
 
-.drawer-content { display: flex; flex-direction: column; gap: 12px; }
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.status-badge .status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+}
+.status-badge.is-synced {
+  background: #ecfdf5;
+  color: #047857;
+}
+.status-badge.is-synced .status-dot { background: #10b981; }
+.status-badge.is-idle {
+  background: #f4f4f5;
+  color: #71717a;
+}
+.status-badge.is-idle .status-dot { background: #a1a1aa; }
+
+.row-actions {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+}
+.tbl-action {
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  padding: 3px 11px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: #ffffff;
+  color: #334155;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.tbl-action.is-edit:hover {
+  border-color: #2563eb;
+  color: #2563eb;
+  background: #eff6ff;
+}
+.tbl-action.is-del:hover {
+  border-color: #dc2626;
+  color: #dc2626;
+  background: #fef2f2;
+}
+
+.drawer-content { display: flex; flex-direction: column; gap: 14px; }
 .drawer-meta-card {
-  background: rgba(241, 245, 249, 0.8);
-  border: 1px solid rgba(148, 163, 184, 0.24);
-  border-radius: 12px;
-  padding: 10px 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 14px;
   font-size: 12.5px;
 }
+.meta-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.meta-k { color: #64748b; font-weight: 500; }
+.meta-v { color: #09090b; font-weight: 600; font-family: var(--font-mono); font-size: 12px; }
 .cmd-preview {
-  margin-top: 6px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #e2e8f0;
+  font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--el-text-color-secondary);
+  color: #64748b;
   word-break: break-all;
 }
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -1116,33 +1395,36 @@ onMounted(async () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 6px 10px;
-  border-radius: 10px;
-  background: rgba(248, 250, 252, 0.9);
-  border: 1px solid rgba(148, 163, 184, 0.22);
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
   font-size: 12.5px;
 }
-.linked-name { font-weight: 600; margin-right: 8px; }
-.linked-ep { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--el-text-color-secondary); }
+.linked-info { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.linked-name { font-weight: 600; color: #09090b; }
+.linked-ep { font-family: var(--font-mono); font-size: 11.5px; color: #64748b; }
+.auto-badge {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #047857;
+}
 .drawer-footer {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 8px;
   padding-top: 12px;
-  border-top: 1px solid var(--el-border-color-lighter);
+  border-top: 1px solid #f1f5f9;
 }
 
-.summary-row { margin-bottom: 12px; }
-.card-title { color: #909399; font-size: 12px; }
-.card-value { font-size: 20px; font-weight: 600; margin-top: 6px; }
-.tab-filters { margin-bottom: 10px; display: flex; gap: 8px; }
 .w-40 { width: 150px; }
 .w-52 { width: 200px; }
 .w-56 { width: 240px; }
 .w-72 { width: 280px; }
 .mr-2 { margin-right: 6px; margin-bottom: 6px; }
-.table-scroll { overflow-x: auto; }
 
 @media (max-width: 1180px) {
   .stat-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }

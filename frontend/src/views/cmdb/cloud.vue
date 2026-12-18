@@ -425,8 +425,8 @@
                 <span class="muted-cell">按业务/项目维度俯瞰全栈资产全家桶（ECS / RDS / SLB / OSS / Redis / 域名）与到期风险</span>
               </div>
               <div class="project-toolbar-right">
-                <el-button type="primary" plain size="small" :loading="extractingProjects" @click="autoExtractProjects">
-                  ✨ 从备注自动识别项目
+                <el-button type="primary" plain size="small" icon="MagicStick" :loading="extractingProjects" @click="autoExtractProjects">
+                  从备注自动识别项目
                 </el-button>
                 <el-button size="small" icon="Download" @click="exportProjectsCSV">导出项目汇总</el-button>
                 <el-button size="small" icon="Refresh" @click="fetchProjects">刷新</el-button>
@@ -523,8 +523,8 @@
         </template>
 
         <template v-else-if="accountForm.auth_type === 'instance_role'">
-          <el-alert type="success" :closable="false" class="mb-12">
-            🛡️ 免密模式：如果 LazyOps 部署在当前云的 ECS 上，只需给该 ECS 绑定 RAM 实例角色，无需输入任何密钥！
+          <el-alert type="success" :closable="false" show-icon class="mb-12">
+            免密模式：如果 LazyOps 部署在当前云的 ECS 上，只需给该 ECS 绑定 RAM 实例角色，无需输入任何密钥。
           </el-alert>
         </template>
 
@@ -829,7 +829,7 @@
     <el-dialog append-to-body v-model="testVisible" title="云账号测试" width="560px">
       <el-alert v-if="testError" type="error" :closable="false" show-icon>{{ testError }}</el-alert>
       <el-alert v-if="testSuccess" type="success" :closable="false" show-icon>{{ testSuccess }}</el-alert>
-      <div class="test-tip">🚀 系统将真实向云厂商 OpenAPI 发起签名与连通性校验，实时测试 Key 是否可用及账号状态。</div>
+      <div class="test-tip">系统将真实向云厂商 OpenAPI 发起签名与连通性校验，实时测试凭证可用性与账号状态。</div>
       <template #footer>
         <el-button @click="testVisible = false">关闭</el-button>
         <el-button type="primary" :loading="testLoading" @click="submitTest">测试</el-button>
@@ -867,9 +867,10 @@
               v-if="(detailResource.category || detailResource.type) === 'ecs' && findAdoptedHost(detailResource)"
               size="small"
               type="primary"
+              icon="Connection"
               @click="openCloudWebSSH(detailResource)"
             >
-              ⚡ WebSSH 直连
+              WebSSH 直连
             </el-button>
             <el-button v-if="(detailResource.category || detailResource.type) === 'ecs'" size="small" type="primary" plain @click="copyQuickConn(detailResource, 'ssh')">
               复制 SSH 命令
@@ -954,13 +955,16 @@
         <div class="ssh-precheck-bar" v-loading="adoptPrecheckLoading">
           <div class="precheck-chips">
             <span class="precheck-chip" :class="adoptPrecheck.cloud_assistant_online > 0 ? 'is-ok' : 'is-warn'">
-              ☁️ 云助手在线 {{ adoptPrecheck.cloud_assistant_online }} / {{ adoptPrecheck.total || adoptTargets.length }} 台
+              <el-icon><Cloudy /></el-icon>
+              <span>云助手在线 {{ adoptPrecheck.cloud_assistant_online }} / {{ adoptPrecheck.total || adoptTargets.length }} 台</span>
             </span>
             <span class="precheck-chip is-info">
-              🔑 {{ adoptPrecheck.managed_credential?.exists ? '复用统一免密 RSA 密钥' : '自动生成统一免密 RSA 密钥' }}
+              <el-icon><Key /></el-icon>
+              <span>{{ adoptPrecheck.managed_credential?.exists ? '复用统一免密 RSA 密钥' : '自动生成统一免密 RSA 密钥' }}</span>
             </span>
             <span v-if="adoptPrecheck.egress_ip" class="precheck-chip is-neutral">
-              🌐 本机出口 IP: {{ adoptPrecheck.egress_ip }}
+              <el-icon><Position /></el-icon>
+              <span>本机出口 IP: {{ adoptPrecheck.egress_ip }}</span>
             </span>
           </div>
           <div v-if="adoptPrecheck.cloud_assistant_offline > 0" class="precheck-hint">
@@ -3324,10 +3328,13 @@ onUnmounted(() => {
   align-items: center;
 }
 .precheck-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 12px;
   font-weight: 500;
   padding: 3px 10px;
-  border-radius: 999px;
+  border-radius: 6px;
   border: 1px solid transparent;
 }
 .precheck-chip.is-ok {

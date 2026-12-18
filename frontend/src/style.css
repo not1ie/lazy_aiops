@@ -6,45 +6,44 @@
 :root {
   color-scheme: light;
 
-  /* Refined Glacier Sapphire & Iris Palette */
-  --apple-blue: #0a7aff;
-  --brand-blue: #0a7aff;
-  --brand-royal: #2563eb;
+  /* Refined Linear / Vercel Enterprise Neutral & Cobalt Palette */
+  --apple-blue: #2563eb;
+  --brand-blue: #2563eb;
+  --brand-royal: #1d4ed8;
   --brand-indigo: #4f46e5;
-  --brand-cyan: #0ea5e9;
-  --brand-emerald: #10b981;
-  --brand-amber: #f59e0b;
-  --brand-rose: #f43f5e;
-  --el-color-primary: #0a7aff;
-  --el-color-primary-light-3: #4ea0ff;
-  --el-color-primary-light-5: #84beff;
-  --el-color-primary-light-7: #b7d9ff;
-  --el-color-primary-light-9: #e8f3ff;
-  --el-color-primary-dark-2: #0062d6;
+  --brand-cyan: #0284c7;
+  --brand-emerald: #059669;
+  --brand-amber: #d97706;
+  --brand-rose: #e11d48;
+  --el-color-primary: #2563eb;
+  --el-color-primary-light-3: #60a5fa;
+  --el-color-primary-light-5: #93c5fd;
+  --el-color-primary-light-7: #bfdbfe;
+  --el-color-primary-light-9: #eff6ff;
+  --el-color-primary-dark-2: #1d4ed8;
 
-  /* Ambient Luminous Canvas */
-  --page-bg: #eef3fa;
+  /* Crisp Neutral Canvas (Vercel / Linear inspired) */
+  --page-bg: #f7f8fa;
   --page-mesh:
-    radial-gradient(ellipse 52% 44% at 10% 6%, rgba(10, 122, 255, 0.11), transparent 72%),
-    radial-gradient(ellipse 46% 42% at 90% 10%, rgba(99, 102, 241, 0.09), transparent 70%),
-    radial-gradient(ellipse 44% 38% at 52% 98%, rgba(14, 165, 233, 0.08), transparent 72%),
-    linear-gradient(180deg, #f6f9fe 0%, #eff4fb 52%, #e9f0f9 100%);
+    radial-gradient(ellipse 46% 36% at 12% 4%, rgba(37, 99, 235, 0.045), transparent 72%),
+    radial-gradient(ellipse 42% 34% at 88% 8%, rgba(79, 70, 229, 0.035), transparent 70%),
+    linear-gradient(180deg, #f9fafb 0%, #f5f7fa 100%);
 
-  /* Liquid Glass Tokens */
-  --glass-bg: rgba(255, 255, 255, 0.76);
-  --glass-bg-heavy: rgba(255, 255, 255, 0.9);
-  --glass-bg-light: rgba(255, 255, 255, 0.64);
-  --glass-border: rgba(255, 255, 255, 0.78);
-  --glass-hairline: rgba(15, 23, 42, 0.075);
-  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.92), inset 0 0 0 1px rgba(255, 255, 255, 0.36);
-  --glass-blur: blur(22px) saturate(185%);
-  --surface-card: rgba(255, 255, 255, 0.88);
+  /* Crisp Elevated Surface Tokens */
+  --glass-bg: rgba(255, 255, 255, 0.92);
+  --glass-bg-heavy: rgba(255, 255, 255, 0.98);
+  --glass-bg-light: rgba(255, 255, 255, 0.78);
+  --glass-border: rgba(15, 23, 42, 0.08);
+  --glass-hairline: rgba(15, 23, 42, 0.08);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --glass-blur: blur(16px) saturate(140%);
+  --surface-card: #ffffff;
 
-  /* Ambient Elevation */
+  /* Tight Executive Elevation */
   --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-sm: 0 2px 10px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
-  --shadow-md: 0 12px 32px rgba(15, 23, 42, 0.06), 0 2px 8px rgba(15, 23, 42, 0.03);
-  --shadow-lg: 0 26px 68px rgba(15, 23, 42, 0.14), 0 4px 16px rgba(15, 23, 42, 0.06);
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 20px 50px rgba(15, 23, 42, 0.12), 0 4px 12px rgba(15, 23, 42, 0.05);
 
   /* Legacy token bridges */
   --neu-dark: rgba(15, 23, 42, 0.07);
@@ -69,11 +68,11 @@
   --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Helvetica Neue", sans-serif;
   --font-mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
 
-  --el-text-color-primary: #0f172a;
-  --el-text-color-regular: #334155;
+  --el-text-color-primary: #09090b;
+  --el-text-color-regular: #3f3f46;
   --el-text-color-secondary: #64748b;
   --el-text-color-placeholder: #94a3b8;
-  --el-border-radius-base: 14px;
+  --el-border-radius-base: 10px;
   --fixed-col-bg: #ffffff;
 }
 

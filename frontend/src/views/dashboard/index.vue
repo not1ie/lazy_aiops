@@ -42,7 +42,7 @@
       </div>
       <div class="trust-right" v-if="quality.action_hints && quality.action_hints.length > 0">
         <div class="action-hints-container">
-          <span class="action-hints-title">💡 运维待办与优化改进建议 ({{ quality.action_hints.length }})：</span>
+          <span class="action-hints-title">运维待办与优化建议 ({{ quality.action_hints.length }})：</span>
           <div class="action-hints-list">
             <div v-for="(hint, index) in quality.action_hints.slice(0, 3)" :key="index" class="hint-item">
               <span class="hint-dot"></span>
@@ -104,7 +104,7 @@
           </div>
         </div>
       </div>
-      <div v-else class="expiry-all-safe">🎉 当前 30 天内无高危到期云资源，续费状态健康。</div>
+      <div v-else class="expiry-all-safe">当前 30 天内无高危到期云资源，续费状态健康。</div>
     </div>
 
     <!-- Expiry Notification Preview Dialog -->

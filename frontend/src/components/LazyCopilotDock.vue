@@ -10,7 +10,7 @@
     <!-- 侧边抽屉 -->
     <el-drawer
       v-model="visible"
-      title="🤖 Lazy Copilot 智能运维 AI 智囊"
+      title="Lazy Copilot 智能运维助手"
       direction="rtl"
       size="520px"
       append-to-body
@@ -24,31 +24,35 @@
             <span class="status-dot is-active"></span>
             <span>模型：<strong>{{ activeModelInfo.provider || 'AIOps 智能引擎' }}</strong> (<code>{{ activeModelInfo.model || 'sre-advisor-v2' }}</code>)</span>
           </div>
-          <router-link to="/ai/config" class="config-link" @click="visible = false">⚙️ 接入 / 切换 AI ＞</router-link>
+          <router-link to="/ai/config" class="config-link" @click="visible = false">
+            <el-icon style="vertical-align: -2px; margin-right: 3px;"><Setting /></el-icon>模型配置
+          </router-link>
         </div>
 
         <!-- 上下文感应条 -->
         <div class="context-bar">
-          <span class="context-tag">📌 当前场景：</span>
+          <span class="context-tag">当前场景</span>
           <el-tag size="small" type="info" class="route-tag">{{ currentRoutePath }}</el-tag>
-          <el-button size="small" type="primary" plain class="ml-auto" @click="askPageContext">
-            ✨ 智能诊断当前场景
+          <el-button size="small" type="primary" plain icon="MagicStick" class="ml-auto" @click="askPageContext">
+            诊断当前场景
           </el-button>
         </div>
 
         <!-- 常用 SRE 运维快捷动作栏（直连真实 CMDB 资产库与监控） -->
         <div class="sre-quick-actions">
-          <el-button size="small" type="danger" plain @click="applyPrompt('帮我整理14天内到期的所有云资源清单，按项目分类并生成发给财务的续费通知文案')">📅 临期续费清单</el-button>
-          <el-button size="small" type="warning" plain @click="applyPrompt('盘点当前所有 CentOS 6.5 和 MySQL 5.6 老旧停服系统实例及所属项目')">🐧 老旧系统盘点</el-button>
-          <el-button size="small" type="primary" plain @click="applyPrompt('按项目维度汇总全部云资源分布（ECS/RDS/OSS/SLB/域名）')">📦 项目资产总览</el-button>
-          <el-button size="small" type="success" plain @click="runQuickInspection">🏥 全系统体检</el-button>
-          <el-button size="small" type="info" plain @click="runQuickAlerts">🚨 未恢复告警</el-button>
+          <el-button size="small" type="danger" plain icon="Calendar" @click="applyPrompt('帮我整理14天内到期的所有云资源清单，按项目分类并生成发给财务的续费通知文案')">临期续费清单</el-button>
+          <el-button size="small" type="warning" plain icon="Monitor" @click="applyPrompt('盘点当前所有 CentOS 6.5 和 MySQL 5.6 老旧停服系统实例及所属项目')">老旧系统盘点</el-button>
+          <el-button size="small" type="primary" plain icon="Box" @click="applyPrompt('按项目维度汇总全部云资源分布（ECS/RDS/OSS/SLB/域名）')">项目资产总览</el-button>
+          <el-button size="small" type="success" plain icon="CircleCheck" @click="runQuickInspection">全系统体检</el-button>
+          <el-button size="small" type="info" plain icon="Bell" @click="runQuickAlerts">未恢复告警</el-button>
         </div>
 
         <!-- 消息列表 -->
         <div class="message-list" ref="msgListRef">
           <div v-for="(msg, idx) in messages" :key="idx" :class="['msg-bubble', msg.role]">
-            <div class="msg-avatar">{{ msg.role === 'user' ? '👤' : '🤖' }}</div>
+            <div class="msg-avatar">
+              <el-icon><User v-if="msg.role === 'user'" /><Cpu v-else /></el-icon>
+            </div>
             <div class="msg-content">
               <div class="msg-header">
                 <span class="msg-author">{{ msg.role === 'user' ? '我' : 'Lazy Copilot' }}</span>
@@ -58,15 +62,15 @@
                 <div v-if="msg.role === 'user'" class="text-body">{{ msg.text }}</div>
                 <div v-else class="text-markdown" v-html="renderMarkdown(msg.text)"></div>
                 <div v-if="msg.role === 'assistant' && msg.text" class="msg-actions">
-                  <el-button link size="small" type="primary" @click="copyText(msg.text)">📋 复制文本</el-button>
-                  <el-button link size="small" type="success" @click="exportMarkdown(msg.text)">⬇️ 导出 MD</el-button>
+                  <el-button link size="small" type="primary" icon="CopyDocument" @click="copyText(msg.text)">复制文本</el-button>
+                  <el-button link size="small" type="success" icon="Download" @click="exportMarkdown(msg.text)">导出 MD</el-button>
                 </div>
               </div>
             </div>
           </div>
 
           <div v-if="loading" class="msg-bubble assistant">
-            <div class="msg-avatar">🤖</div>
+            <div class="msg-avatar"><el-icon><Cpu /></el-icon></div>
             <div class="msg-content">
               <div class="msg-author">Lazy Copilot</div>
               <div class="msg-text loading-text">
@@ -128,12 +132,12 @@ const currentRoutePath = computed(() => route.path || '/dashboard')
 const messages = ref([
   {
     role: 'assistant',
-    text: `### 👋 你好！我是 LazyOps 智能运维 Copilot
-已就绪并关联当前生产环境。你可以向我咨询任何 SRE 运维与排障问题：
-- 🔍 **故障排查**：Pod CrashLoopBackOff、Nginx 502/504、TCP 连接数暴涨
-- 🏥 **系统体检**：点击上方【全系统体检】一键感知全平台资产健康度
-- 💻 **脚本生成**：自动化备份、日志归档清理、批量加固脚本
-- 📊 **指标查询**：实时查询高负载主机与未恢复告警`,
+    text: `### LazyOps 智能运维 Copilot
+已就绪并关联当前生产资产与监控数据。你可以直接提问或使用上方快捷诊断：
+- **故障排查**：Pod CrashLoopBackOff、Nginx 502/504、TCP 连接数异常
+- **系统体检**：点击上方「全系统体检」感知全平台资产健康度
+- **脚本生成**：自动化备份、日志归档清理、批量加固脚本
+- **资产与指标**：实时盘点临期云资源、老旧系统与未恢复告警`,
     time: formatNow()
   }
 ])
@@ -189,26 +193,26 @@ const askPageContext = () => {
 
 // 快捷动作：一键全系统体检
 const runQuickInspection = async () => {
-  messages.value.push({ role: 'user', text: '🏥 执行全系统健康体检', time: formatNow() })
+  messages.value.push({ role: 'user', text: '执行全系统健康体检', time: formatNow() })
   loading.value = true
   scrollToBottom()
   try {
     const res = await axios.get('/api/v1/monitor/inspection/report', { headers: authHeaders() })
     if (res.data?.code === 0) {
       const d = res.data.data
-      let md = `### 🏥 【全系统健康巡检报告】
+      let md = `### 全系统健康巡检报告
 - **健康评分**: **${d.score} 分** (${d.grade})
 - **扫描指标总数**: ${d.total_checks} 项 (正常通过: ${d.passed_checks} 项)
 - **严重隐患**: <span style="color:#ef4444;font-weight:bold">${d.critical_count}</span> 项 | **预警项**: <span style="color:#f59e0b;font-weight:bold">${d.warning_count}</span> 项
 - **纳管主机**: 在线 ${d.host_stats?.online || 0} 台 / 离线 ${d.host_stats?.offline || 0} 台
 
-#### 💡 SRE 建议:
+#### SRE 建议:
 ${(d.recommendations || []).map(r => '- ' + r).join('\n')}`
 
       if ((d.all_issues || []).length > 0) {
-        md += `\n\n#### ⚠️ 待关注风险项 Top 5:\n`
+        md += `\n\n#### 待关注风险项 Top 5:\n`
         d.all_issues.slice(0, 5).forEach((iss, i) => {
-          md += `${i+1}. **[${iss.level === 'critical' ? '严重' : '预警'}] ${iss.title}**: ${iss.description}  \n   👉 *解决建议*: ${iss.suggestion}\n`
+          md += `${i+1}. **[${iss.level === 'critical' ? '严重' : '预警'}] ${iss.title}**: ${iss.description}  \n   *解决建议*: ${iss.suggestion}\n`
         })
       }
       messages.value.push({ role: 'assistant', text: md, time: formatNow() })
@@ -223,7 +227,7 @@ ${(d.recommendations || []).map(r => '- ' + r).join('\n')}`
 
 // 快捷动作：未恢复告警汇总
 const runQuickAlerts = async () => {
-  messages.value.push({ role: 'user', text: '🚨 查看当前未恢复的高危告警', time: formatNow() })
+  messages.value.push({ role: 'user', text: '查看当前未恢复的高危告警', time: formatNow() })
   loading.value = true
   scrollToBottom()
   try {
@@ -233,13 +237,13 @@ const runQuickAlerts = async () => {
     })
     const alerts = res.data?.data || []
     if (alerts.length === 0) {
-      messages.value.push({ role: 'assistant', text: '🎉 太棒了！当前系统无任何未恢复告警，所有监控指标处于正常状态。', time: formatNow() })
+      messages.value.push({ role: 'assistant', text: '当前系统无未恢复告警，各项监控指标处于正常状态。', time: formatNow() })
     } else {
-      let md = `### 🚨 【当前活跃未恢复告警清单】(共 ${alerts.length} 条)\n`
+      let md = `### 当前活跃未恢复告警清单 (共 ${alerts.length} 条)\n`
       alerts.slice(0, 8).forEach((a, i) => {
         md += `${i+1}. **[${a.severity}] ${a.rule_name || a.target}**  \n   - **目标**: \`${a.target}\` | **指标**: ${a.metric} (当前值: ${a.value})  \n   - **触发时间**: ${a.fired_at || '持续触发'}\n`
       })
-      md += `\n👉 可前往 **【监控告警】->【告警事件】** 页面一键触发自愈或进行 AI 根因诊断。`
+      md += `\n可前往 **监控告警 -> 告警事件** 页面触发自愈或进行 AI 根因诊断。`
       messages.value.push({ role: 'assistant', text: md, time: formatNow() })
     }
   } catch (err) {
@@ -252,7 +256,7 @@ const runQuickAlerts = async () => {
 
 // 快捷动作：离线主机排查
 const runQuickOfflineHosts = async () => {
-  messages.value.push({ role: 'user', text: '🖥️ 排查当前失联或离线主机', time: formatNow() })
+  messages.value.push({ role: 'user', text: '排查当前失联或离线主机', time: formatNow() })
   loading.value = true
   scrollToBottom()
   try {
@@ -260,13 +264,13 @@ const runQuickOfflineHosts = async () => {
     const list = res.data?.data || []
     const offlineList = list.filter(h => h.status !== 'online')
     if (offlineList.length === 0) {
-      messages.value.push({ role: 'assistant', text: '✅ 所有已纳管主机心跳正常，无失联节点。', time: formatNow() })
+      messages.value.push({ role: 'assistant', text: '所有已纳管主机心跳正常，无失联节点。', time: formatNow() })
     } else {
-      let md = `### 🖥️ 【离线失联主机清单】(共 ${offlineList.length} 台)\n`
+      let md = `### 离线失联主机清单 (共 ${offlineList.length} 台)\n`
       offlineList.slice(0, 10).forEach((h, i) => {
         md += `${i+1}. **${h.hostname || h.ip}** (${h.ip}) - 最后心跳: ${h.last_seen || '未知'}\n`
       })
-      md += `\n👉 建议登录堡垒机或通过 **【CMDB 主机管理】** 检查网络链路与 Agent 探针状态。`
+      md += `\n建议登录堡垒机或通过 **CMDB 主机管理** 检查网络链路与探针状态。`
       messages.value.push({ role: 'assistant', text: md, time: formatNow() })
     }
   } catch (err) {
