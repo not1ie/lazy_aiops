@@ -184,6 +184,7 @@ func (p *CMDBPlugin) statusSyncInterval() time.Duration {
 func (p *CMDBPlugin) Migrate() error {
 	return p.core.DB.AutoMigrate(
 		&Host{},
+		&HostService{},
 		&NetworkDevice{},
 		&HostGroup{},
 		&Credential{},
@@ -211,6 +212,18 @@ func (p *CMDBPlugin) RegisterRoutes(g *gin.RouterGroup) {
 		hosts.POST("/batch-update-group", h.BatchUpdateGroup)
 		hosts.POST("/batch-exec", h.BatchExec)
 		hosts.POST("/import", h.BatchImport)
+	}
+
+	// 单机 / 本地服务发现与关联
+	hostServices := g.Group("/host-services")
+	{
+		hostServices.GET("", h.ListHostServices)
+		hostServices.POST("", h.CreateHostService)
+		hostServices.POST("/discover", h.DiscoverHostServices)
+		hostServices.POST("/sync-topology", h.SyncHostServicesToTopology)
+		hostServices.GET("/link-candidates", h.ListHostServiceLinkCandidates)
+		hostServices.PUT("/:id", h.UpdateHostService)
+		hostServices.DELETE("/:id", h.DeleteHostService)
 	}
 
 	// 网络设备（交换机/防火墙）
