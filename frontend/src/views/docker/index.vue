@@ -13,19 +13,38 @@
           </div>
         </div>
         <div class="header-actions">
-          <el-button type="primary" icon="Plus" @click="handleAdd">添加环境</el-button>
-          <el-button icon="Refresh" @click="syncAll">刷新</el-button>
+          <el-button type="primary" icon="Search" @click="openHostProbeDialog">从主机发现并接入</el-button>
+          <el-button plain icon="Plus" @click="handleAdd">添加环境</el-button>
+          <el-button plain icon="Refresh" @click="syncAll">刷新</el-button>
         </div>
       </div>
     </template>
 
     <div class="table-scroll">
-      <el-table :fit="true" :data="tableData" v-loading="loading" style="width: 100%; min-width: 1320px">
-      <el-table-column prop="name" label="名称" width="180">
+      <el-table :fit="true" :data="tableData" v-loading="loading" style="width: 100%; min-width: 1200px">
+      <el-table-column prop="name" label="名称 / 主机" min-width="180">
         <template #default="{ row }">
           <div class="flex items-center gap-2">
             <el-icon class="text-blue-500 text-xl"><Platform /></el-icon>
-            <span class="font-bold">{{ row.name }}</span>
+            <div>
+              <div class="font-bold">{{ row.name }}</div>
+              <div v-if="row.host_ip" style="font-size: 11.5px; color: #64748b; font-family: var(--font-mono);">{{ row.host_ip }}</div>
+            </div>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column label="形态 / 节点角色" min-width="175">
+        <template #default="{ row }">
+          <div style="display: flex; flex-direction: column; gap: 4px; align-items: flex-start;">
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <el-tag :type="row.deploy_mode === 'cluster' ? 'warning' : 'info'" size="small" effect="plain">
+                {{ deployModeLabel(row.deploy_mode) }}
+              </el-tag>
+              <el-tag :type="nodeRoleTagType(row.node_role)" size="small" effect="light">
+                {{ nodeRoleLabel(row.node_role) }}
+              </el-tag>
+            </div>
+            <span v-if="row.k8s_version" style="font-size: 11px; color: #64748b; font-family: var(--font-mono);">K8s {{ row.k8s_version }}</span>
           </div>
         </template>
       </el-table-column>
@@ -66,19 +85,108 @@
     <!-- 添加主机弹窗 -->
     <el-dialog append-to-body v-model="dialogVisible" title="添加 Docker 环境" width="500px">
       <el-form :model="form" label-width="80px">
-        <el-form-item label="名称">
-          <el-input v-model="form.name" placeholder="例如: Local Docker" />
-        </el-form-item>
         <el-form-item label="关联主机">
-          <el-select v-model="form.host_id" placeholder="请选择" class="w-100">
+          <el-select v-model="form.host_id" filterable placeholder="直接选择 CMDB 主机或本机" class="w-100" @change="onAddHostSelectChange">
             <el-option label="本机 (Local Socket)" value="local" />
-            <el-option v-for="h in hosts" :key="h.id" :label="h.name + ' (' + h.ip + ')'" :value="h.id" />
+            <el-option v-for="h in hosts" :key="h.id" :label="`${h.name} (${h.ip}:${h.port || 22})`" :value="h.id" />
           </el-select>
+        </el-form-item>
+        <el-form-item label="名称">
+          <el-input v-model="form.name" placeholder="留空自动使用所选主机名称" />
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="submitForm" :loading="submitting">确定</el-button>
+        <el-button type="primary" @click="submitForm" :loading="submitting">确定并自动识别角色</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 从 CMDB 主机批量探测与自动识别（单机 Docker / K8s Master / K8s Worker / Swarm） -->
+    <el-dialog append-to-body v-model="probeDialogVisible" title="从 CMDB 主机发现容器环境与节点角色" width="840px">
+      <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 14px; flex-wrap: wrap;">
+        <el-select
+          v-model="probeHostIds"
+          multiple
+          filterable
+          collapse-tags
+          collapse-tags-tooltip
+          placeholder="选择指定主机（留空默认扫描全部已纳管主机）"
+          style="flex: 1; min-width: 280px"
+        >
+          <el-option v-for="h in hosts" :key="h.id" :label="`${h.name} (${h.ip}:${h.port || 22})`" :value="h.id" />
+        </el-select>
+        <el-button type="primary" icon="Search" :loading="probingHosts" @click="runHostProbe">
+          开始探测主机角色
+        </el-button>
+      </div>
+
+      <el-alert
+        v-if="probeSummaryText"
+        type="info"
+        :closable="false"
+        show-icon
+        :title="probeSummaryText"
+        style="margin-bottom: 12px;"
+      />
+
+      <el-table
+        :data="probeResults"
+        v-loading="probingHosts"
+        size="small"
+        border
+        max-height="380"
+        @selection-change="selectedProbeRows = $event"
+      >
+        <el-table-column type="selection" width="44" />
+        <el-table-column label="主机 / IP" min-width="170">
+          <template #default="{ row }">
+            <div style="font-weight: 600;">{{ row.host_name }}</div>
+            <div style="font-size: 11.5px; color: #64748b; font-family: var(--font-mono);">{{ row.host_ip }}:{{ row.host_port || 22 }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="部署形态" width="104" align="center">
+          <template #default="{ row }">
+            <el-tag :type="row.deploy_mode === 'cluster' ? 'warning' : row.deploy_mode === 'standalone' ? 'primary' : 'info'" size="small" effect="plain">
+              {{ deployModeLabel(row.deploy_mode) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="自动识别角色" min-width="145">
+          <template #default="{ row }">
+            <el-tag :type="nodeRoleTagType(row.node_role)" size="small" effect="light">
+              {{ row.node_role_label || nodeRoleLabel(row.node_role) }}
+            </el-tag>
+            <div v-if="row.k8s_version" style="font-size: 11px; color: #64748b; margin-top: 2px;">K8s {{ row.k8s_version }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="容器运行时 / 统计" min-width="155">
+          <template #default="{ row }">
+            <div v-if="row.docker_running" style="font-size: 12px;">
+              Docker {{ row.docker_version }} · 容器 {{ row.container_count }} / 镜像 {{ row.image_count }}
+            </div>
+            <div v-else-if="row.runtime === 'containerd'" style="font-size: 12px; color: #475569;">Containerd 运行中</div>
+            <div v-else style="font-size: 12px; color: #94a3b8;">{{ row.error || '未检测到 Docker 服务' }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="接入状态" width="90" align="center">
+          <template #default="{ row }">
+            <el-tag v-if="row.already_added" type="success" size="small" effect="plain">已接入</el-tag>
+            <span v-else style="font-size: 12px; color: #94a3b8;">未接入</span>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <template #footer>
+        <el-button @click="probeDialogVisible = false">关闭</el-button>
+        <el-button
+          type="primary"
+          icon="Plus"
+          :loading="batchAddingHosts"
+          :disabled="selectedProbeRows.length === 0"
+          @click="submitBatchAddHosts"
+        >
+          一键接入选中主机 ({{ selectedProbeRows.length }})
+        </el-button>
       </template>
     </el-dialog>
 
@@ -2333,6 +2441,86 @@ const fetchCMDBHosts = async () => {
     }
   } catch (e) {
     ElMessage.error(extractErrorMessage(e, '获取 CMDB 主机失败'))
+  }
+}
+
+const probeDialogVisible = ref(false)
+const probeHostIds = ref([])
+const probingHosts = ref(false)
+const probeResults = ref([])
+const probeSummaryText = ref('')
+const selectedProbeRows = ref([])
+const batchAddingHosts = ref(false)
+
+const deployModeLabel = (m) => ({ cluster: '集群节点', standalone: '单主机', none: '未安装' }[m] || '单主机')
+const nodeRoleLabel = (r) => ({
+  k8s_master: 'K8s Master',
+  k8s_worker: 'K8s Worker',
+  swarm_manager: 'Swarm Manager',
+  swarm_worker: 'Swarm Worker',
+  docker_standalone: '单机 Docker',
+  containerd_node: 'Containerd',
+  none: '无容器运行时'
+}[r] || '单机 Docker')
+const nodeRoleTagType = (r) => ({
+  k8s_master: 'danger',
+  k8s_worker: 'warning',
+  swarm_manager: 'warning',
+  swarm_worker: 'info',
+  docker_standalone: 'primary',
+  containerd_node: 'success',
+  none: 'info'
+}[r] || 'info')
+
+const onAddHostSelectChange = (hostId) => {
+  if (form.name) return
+  if (hostId === 'local') {
+    form.name = 'Local Docker'
+    return
+  }
+  const found = hosts.value.find((h) => h.id === hostId)
+  if (found) form.name = found.name
+}
+
+const openHostProbeDialog = async () => {
+  probeDialogVisible.value = true
+  probeResults.value = []
+  probeSummaryText.value = ''
+  selectedProbeRows.value = []
+  await fetchCMDBHosts()
+}
+
+const runHostProbe = async () => {
+  probingHosts.value = true
+  try {
+    const res = await axios.post('/api/v1/docker/hosts/probe', { host_ids: probeHostIds.value }, { headers: authHeaders(), timeout: 90000 })
+    if (res.data?.code === 0) {
+      probeResults.value = res.data.data?.items || []
+      probeSummaryText.value = res.data.message || '探测完成'
+    }
+  } catch (e) {
+    ElMessage.error(extractErrorMessage(e, '探测主机容器角色失败'))
+  } finally {
+    probingHosts.value = false
+  }
+}
+
+const submitBatchAddHosts = async () => {
+  if (selectedProbeRows.value.length === 0) return
+  batchAddingHosts.value = true
+  try {
+    const res = await axios.post('/api/v1/docker/hosts/batch-add', {
+      host_ids: selectedProbeRows.value.map((r) => r.host_id)
+    }, { headers: authHeaders(), timeout: 90000 })
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || '接入完成')
+      probeDialogVisible.value = false
+      await fetchData()
+    }
+  } catch (e) {
+    ElMessage.error(extractErrorMessage(e, '批量接入失败'))
+  } finally {
+    batchAddingHosts.value = false
   }
 }
 

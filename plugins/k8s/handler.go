@@ -36,8 +36,13 @@ import (
 )
 
 type K8sHandler struct {
-	db   *gorm.DB
-	auth *core.AuthService
+	db        *gorm.DB
+	auth      *core.AuthService
+	secretKey string
+}
+
+func (h *K8sHandler) SetSecretKey(key string) {
+	h.secretKey = key
 }
 
 type clusterStatusSyncSummary struct {

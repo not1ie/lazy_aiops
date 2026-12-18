@@ -117,12 +117,15 @@ func (p *K8sPlugin) Migrate() error {
 
 func (p *K8sPlugin) RegisterRoutes(g *gin.RouterGroup) {
 	h := NewK8sHandler(p.core.DB, p.core.Auth)
+	h.SetSecretKey(p.core.Config.JWT.Secret)
 
 	// 集群管理
 	clusters := g.Group("/clusters")
 	{
 		clusters.GET("", h.ListClusters)
 		clusters.POST("", h.CreateCluster)
+		clusters.POST("/discover-hosts", h.DiscoverK8sFromHosts)
+		clusters.POST("/import-from-host", h.ImportClusterFromHost)
 		clusters.GET("/:id", h.GetCluster)
 		clusters.PUT("/:id", h.UpdateCluster)
 		clusters.DELETE("/:id", h.DeleteCluster)

@@ -76,9 +76,46 @@ func (h *DockerHandler) AddHost(c *gin.Context) {
 	}
 
 	host := DockerHost{
-		Name:   req.Name,
+		Name:   strings.TrimSpace(req.Name),
 		HostID: req.HostID,
 		Status: "unknown",
+	}
+	if req.HostID == "local" {
+		if host.Name == "" {
+			host.Name = "Local Docker"
+		}
+		host.HostIP = "127.0.0.1"
+		host.DeployMode = "standalone"
+		host.NodeRole = "docker_standalone"
+		host.Runtime = "docker"
+	} else {
+		var cmHost cmdb.Host
+		if err := h.db.Preload("Credential").First(&cmHost, "id = ?", req.HostID).Error; err == nil {
+			if host.Name == "" {
+				host.Name = cmHost.Name
+			}
+			host.HostIP = cmHost.IP
+			probed := h.probeSingleCMDBHost(&cmHost)
+			host.DeployMode = probed.DeployMode
+			host.NodeRole = probed.NodeRole
+			host.Runtime = probed.Runtime
+			host.K8sVersion = probed.K8sVersion
+			host.Version = probed.DockerVersion
+			host.ContainerCount = probed.ContainerCount
+			host.ImageCount = probed.ImageCount
+			now := time.Now()
+			host.LastCheckAt = &now
+			if probed.DockerRunning {
+				host.Status = "online"
+				host.LastOnlineAt = &now
+			} else if probed.Error != "" {
+				host.Status = "offline"
+				host.LastError = probed.Error
+			} else if !probed.DockerInstalled {
+				host.Status = "error"
+				host.LastError = "主机 SSH 连通，但未安装 Docker"
+			}
+		}
 	}
 	if err := h.db.Create(&host).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
@@ -3059,27 +3096,13 @@ func streamToWS(conn *websocket.Conn, reader io.Reader) {
 }
 
 func dialSSH(host *cmdb.Host) (*ssh.Client, error) {
-	var authMethods []ssh.AuthMethod
 	if host.Credential == nil {
 		return nil, fmt.Errorf("主机未配置凭据")
 	}
-	if host.Credential.Password != "" {
-		authMethods = append(authMethods, ssh.Password(host.Credential.Password))
+	cfg, err := core.BuildCompatSSHClientConfig(host.Credential.Username, host.Credential.Password, host.Credential.PrivateKey, host.Credential.Passphrase, 10*time.Second)
+	if err != nil {
+		return nil, err
 	}
-	if host.Credential.PrivateKey != "" {
-		signer, err := ssh.ParsePrivateKey([]byte(host.Credential.PrivateKey))
-		if err == nil {
-			authMethods = append(authMethods, ssh.PublicKeys(signer))
-		}
-	}
-
-	cfg := &ssh.ClientConfig{
-		User:            host.Credential.Username,
-		Auth:            authMethods,
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
-		Timeout:         10 * time.Second,
-	}
-
 	addr := fmt.Sprintf("%s:%d", host.IP, host.Port)
 	conn, err := net.DialTimeout("tcp", addr, cfg.Timeout)
 	if err != nil {
@@ -3087,6 +3110,7 @@ func dialSSH(host *cmdb.Host) (*ssh.Client, error) {
 	}
 	sshConn, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
 	if err != nil {
+		conn.Close()
 		return nil, err
 	}
 	return ssh.NewClient(sshConn, chans, reqs), nil

@@ -6,8 +6,9 @@
         <p class="page-desc">管理多集群接入、连接状态与基本信息。</p>
       </div>
       <div class="page-actions">
+        <el-button type="primary" plain icon="Search" @click="openHostDiscoverDialog">从 CMDB 主机发现 K8s</el-button>
         <el-button type="primary" icon="Plus" @click="openCreate">新增集群</el-button>
-        <el-button icon="Refresh" @click="fetchClusters">刷新</el-button>
+        <el-button plain icon="Refresh" @click="fetchClusters">刷新</el-button>
       </div>
     </div>
 
@@ -78,6 +79,89 @@
         <el-button type="primary" @click="submitForm">保存</el-button>
       </template>
     </el-dialog>
+
+    <!-- 从 CMDB 主机自动发现 K8s Master / Worker 节点并一键接入 -->
+    <el-dialog append-to-body v-model="discoverVisible" title="从 CMDB 主机发现 K8s 节点与集群" width="840px">
+      <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 14px; flex-wrap: wrap;">
+        <el-select
+          v-model="discoverHostIds"
+          multiple
+          filterable
+          collapse-tags
+          collapse-tags-tooltip
+          placeholder="选择指定主机（留空默认扫描全部已纳管主机）"
+          style="flex: 1; min-width: 280px"
+        >
+          <el-option v-for="h in cmdbHosts" :key="h.id" :label="`${h.name} (${h.ip}:${h.port || 22})`" :value="h.id" />
+        </el-select>
+        <el-button type="primary" icon="Search" :loading="discovering" @click="runK8sHostDiscovery">
+          识别 Master / Worker 节点
+        </el-button>
+      </div>
+
+      <el-alert
+        v-if="discoverSummary"
+        type="info"
+        :closable="false"
+        show-icon
+        :title="discoverSummary"
+        style="margin-bottom: 12px;"
+      />
+
+      <el-table :data="discoverItems" v-loading="discovering" size="small" border max-height="380">
+        <el-table-column label="主机 / IP" min-width="170">
+          <template #default="{ row }">
+            <div style="font-weight: 600;">{{ row.host_name }}</div>
+            <div style="font-size: 11.5px; color: #64748b; font-family: var(--font-mono);">{{ row.host_ip }}:{{ row.host_port || 22 }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="识别角色" min-width="165">
+          <template #default="{ row }">
+            <el-tag
+              :type="row.node_role === 'master' ? 'danger' : row.node_role === 'worker' ? 'warning' : 'info'"
+              size="small"
+              effect="light"
+            >
+              {{ row.node_role_label }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="K8s 版本 / 运行时" min-width="150">
+          <template #default="{ row }">
+            <div>{{ row.k8s_version || '-' }}</div>
+            <div style="font-size: 11.5px; color: #64748b;">Runtime: {{ row.runtime || 'none' }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="集群信息 / 诊断" min-width="170">
+          <template #default="{ row }">
+            <span v-if="row.error" style="color: #dc2626; font-size: 12px;">{{ row.error }}</span>
+            <span v-else-if="row.node_role === 'master'" style="font-size: 12px; color: #047857;">
+              {{ row.has_kubeconfig ? `可读 KubeConfig（集群节点 ${row.cluster_nodes || '-'}）` : '未找到可读 admin.conf' }}
+            </span>
+            <span v-else-if="row.node_role === 'worker'" style="font-size: 12px; color: #b45309;">kubelet 运行中（工作节点）</span>
+            <span v-else style="font-size: 12px; color: #94a3b8;">未运行 kubelet / apiserver</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="120" align="center">
+          <template #default="{ row }">
+            <el-button
+              v-if="row.node_role === 'master' && row.has_kubeconfig"
+              size="small"
+              type="primary"
+              :loading="importingHostId === row.host_id"
+              @click="importClusterFromHost(row)"
+            >
+              一键接入集群
+            </el-button>
+            <span v-else style="color: #94a3b8; font-size: 12px;">-</span>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <template #footer>
+        <el-button @click="discoverVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </el-card>
 </template>
 
@@ -102,6 +186,59 @@ const form = ref({
   description: ''
 })
 const testingId = ref('')
+const discoverVisible = ref(false)
+const cmdbHosts = ref([])
+const discoverHostIds = ref([])
+const discovering = ref(false)
+const discoverItems = ref([])
+const discoverSummary = ref('')
+const importingHostId = ref('')
+
+const openHostDiscoverDialog = async () => {
+  discoverVisible.value = true
+  discoverItems.value = []
+  discoverSummary.value = ''
+  try {
+    const res = await axios.get('/api/v1/cmdb/hosts', { headers: authHeaders() })
+    cmdbHosts.value = res.data?.data || []
+  } catch {}
+}
+
+const runK8sHostDiscovery = async () => {
+  discovering.value = true
+  try {
+    const res = await axios.post('/api/v1/k8s/clusters/discover-hosts', { host_ids: discoverHostIds.value }, { headers: authHeaders(), timeout: 90000 })
+    if (res.data?.code === 0) {
+      discoverItems.value = res.data.data?.items || []
+      discoverSummary.value = res.data.message || '探测完成'
+    }
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e, '扫描 K8s 主机节点失败'))
+  } finally {
+    discovering.value = false
+  }
+}
+
+const importClusterFromHost = async (row) => {
+  importingHostId.value = row.host_id
+  try {
+    const res = await axios.post('/api/v1/k8s/clusters/import-from-host', {
+      host_id: row.host_id,
+      name: `k8s-${row.host_name}`,
+      display_name: `${row.host_name} 集群`,
+      description: `从 CMDB Master 主机 ${row.host_name}(${row.host_ip}) 自动导入`
+    }, { headers: authHeaders(), timeout: 30000 })
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || '集群导入成功')
+      discoverVisible.value = false
+      await fetchClusters()
+    }
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e, '导入 K8s 集群失败'))
+  } finally {
+    importingHostId.value = ''
+  }
+}
 
 const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` })
 const getErrorMessage = (err, fallback = '操作失败') => err?.response?.data?.message || err?.message || fallback

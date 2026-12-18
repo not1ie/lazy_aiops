@@ -21,12 +21,18 @@ func (b *BaseModel) BeforeCreate(tx *gorm.DB) error {
 	return nil
 }
 
-// DockerHost Docker主机
+// DockerHost Docker主机（支持自动识别单机 / K8s Master / K8s Worker / Swarm 角色）
 type DockerHost struct {
 	BaseModel
 	Name           string     `gorm:"size:128" json:"name"`
 	HostID         string     `gorm:"size:36" json:"host_id"` // 关联CMDB Host
-	Status         string     `gorm:"size:32" json:"status"`  // online, offline, error, unknown
+	HostIP         string     `gorm:"size:64" json:"host_ip"`
+	DeployMode     string     `gorm:"size:32;default:standalone" json:"deploy_mode"`        // standalone | cluster | none
+	NodeRole       string     `gorm:"size:32;default:docker_standalone" json:"node_role"`   // docker_standalone | k8s_master | k8s_worker | swarm_manager | swarm_worker | containerd_node | none
+	Runtime        string     `gorm:"size:32;default:docker" json:"runtime"`                // docker | containerd | none
+	K8sVersion     string     `gorm:"size:64" json:"k8s_version"`
+	ClusterName    string     `gorm:"size:128" json:"cluster_name"`
+	Status         string     `gorm:"size:32" json:"status"` // online, offline, error, unknown
 	Version        string     `gorm:"size:128" json:"version"`
 	ContainerCount int        `json:"container_count"`
 	ImageCount     int        `json:"image_count"`
