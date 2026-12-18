@@ -38,18 +38,20 @@ if command -v docker >/dev/null 2>&1; then
   fi
 fi
 
+PROCS="$(ps -eo comm= 2>/dev/null || true)"
+
 CONTAINERD_ACTIVE="0"
-if pgrep -x containerd >/dev/null 2>&1 || command -v ctr >/dev/null 2>&1; then
+if printf '%s\n' "$PROCS" | grep -qx 'containerd'; then
   CONTAINERD_ACTIVE="1"
 fi
 
 KUBELET_ACTIVE="0"
-if pgrep -x kubelet >/dev/null 2>&1 || ps -ef 2>/dev/null | grep -E '[k]3s (server|agent)|[r]ke2 (server|agent)' >/dev/null 2>&1; then
+if printf '%s\n' "$PROCS" | grep -qEx 'kubelet|k3s|k3s-server|k3s-agent|rke2'; then
   KUBELET_ACTIVE="1"
 fi
 
 K8S_MASTER="0"
-if [ -f /etc/kubernetes/manifests/kube-apiserver.yaml ] || [ -f /var/lib/rancher/rke2/server/manifests/kube-apiserver.yaml ] || ps -ef 2>/dev/null | grep -E '[k]ube-apiserver|[k]3s server' >/dev/null 2>&1; then
+if [ -f /etc/kubernetes/manifests/kube-apiserver.yaml ] || [ -f /var/lib/rancher/rke2/server/manifests/kube-apiserver.yaml ] || printf '%s\n' "$PROCS" | grep -qEx 'kube-apiserver|k3s-server'; then
   K8S_MASTER="1"
 fi
 
