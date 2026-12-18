@@ -44,12 +44,12 @@ if pgrep -x containerd >/dev/null 2>&1 || command -v ctr >/dev/null 2>&1; then
 fi
 
 KUBELET_ACTIVE="0"
-if pgrep -x kubelet >/dev/null 2>&1 || pgrep -f 'k3s server' >/dev/null 2>&1 || pgrep -f 'k3s agent' >/dev/null 2>&1 || pgrep -f 'rke2' >/dev/null 2>&1; then
+if pgrep -x kubelet >/dev/null 2>&1 || ps -ef 2>/dev/null | grep -E '[k]3s (server|agent)|[r]ke2 (server|agent)' >/dev/null 2>&1; then
   KUBELET_ACTIVE="1"
 fi
 
 K8S_MASTER="0"
-if pgrep -f 'kube-apiserver' >/dev/null 2>&1 || [ -f /etc/kubernetes/manifests/kube-apiserver.yaml ] || pgrep -f 'k3s server' >/dev/null 2>&1 || [ -f /var/lib/rancher/rke2/server/manifests/kube-apiserver.yaml ]; then
+if [ -f /etc/kubernetes/manifests/kube-apiserver.yaml ] || [ -f /var/lib/rancher/rke2/server/manifests/kube-apiserver.yaml ] || ps -ef 2>/dev/null | grep -E '[k]ube-apiserver|[k]3s server' >/dev/null 2>&1; then
   K8S_MASTER="1"
 fi
 

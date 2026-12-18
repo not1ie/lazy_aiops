@@ -33,7 +33,7 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="形态 / 节点角色" min-width="175">
+      <el-table-column label="形态 / 节点角色" min-width="200">
         <template #default="{ row }">
           <div style="display: flex; flex-direction: column; gap: 4px; align-items: flex-start;">
             <div style="display: flex; align-items: center; gap: 6px;">

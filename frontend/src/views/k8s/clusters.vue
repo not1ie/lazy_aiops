@@ -115,7 +115,7 @@
             <div style="font-size: 11.5px; color: #64748b; font-family: var(--font-mono);">{{ row.host_ip }}:{{ row.host_port || 22 }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="识别角色" min-width="165">
+        <el-table-column label="识别角色" min-width="205">
           <template #default="{ row }">
             <el-tag
               :type="row.node_role === 'master' ? 'danger' : row.node_role === 'worker' ? 'warning' : 'info'"
