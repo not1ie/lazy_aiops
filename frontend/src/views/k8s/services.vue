@@ -138,7 +138,7 @@
           已勾选 {{ selectedHostServiceRows.length }} 项
         </span>
         <div class="filter-right">
-          <el-button link type="primary" @click="router.push('/topology')">查看服务拓扑图 →</el-button>
+          <el-button link type="primary" @click="router.push('/cmdb/topology')">查看服务拓扑图 →</el-button>
         </div>
       </div>
 
@@ -147,7 +147,7 @@
         <el-table
           :data="hostServices"
           stripe
-          style="width: 100%; min-width: 1120px"
+          style="width: 100%; min-width: 980px"
           @selection-change="selectedHostServiceRows = $event"
         >
           <el-table-column type="selection" width="44" />
@@ -235,7 +235,7 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="操作" width="128" fixed="right" align="center">
+          <el-table-column label="操作" width="144" fixed="right" align="center">
             <template #default="{ row }">
               <div class="row-actions">
                 <button type="button" class="tbl-action is-edit" @click="openLinkDrawer(row)">关联</button>
@@ -1070,12 +1070,14 @@ onMounted(async () => {
 }
 .add-link-btn:hover { border-color: #2563eb; color: #2563eb; }
 
-.row-actions { display: inline-flex; gap: 6px; align-items: center; }
+.row-actions { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
 .tbl-action {
   border: 1px solid transparent;
   border-radius: 999px;
   padding: 3px 10px;
   font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: all 0.15s ease;
 }

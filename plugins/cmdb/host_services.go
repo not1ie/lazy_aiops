@@ -680,6 +680,9 @@ func (h *HostHandler) DiscoverHostServices(c *gin.Context) {
 					Auto:     true,
 				})
 			} else if peerHost, ok := hostByIP[p.RemoteIP]; ok {
+				if peerHost.ID == sr.host.ID {
+					continue
+				}
 				hostAutoLinks = append(hostAutoLinks, HostServiceLink{
 					Type:     "host_service",
 					ID:       peerHost.ID,
@@ -690,6 +693,9 @@ func (h *HostHandler) DiscoverHostServices(c *gin.Context) {
 					Auto:     true,
 				})
 			} else if cr, ok := cloudByIP[p.RemoteIP]; ok {
+				if strings.EqualFold(strings.TrimSpace(cr.Name), strings.TrimSpace(sr.host.Name)) || cr.PublicIP == sr.host.IP || cr.PrivateIP == sr.host.IP {
+					continue
+				}
 				hostAutoLinks = append(hostAutoLinks, HostServiceLink{
 					Type:     "cloud_resource",
 					ID:       cr.ID,
