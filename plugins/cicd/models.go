@@ -85,18 +85,58 @@ type CICDSchedule struct {
 	Description string     `json:"description" gorm:"size:500"`
 }
 
-// CICDRelease 发布记录
+// CICDRelease 发布记录（支持 CMDB 主机直连发布与流水线发布）
 type CICDRelease struct {
 	core.BaseModel
-	Name         string     `json:"name" gorm:"size:100"`
-	PipelineID   string     `json:"pipeline_id" gorm:"size:36;index"`
-	PipelineName string     `json:"pipeline_name" gorm:"size:100"`
-	Version      string     `json:"version" gorm:"size:100"`
-	Environment  string     `json:"environment" gorm:"size:50"`
-	Status       int        `json:"status" gorm:"default:0"` // 0待发布 1已发布 2回滚 3失败
-	Notes        string     `json:"notes" gorm:"size:1000"`
-	ReleaseAt    *time.Time `json:"release_at"`
-	Operator     string     `json:"operator" gorm:"size:100"`
+	Name            string     `json:"name" gorm:"size:120"`
+	DeployMode      string     `json:"deploy_mode" gorm:"size:32;default:host"` // host | pipeline
+	PipelineID      string     `json:"pipeline_id" gorm:"size:36;index"`
+	PipelineName    string     `json:"pipeline_name" gorm:"size:120"`
+	Version         string     `json:"version" gorm:"size:100"`
+	Environment     string     `json:"environment" gorm:"size:50;default:prod"`
+	Status          int        `json:"status" gorm:"default:0"` // 0待发布 1已发布 2已回滚 3失败 4发布中 5部分失败
+	HostIDs         string     `json:"host_ids" gorm:"type:text"`
+	HostNames       string     `json:"host_names" gorm:"type:text"`
+	HostCount       int        `json:"host_count" gorm:"default:0"`
+	Strategy        string     `json:"strategy" gorm:"size:32;default:rolling"` // rolling | canary | parallel
+	BatchSize       int        `json:"batch_size" gorm:"default:1"`
+	StopOnError     bool       `json:"stop_on_error" gorm:"default:true"`
+	AutoRollback    bool       `json:"auto_rollback" gorm:"default:false"`
+	BackupEnabled   bool       `json:"backup_enabled" gorm:"default:true"`
+	ArtifactType    string     `json:"artifact_type" gorm:"size:32;default:script"` // script | url | git | docker
+	ArtifactURL     string     `json:"artifact_url" gorm:"size:500"`
+	DeployDir       string     `json:"deploy_dir" gorm:"size:256"`
+	PreScript       string     `json:"pre_script" gorm:"type:text"`
+	DeployScript    string     `json:"deploy_script" gorm:"type:text"`
+	RollbackScript  string     `json:"rollback_script" gorm:"type:text"`
+	HealthCheckType string     `json:"health_check_type" gorm:"size:32;default:none"` // none | http | port | cmd
+	HealthCheckVal  string     `json:"health_check_val" gorm:"size:500"`
+	HealthTimeout   int        `json:"health_timeout" gorm:"default:30"`
+	Notes           string     `json:"notes" gorm:"size:1000"`
+	Summary         string     `json:"summary" gorm:"size:500"`
+	ReleaseAt       *time.Time `json:"release_at"`
+	FinishedAt      *time.Time `json:"finished_at"`
+	Operator        string     `json:"operator" gorm:"size:100"`
+}
+
+// CICDReleaseHostLog 单台主机发布/回滚执行日志
+type CICDReleaseHostLog struct {
+	core.BaseModel
+	ReleaseID  string     `json:"release_id" gorm:"size:36;index"`
+	Action     string     `json:"action" gorm:"size:32;default:deploy"` // deploy | rollback
+	BatchNo    int        `json:"batch_no" gorm:"default:1"`
+	HostID     string     `json:"host_id" gorm:"size:36;index"`
+	HostName   string     `json:"host_name" gorm:"size:128"`
+	HostIP     string     `json:"host_ip" gorm:"size:64"`
+	HostPort   int        `json:"host_port" gorm:"default:22"`
+	Phase      string     `json:"phase" gorm:"size:32"`  // pending | precheck | backup | deploy | healthcheck | rollback | done | skipped
+	Status     string     `json:"status" gorm:"size:32"` // pending | running | success | failed | skipped | rolled_back
+	BackupPath string     `json:"backup_path" gorm:"size:256"`
+	Output     string     `json:"output" gorm:"type:longtext"`
+	Error      string     `json:"error" gorm:"size:500"`
+	StartedAt  *time.Time `json:"started_at"`
+	FinishedAt *time.Time `json:"finished_at"`
+	DurationMs int64      `json:"duration_ms"`
 }
 
 // ImageRegistry 镜像仓库资产

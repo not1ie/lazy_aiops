@@ -1536,6 +1536,19 @@ func (h *CICDHandler) CreateRelease(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "参数错误"})
 		return
 	}
+	if strings.TrimSpace(release.Name) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "发布名称不能为空"})
+		return
+	}
+	if err := checkReleaseScriptSafety(release.PreScript, release.DeployScript, release.RollbackScript); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": err.Error()})
+		return
+	}
+	h.populateReleaseHostsMeta(&release)
+	if release.DeployMode == "host" && release.HostCount == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "主机直连发布请至少选择 1 台目标主机"})
+		return
+	}
 	release.Operator = c.GetString("username")
 	if release.Status == 1 {
 		now := time.Now()
@@ -1561,20 +1574,43 @@ func (h *CICDHandler) UpdateRelease(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "参数错误"})
 		return
 	}
+	if err := checkReleaseScriptSafety(req.PreScript, req.DeployScript, req.RollbackScript); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": err.Error()})
+		return
+	}
+	h.populateReleaseHostsMeta(&req)
 	if req.Status == 1 && req.ReleaseAt == nil {
 		now := time.Now()
 		req.ReleaseAt = &now
 	}
 	updates := map[string]interface{}{
-		"name":          req.Name,
-		"pipeline_id":   req.PipelineID,
-		"pipeline_name": req.PipelineName,
-		"version":       req.Version,
-		"environment":   req.Environment,
-		"status":        req.Status,
-		"notes":         req.Notes,
-		"release_at":    req.ReleaseAt,
-		"operator":      c.GetString("username"),
+		"name":              req.Name,
+		"deploy_mode":       req.DeployMode,
+		"pipeline_id":       req.PipelineID,
+		"pipeline_name":     req.PipelineName,
+		"version":           req.Version,
+		"environment":       req.Environment,
+		"status":            req.Status,
+		"host_ids":          req.HostIDs,
+		"host_names":        req.HostNames,
+		"host_count":        req.HostCount,
+		"strategy":          req.Strategy,
+		"batch_size":        req.BatchSize,
+		"stop_on_error":     req.StopOnError,
+		"auto_rollback":     req.AutoRollback,
+		"backup_enabled":    req.BackupEnabled,
+		"artifact_type":     req.ArtifactType,
+		"artifact_url":      req.ArtifactURL,
+		"deploy_dir":        req.DeployDir,
+		"pre_script":        req.PreScript,
+		"deploy_script":     req.DeployScript,
+		"rollback_script":   req.RollbackScript,
+		"health_check_type": req.HealthCheckType,
+		"health_check_val":  req.HealthCheckVal,
+		"health_timeout":    req.HealthTimeout,
+		"notes":             req.Notes,
+		"release_at":        req.ReleaseAt,
+		"operator":          c.GetString("username"),
 	}
 	if err := h.db.Model(&release).Updates(updates).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
@@ -1587,6 +1623,7 @@ func (h *CICDHandler) UpdateRelease(c *gin.Context) {
 // DeleteRelease 删除发布记录
 func (h *CICDHandler) DeleteRelease(c *gin.Context) {
 	id := c.Param("id")
+	_ = h.db.Where("release_id = ?", id).Delete(&CICDReleaseHostLog{}).Error
 	if err := h.db.Delete(&CICDRelease{}, "id = ?", id).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
 		return
@@ -1755,7 +1792,7 @@ func normalizeGitRef(raw string) string {
 	return raw
 }
 
-// RollbackRelease 一键快照秒级回滚
+// RollbackRelease 一键回滚（主机直连模式真实 SSH 恢复备份并执行回滚脚本）
 func (h *CICDHandler) RollbackRelease(c *gin.Context) {
 	id := c.Param("id")
 	var currentRelease CICDRelease
@@ -1764,8 +1801,13 @@ func (h *CICDHandler) RollbackRelease(c *gin.Context) {
 		return
 	}
 
+	if currentRelease.DeployMode == "host" || len(parseReleaseHostIDs(currentRelease.HostIDs)) > 0 {
+		h.executeHostRollback(c, &currentRelease)
+		return
+	}
+
 	var previousRelease CICDRelease
-	err := h.db.Where("pipeline_id = ? AND id <> ? AND status = ?", currentRelease.PipelineID, currentRelease.ID, "success").
+	err := h.db.Where("pipeline_id = ? AND id <> ? AND status = ?", currentRelease.PipelineID, currentRelease.ID, 1).
 		Order("created_at DESC").First(&previousRelease).Error
 
 	now := time.Now()
@@ -1775,13 +1817,14 @@ func (h *CICDHandler) RollbackRelease(c *gin.Context) {
 	}
 
 	h.db.Model(&currentRelease).Updates(map[string]interface{}{
-		"status":      "rolled_back",
-		"updated_at":  now,
+		"status":     2,
+		"summary":    fmt.Sprintf("已回滚至稳定版本 [%s]", rollbackVersion),
+		"updated_at": now,
 	})
 
 	c.JSON(http.StatusOK, gin.H{
-		"code": 0,
-		"message": fmt.Sprintf("已成功触发一键回滚！目标快速复原至历史稳定版本 [%s]", rollbackVersion),
+		"code":    0,
+		"message": fmt.Sprintf("已成功触发一键回滚！目标复原至历史稳定版本 [%s]", rollbackVersion),
 		"data": gin.H{
 			"current_id":     currentRelease.ID,
 			"target_version": rollbackVersion,

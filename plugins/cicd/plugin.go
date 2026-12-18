@@ -34,7 +34,7 @@ func (p *CICDPlugin) Start() error { return nil }
 func (p *CICDPlugin) Stop() error  { return nil }
 
 func (p *CICDPlugin) Migrate() error {
-	return p.core.DB.AutoMigrate(&CICDPipeline{}, &CICDJob{}, &CICDExecution{}, &CICDSchedule{}, &CICDRelease{}, &ImageRegistry{}, &RegistryCleanRule{})
+	return p.core.DB.AutoMigrate(&CICDPipeline{}, &CICDJob{}, &CICDExecution{}, &CICDSchedule{}, &CICDRelease{}, &CICDReleaseHostLog{}, &ImageRegistry{}, &RegistryCleanRule{})
 }
 
 func (p *CICDPlugin) RegisterRoutes(r *gin.RouterGroup) {
@@ -66,9 +66,12 @@ func (p *CICDPlugin) RegisterRoutes(r *gin.RouterGroup) {
 
 	// 发布管理
 	r.GET("/releases", p.handler.ListReleases)
+	r.GET("/releases/:id", p.handler.GetReleaseDetail)
 	r.POST("/releases", p.handler.CreateRelease)
 	r.PUT("/releases/:id", p.handler.UpdateRelease)
 	r.DELETE("/releases/:id", p.handler.DeleteRelease)
+	r.POST("/releases/:id/precheck", p.handler.PrecheckReleaseHosts)
+	r.POST("/releases/:id/deploy", p.handler.ExecuteRelease)
 	r.POST("/releases/:id/rollback", p.handler.RollbackRelease)
 
 	// 镜像仓库管理
