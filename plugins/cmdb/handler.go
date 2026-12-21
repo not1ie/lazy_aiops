@@ -3478,6 +3478,7 @@ func (h *HostHandler) ListCloudResources(c *gin.Context) {
 		"domain": 0,
 		"redis":  0,
 		"slb":    0,
+		"ssl":    0,
 		"other":  0,
 	}
 	expiredCount := 0
