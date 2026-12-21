@@ -44,6 +44,8 @@ func normalizeCloudCategory(resType string) string {
 		return "redis"
 	case "slb", "clb", "alb", "nlb", "elb", "lb", "loadbalancer":
 		return "slb"
+	case "ssl", "cert", "certificate", "cas":
+		return "ssl"
 	case "vpc", "eip", "nat", "cdn", "nas", "disk", "ack", "k8s":
 		return "other"
 	default:
@@ -928,6 +930,106 @@ func scanAliyunDomains(account CloudAccount, accessKey, secretKey string) ([]Clo
 	return result, warnings
 }
 
+// scanAliyunSSLCertificates 扫描阿里云数字证书管理服务 (CAS) 中的 SSL 证书与准确到期时间
+func scanAliyunSSLCertificates(account CloudAccount, accessKey, secretKey string) ([]CloudResource, []string) {
+	var warnings []string
+	certMap := make(map[string]CloudResource)
+
+	for _, orderType := range []string{"CERT", "UPLOAD"} {
+		for page := 1; page <= 5; page++ {
+			body, _, err := callAliyunRPC("cas.aliyuncs.com", "2020-04-07", "ListUserCertificateOrder", accessKey, secretKey, map[string]string{
+				"OrderType":   orderType,
+				"CurrentPage": strconv.Itoa(page),
+				"ShowSize":    "100",
+			})
+			if err != nil {
+				if isPermissionError(err) {
+					warnings = append(warnings, "SSL 证书服务(CAS)无只读权限，已跳过")
+				}
+				break
+			}
+			var resp struct {
+				TotalCount           int `json:"TotalCount"`
+				CertificateOrderList []struct {
+					CertificateId int64  `json:"CertificateId"`
+					InstanceId    string `json:"InstanceId"`
+					Name          string `json:"Name"`
+					CommonName    string `json:"CommonName"`
+					Sans          string `json:"Sans"`
+					Issuer        string `json:"Issuer"`
+					CertType      string `json:"CertType"`
+					Status        string `json:"Status"`
+					StartDate     string `json:"StartDate"`
+					EndDate       string `json:"EndDate"`
+					CertStartTime int64  `json:"CertStartTime"`
+					CertEndTime   int64  `json:"CertEndTime"`
+				} `json:"CertificateOrderList"`
+			}
+			if json.Unmarshal(body, &resp) != nil {
+				break
+			}
+			for _, item := range resp.CertificateOrderList {
+				resID := item.InstanceId
+				if resID == "" && item.CertificateId > 0 {
+					resID = fmt.Sprintf("ssl:%d", item.CertificateId)
+				}
+				if resID == "" {
+					resID = "ssl:" + firstNonEmpty(item.CommonName, item.Name)
+				}
+				var expAt *time.Time
+				if item.CertEndTime > 0 {
+					t := time.UnixMilli(item.CertEndTime)
+					expAt = &t
+				} else if item.EndDate != "" {
+					expAt = parseCloudTime(item.EndDate)
+				}
+				var startAt *time.Time
+				if item.CertStartTime > 0 {
+					t := time.UnixMilli(item.CertStartTime)
+					startAt = &t
+				} else if item.StartDate != "" {
+					startAt = parseCloudTime(item.StartDate)
+				}
+				displayName := firstNonEmpty(item.CommonName, item.Name, resID)
+				status := firstNonEmpty(item.Status, "ISSUED")
+				if strings.EqualFold(status, "ISSUED") || strings.EqualFold(status, "normal") {
+					status = "Running"
+				}
+				spec := strings.TrimSpace(strings.Join([]string{item.CertType, item.Issuer}, " · "))
+				if spec == "" || spec == "·" {
+					spec = "SSL 证书"
+				}
+				certMap[resID] = CloudResource{
+					AccountID:   account.ID,
+					Provider:    "aliyun",
+					ResourceID:  resID,
+					Name:        displayName,
+					Type:        "ssl",
+					Category:    "ssl",
+					Region:      "global",
+					IP:          displayName,
+					Endpoint:    firstNonEmpty(item.Sans, displayName),
+					Status:      status,
+					Spec:        spec,
+					OSOrEngine:  firstNonEmpty(item.Issuer, orderType),
+					ChargeType:  "SSL",
+					CreatedTime: startAt,
+					ExpiredAt:   expAt,
+				}
+			}
+			if len(resp.CertificateOrderList) < 100 {
+				break
+			}
+		}
+	}
+
+	result := make([]CloudResource, 0, len(certMap))
+	for _, r := range certMap {
+		result = append(result, r)
+	}
+	return result, warnings
+}
+
 func syncAliyunAccount(account CloudAccount, accessKey, secretKey string, scanAllRegions bool) (*CloudSyncResult, error) {
 	regions, err := listAliyunRegions(accessKey, secretKey)
 	if err != nil {
@@ -975,8 +1077,8 @@ func syncAliyunAccount(account CloudAccount, accessKey, secretKey string, scanAl
 
 	var wg sync.WaitGroup
 
-	// 1. 全局资源并发扫描：OSS、域名(Domain + AliDNS)
-	wg.Add(2)
+	// 1. 全局资源并发扫描：OSS、域名(Domain + AliDNS)、SSL证书(CAS)
+	wg.Add(3)
 	go func() {
 		defer wg.Done()
 		items, err := scanAliyunOSS(account, accessKey, secretKey)
@@ -993,6 +1095,14 @@ func syncAliyunAccount(account CloudAccount, accessKey, secretKey string, scanAl
 	go func() {
 		defer wg.Done()
 		items, warns := scanAliyunDomains(account, accessKey, secretKey)
+		addResources(items)
+		for _, w := range warns {
+			addWarning(w)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		items, warns := scanAliyunSSLCertificates(account, accessKey, secretKey)
 		addResources(items)
 		for _, w := range warns {
 			addWarning(w)

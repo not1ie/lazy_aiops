@@ -198,6 +198,17 @@
               <div class="tile-value">{{ resourceSummary.by_category.slb || 0 }}</div>
             </div>
             <div
+              class="stat-tile"
+              :class="{ active: resourceFilters.category === 'ssl' }"
+              @click="selectCategoryCard('ssl')"
+            >
+              <div class="tile-top">
+                <span class="tile-dot dot-emerald"></span>
+                <span class="tile-label">SSL 证书</span>
+              </div>
+              <div class="tile-value">{{ resourceSummary.by_category.ssl || 0 }}</div>
+            </div>
+            <div
               v-if="(resourceSummary.by_category.other || 0) > 0"
               class="stat-tile"
               :class="{ active: resourceFilters.category === 'other' }"
@@ -386,15 +397,33 @@
                 </template>
               </el-table-column>
 
-              <el-table-column label="操作" width="152" fixed="right" align="center" class-name="action-col-cell">
+              <el-table-column label="操作" width="206" fixed="right" align="center" class-name="action-col-cell">
                 <template #default="{ row }">
                   <div class="row-actions">
+                    <button
+                      v-if="(row.category || row.type) === 'domain'"
+                      type="button"
+                      class="tbl-action is-ssh"
+                      @click="openInspectDrawer('dns', row)"
+                    >解析</button>
                     <button
                       v-if="(row.category || row.type) === 'ecs' && findAdoptedHost(row)"
                       type="button"
                       class="tbl-action is-ssh"
                       @click="openCloudWebSSH(row)"
                     >直连</button>
+                    <button
+                      v-if="(row.category || row.type) === 'ecs'"
+                      type="button"
+                      class="tbl-action is-edit"
+                      @click="openInspectDrawer('sg', row)"
+                    >安全组</button>
+                    <button
+                      v-if="(row.category || row.type) === 'slb'"
+                      type="button"
+                      class="tbl-action is-ssh"
+                      @click="openInspectDrawer('slb', row)"
+                    >后端</button>
                     <button type="button" class="tbl-action is-edit" @click="openEdit('resources', row)">编辑</button>
                     <button type="button" class="tbl-action is-del" @click="handleDelete('resources', row)">删除</button>
                   </div>
@@ -476,6 +505,100 @@
                 </div>
               </div>
             </div>
+          </div>
+        </el-tab-pane>
+
+        <!-- 账单与余额分析 Tab -->
+        <el-tab-pane label="账单与余额分析" name="billing">
+          <div class="tab-panel-stage" v-loading="loadingBilling">
+            <div class="project-toolbar">
+              <div class="project-toolbar-left">
+                <span class="muted-cell">
+                  账期 {{ billingData.current_cycle || '-' }} · 实时对接阿里云 BSS 账户余额与月度账单（若未授 BSS 权限则自动按 CMDB 规格估算并标注）
+                </span>
+              </div>
+              <div class="project-toolbar-right">
+                <el-button type="primary" plain size="small" icon="Refresh" :loading="loadingBilling" @click="fetchBillingAnalysis">
+                  刷新账单与余额
+                </el-button>
+              </div>
+            </div>
+
+            <div class="billing-kpi-grid">
+              <div class="billing-kpi-card">
+                <div class="bk-label">云账号总可用余额</div>
+                <div class="bk-value">¥ {{ formatMoney(billingData.total_balance) }}</div>
+                <div class="bk-sub">已对接官方 BSS 账号 {{ billingData.official_accounts || 0 }} / {{ billingData.total_accounts || 0 }}</div>
+              </div>
+              <div class="billing-kpi-card">
+                <div class="bk-label">本月消费 ({{ billingData.current_cycle || '-' }})</div>
+                <div class="bk-value is-blue">¥ {{ formatMoney(billingData.current_month_total) }}</div>
+                <div class="bk-sub">
+                  较上月
+                  <span :class="(billingData.mom_pct || 0) > 0 ? 'mom-up' : 'mom-down'">
+                    {{ (billingData.mom_pct || 0) > 0 ? '+' : '' }}{{ billingData.mom_pct || 0 }}%
+                  </span>
+                </div>
+              </div>
+              <div class="billing-kpi-card">
+                <div class="bk-label">上月消费 ({{ billingData.last_cycle || '-' }})</div>
+                <div class="bk-value">¥ {{ formatMoney(billingData.last_month_total) }}</div>
+                <div class="bk-sub">历史月度基准对比</div>
+              </div>
+              <div class="billing-kpi-card">
+                <div class="bk-label">未来 30 天续费预算预估</div>
+                <div class="bk-value is-amber">¥ {{ formatMoney(billingData.renewal_30d_estimate) }}</div>
+                <div class="bk-sub">涉及临期 / 已过期资产 {{ billingData.expiring_30_total || 0 }} 项</div>
+              </div>
+            </div>
+
+            <el-table :data="billingData.accounts || []" stripe border style="width: 100%; margin-top: 14px;">
+              <el-table-column label="云账号" min-width="200">
+                <template #default="{ row }">
+                  <div class="spec-main">{{ row.account_name }}</div>
+                  <div class="spec-sub">{{ providerMap[row.provider] || row.provider }} · 资产 {{ row.resource_count }} 项</div>
+                </template>
+              </el-table-column>
+              <el-table-column label="数据来源" width="132" align="center">
+                <template #default="{ row }">
+                  <el-tag v-if="row.billing_source === 'official_bss'" type="success" size="small" effect="light">官方 BSS</el-tag>
+                  <el-tag v-else type="info" size="small" effect="plain">规格估算</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="账户可用余额" width="145" align="right">
+                <template #default="{ row }">
+                  <template v-if="row.balance_supported">
+                    <div class="mono-num">¥ {{ formatMoney(row.available_amount) }}</div>
+                    <div class="spec-sub">现金 ¥{{ formatMoney(row.available_cash_amount) }}</div>
+                  </template>
+                  <span v-else class="muted-cell">需 BSS 权限</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="本月 / 上月消费" width="160" align="right">
+                <template #default="{ row }">
+                  <div class="mono-num">¥ {{ formatMoney(row.current_month_spend) }}</div>
+                  <div class="spec-sub">上月 ¥{{ formatMoney(row.last_month_spend) }}</div>
+                </template>
+              </el-table-column>
+              <el-table-column label="30天续费预估" width="135" align="right">
+                <template #default="{ row }">
+                  <div class="mono-num" :style="{ color: row.expiring_30_count + row.expired_count > 0 ? '#d97706' : '' }">
+                    ¥ {{ formatMoney(row.renewal_30d_estimate) }}
+                  </div>
+                  <div class="spec-sub">临期 {{ row.expiring_30_count + row.expired_count }} 项</div>
+                </template>
+              </el-table-column>
+              <el-table-column label="产品消费明细 / 说明" min-width="240">
+                <template #default="{ row }">
+                  <div class="billing-prod-chips">
+                    <span v-for="(val, prod) in topProducts(row.product_breakdown)" :key="prod" class="prod-chip">
+                      {{ prod }}: ¥{{ formatMoney(val) }}
+                    </span>
+                  </div>
+                  <div v-if="row.bss_hint" class="bss-hint-line">{{ row.bss_hint }}</div>
+                </template>
+              </el-table-column>
+            </el-table>
           </div>
         </el-tab-pane>
       </el-tabs>
@@ -878,6 +1001,33 @@
             <el-button v-else size="small" type="primary" plain @click="copyQuickConn(detailResource, 'endpoint')">
               复制连接串 / 地址
             </el-button>
+            <el-button
+              v-if="(detailResource.category || detailResource.type) === 'domain'"
+              size="small"
+              type="primary"
+              icon="Link"
+              @click="openInspectDrawer('dns', detailResource)"
+            >
+              解析记录管理
+            </el-button>
+            <el-button
+              v-if="(detailResource.category || detailResource.type) === 'ecs'"
+              size="small"
+              plain
+              icon="Lock"
+              @click="openInspectDrawer('sg', detailResource)"
+            >
+              安全组规则
+            </el-button>
+            <el-button
+              v-if="(detailResource.category || detailResource.type) === 'slb'"
+              size="small"
+              type="primary"
+              icon="Share"
+              @click="openInspectDrawer('slb', detailResource)"
+            >
+              监听与后端 ECS
+            </el-button>
             <el-button v-if="(detailResource.category || detailResource.type) === 'ecs'" size="small" type="success" plain @click="openAdoptDialog([detailResource])">
               {{ findAdoptedHost(detailResource) ? '免密 SSH 配置' : '一键纳管 + 免密' }}
             </el-button>
@@ -1141,6 +1291,196 @@
       :host-info="activeTerminalHost"
     />
 
+    <!-- 深度实时洞察抽屉：域名解析记录 / ECS 安全组高危审计 / SLB 监听与后端 -->
+    <el-drawer
+      v-model="inspectDrawerVisible"
+      :title="inspectDrawerTitle"
+      size="780px"
+      append-to-body
+    >
+      <div v-loading="inspectLoading" class="inspect-drawer-body">
+        <!-- 1. 域名解析记录与资产自动反查 -->
+        <template v-if="inspectMode === 'dns'">
+          <div class="inspect-summary-bar">
+            <div class="isb-left">
+              <span class="isb-title">{{ dnsMeta.domain_name || inspectTarget?.name }}</span>
+              <span v-if="dnsMeta.expired_at" class="expire-pill" :class="`exp-${dnsMeta.expire_status || 'none'}`">
+                到期 {{ formatDate(dnsMeta.expired_at) }}
+              </span>
+              <el-tag size="small" effect="plain">共 {{ dnsRecords.length }} 条解析</el-tag>
+              <el-tag size="small" type="success" effect="light">已关联站内资产 {{ dnsMeta.matched_count || 0 }} 条</el-tag>
+            </div>
+            <div class="isb-right">
+              <el-input v-model="dnsKeyword" size="small" placeholder="搜索主机记录 / IP / CNAME" clearable style="width: 190px;" />
+              <el-button size="small" type="primary" icon="Plus" @click="openDnsForm(null)">新增解析</el-button>
+              <el-button size="small" plain icon="Refresh" @click="loadInspectData">刷新</el-button>
+            </div>
+          </div>
+
+          <el-table :data="filteredDnsRecords" size="small" border max-height="560">
+            <el-table-column label="主机记录 (RR)" min-width="130">
+              <template #default="{ row }">
+                <div class="spec-main">{{ row.rr }}</div>
+                <div class="spec-sub">{{ row.full_domain }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column prop="type" label="类型" width="76" align="center">
+              <template #default="{ row }">
+                <el-tag size="small" effect="plain">{{ row.type }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="记录值" min-width="165" show-overflow-tooltip>
+              <template #default="{ row }">
+                <span class="mono-text">{{ row.value }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="自动反查关联资产" min-width="165">
+              <template #default="{ row }">
+                <div v-if="row.matched_asset" class="matched-asset-chip">
+                  <span class="ma-cat">{{ String(row.matched_asset.category || '').toUpperCase() }}</span>
+                  <span class="ma-name">{{ row.matched_asset.name }}</span>
+                  <span v-if="row.matched_asset.project" class="ma-proj">{{ row.matched_asset.project }}</span>
+                </div>
+                <span v-else class="muted-cell">外部地址</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="ttl" label="TTL" width="64" align="center" />
+            <el-table-column label="状态" width="72" align="center">
+              <template #default="{ row }">
+                <el-tag :type="row.status === 'ENABLE' ? 'success' : 'info'" size="small" effect="light">
+                  {{ row.status === 'ENABLE' ? '启用' : '暂停' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="144" fixed="right" align="center">
+              <template #default="{ row }">
+                <div class="row-actions">
+                  <button type="button" class="tbl-action is-edit" @click="openDnsForm(row)">改</button>
+                  <button type="button" class="tbl-action is-ssh" @click="toggleDnsStatus(row)">
+                    {{ row.status === 'ENABLE' ? '停' : '启' }}
+                  </button>
+                  <button type="button" class="tbl-action is-del" @click="deleteDnsRecord(row)">删</button>
+                </div>
+              </template>
+            </el-table-column>
+          </el-table>
+        </template>
+
+        <!-- 2. ECS 安全组入站规则与高危审计 -->
+        <template v-else-if="inspectMode === 'sg'">
+          <div class="inspect-summary-bar">
+            <div class="isb-left">
+              <span class="isb-title">{{ inspectTarget?.name }} ({{ inspectTarget?.public_ip || inspectTarget?.private_ip }})</span>
+              <el-tag size="small" effect="plain">安全组 {{ (sgData.sg_ids || []).length }} 个</el-tag>
+              <el-tag :type="(sgData.high_risk_count || 0) > 0 ? 'danger' : 'success'" size="small" effect="light">
+                高危暴露规则 {{ sgData.high_risk_count || 0 }} 条
+              </el-tag>
+            </div>
+            <el-button size="small" plain icon="Refresh" @click="loadInspectData">刷新</el-button>
+          </div>
+
+          <el-table :data="sgData.rules || []" size="small" border max-height="560">
+            <el-table-column label="风险" width="76" align="center">
+              <template #default="{ row }">
+                <el-tag :type="row.risk_level === 'high' ? 'danger' : row.risk_level === 'medium' ? 'warning' : 'success'" size="small" effect="light">
+                  {{ row.risk_level === 'high' ? '高危' : row.risk_level === 'medium' ? '关注' : '正常' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="协议 / 端口" width="120">
+              <template #default="{ row }">
+                <span class="mono-text">{{ row.ip_protocol }} {{ row.port_range }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="source_cidr_ip" label="授权源 CIDR" width="135">
+              <template #default="{ row }">
+                <span class="mono-text">{{ row.source_cidr_ip || '-' }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="policy" label="策略" width="72" align="center" />
+            <el-table-column label="风险说明 / 备注" min-width="220">
+              <template #default="{ row }">
+                <div v-if="row.risk_reason" style="color: #dc2626; font-size: 12px;">{{ row.risk_reason }}</div>
+                <div class="spec-sub">{{ row.description || row.security_group_name }}</div>
+              </template>
+            </el-table-column>
+          </el-table>
+        </template>
+
+        <!-- 3. SLB 监听端口与后端挂载 ECS -->
+        <template v-else-if="inspectMode === 'slb'">
+          <div class="inspect-summary-bar">
+            <div class="isb-left">
+              <span class="isb-title">{{ slbData.name || inspectTarget?.name }}</span>
+              <span class="mono-text">{{ slbData.address || inspectTarget?.ip }}</span>
+              <el-tag size="small" effect="plain">监听 {{ (slbData.listeners || []).length }} 个</el-tag>
+              <el-tag size="small" type="primary" effect="light">后端 ECS {{ (slbData.backends || []).length }} 台</el-tag>
+            </div>
+            <el-button size="small" plain icon="Refresh" @click="loadInspectData">刷新</el-button>
+          </div>
+
+          <div v-if="(slbData.listeners || []).length > 0" class="slb-listener-strip">
+            <span v-for="(l, idx) in slbData.listeners" :key="idx" class="listener-chip">
+              {{ l.protocol }} : {{ l.port }}
+            </span>
+          </div>
+
+          <el-table :data="slbData.backends || []" size="small" border max-height="500" style="margin-top: 12px;">
+            <el-table-column label="后端 ECS 实例" min-width="180">
+              <template #default="{ row }">
+                <div class="spec-main">{{ row.ecs_name || row.server_id }}</div>
+                <div class="spec-sub">{{ row.server_id }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="IP 地址" min-width="150">
+              <template #default="{ row }">
+                <div v-if="row.public_ip" class="mono-text">公 {{ row.public_ip }}</div>
+                <div v-if="row.private_ip" class="mono-text">内 {{ row.private_ip }}</div>
+                <span v-if="!row.public_ip && !row.private_ip" class="muted-cell">-</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="weight" label="权重" width="76" align="center" />
+            <el-table-column label="健康状态" width="96" align="center">
+              <template #default="{ row }">
+                <el-tag :type="row.health_status === 'normal' ? 'success' : 'danger'" size="small" effect="light">
+                  {{ row.health_status || 'normal' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="project" label="所属项目" min-width="120" />
+          </el-table>
+        </template>
+      </div>
+    </el-drawer>
+
+    <!-- 新增 / 修改 DNS 解析记录弹窗 -->
+    <el-dialog append-to-body v-model="dnsFormVisible" :title="dnsForm.record_id ? '修改解析记录' : '新增解析记录'" width="480px">
+      <el-form :model="dnsForm" label-width="88px">
+        <el-form-item label="主机记录" required>
+          <el-input v-model="dnsForm.rr" placeholder="如 www / api / @ / *" />
+        </el-form-item>
+        <el-form-item label="记录类型" required>
+          <el-select v-model="dnsForm.type" style="width: 100%">
+            <el-option label="A (IPv4 地址)" value="A" />
+            <el-option label="CNAME (域名别名)" value="CNAME" />
+            <el-option label="AAAA (IPv6 地址)" value="AAAA" />
+            <el-option label="TXT (文本验证)" value="TXT" />
+            <el-option label="MX (邮件交换)" value="MX" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="记录值" required>
+          <el-input v-model="dnsForm.value" placeholder="如 121.40.187.202 或目标域名" />
+        </el-form-item>
+        <el-form-item label="TTL (秒)">
+          <el-input-number v-model="dnsForm.ttl" :min="60" :max="86400" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dnsFormVisible = false">取消</el-button>
+        <el-button type="primary" :loading="dnsSaving" @click="submitDnsForm">确定</el-button>
+      </template>
+    </el-dialog>
+
     <!-- Feature 2: 到期预警推送预览弹窗 -->
     <el-dialog append-to-body v-model="notifyDialogVisible" title="云资产到期预警推送（钉钉 / 飞书 / 企微）" width="660px">
       <el-alert
@@ -1185,6 +1525,7 @@ const categoryMap = {
   domain: '域名',
   redis: 'Redis',
   slb: 'SLB',
+  ssl: 'SSL 证书',
   vpc: 'VPC',
   other: '其他'
 }
@@ -1205,11 +1546,43 @@ const totalResources = ref(0)
 
 const resourceSummary = reactive({
   total: 0,
-  by_category: { ecs: 0, rds: 0, oss: 0, domain: 0, redis: 0, slb: 0, other: 0 },
+  by_category: { ecs: 0, rds: 0, oss: 0, domain: 0, redis: 0, slb: 0, ssl: 0, other: 0 },
   expired_count: 0,
   expiring_7_count: 0,
   expiring_30_count: 0,
   alert_count: 0
+})
+
+// 深度洞察（域名解析 / 安全组 / SLB）与账单分析状态
+const inspectDrawerVisible = ref(false)
+const inspectMode = ref('dns') // dns | sg | slb
+const inspectTarget = ref(null)
+const inspectLoading = ref(false)
+const dnsMeta = ref({})
+const dnsRecords = ref([])
+const dnsKeyword = ref('')
+const dnsFormVisible = ref(false)
+const dnsSaving = ref(false)
+const dnsForm = reactive({ record_id: '', rr: '', type: 'A', value: '', ttl: 600 })
+const sgData = ref({ sg_ids: [], rules: [], high_risk_count: 0 })
+const slbData = ref({ listeners: [], backends: [] })
+
+const loadingBilling = ref(false)
+const billingData = ref({ accounts: [], product_breakdown: {} })
+
+const inspectDrawerTitle = computed(() => {
+  const name = inspectTarget.value?.name || ''
+  if (inspectMode.value === 'dns') return `域名解析记录 · ${name}`
+  if (inspectMode.value === 'sg') return `ECS 安全组规则审计 · ${name}`
+  return `SLB 监听与后端 ECS · ${name}`
+})
+
+const filteredDnsRecords = computed(() => {
+  const kw = dnsKeyword.value.trim().toLowerCase()
+  if (!kw) return dnsRecords.value
+  return dnsRecords.value.filter((r) =>
+    `${r.rr} ${r.full_domain} ${r.type} ${r.value} ${r.matched_asset?.name || ''} ${r.matched_asset?.project || ''}`.toLowerCase().includes(kw)
+  )
 })
 
 const resourceFilters = reactive({
@@ -2741,11 +3114,130 @@ const sendNotifyNow = async () => {
   }
 }
 
+const formatMoney = (v) => {
+  const n = Number(v || 0)
+  return Number.isNaN(n) ? '0.00' : n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+const topProducts = (mapObj) => {
+  if (!mapObj || typeof mapObj !== 'object') return {}
+  const entries = Object.entries(mapObj).sort((a, b) => Number(b[1]) - Number(a[1])).slice(0, 5)
+  return Object.fromEntries(entries)
+}
+
+const fetchBillingAnalysis = async () => {
+  loadingBilling.value = true
+  try {
+    const res = await axios.get('/api/v1/cmdb/cloud/billing-analysis', { headers: headers(), timeout: 30000 })
+    if (res.data?.code === 0 && res.data.data) {
+      billingData.value = res.data.data
+    }
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e, '获取云账号账单分析失败'))
+  } finally {
+    loadingBilling.value = false
+  }
+}
+
+const openInspectDrawer = async (mode, row) => {
+  inspectMode.value = mode
+  inspectTarget.value = row
+  dnsKeyword.value = ''
+  inspectDrawerVisible.value = true
+  await loadInspectData()
+}
+
+const loadInspectData = async () => {
+  if (!inspectTarget.value?.id) return
+  inspectLoading.value = true
+  try {
+    const id = inspectTarget.value.id
+    if (inspectMode.value === 'dns') {
+      const res = await axios.get(`/api/v1/cmdb/cloud/resources/${id}/dns-records`, { headers: headers(), timeout: 25000 })
+      if (res.data?.code === 0 && res.data.data) {
+        dnsMeta.value = res.data.data
+        dnsRecords.value = res.data.data.records || []
+      }
+    } else if (inspectMode.value === 'sg') {
+      const res = await axios.get(`/api/v1/cmdb/cloud/resources/${id}/security-groups`, { headers: headers(), timeout: 25000 })
+      if (res.data?.code === 0 && res.data.data) {
+        sgData.value = res.data.data
+      }
+    } else if (inspectMode.value === 'slb') {
+      const res = await axios.get(`/api/v1/cmdb/cloud/resources/${id}/slb-detail`, { headers: headers(), timeout: 25000 })
+      if (res.data?.code === 0 && res.data.data) {
+        slbData.value = res.data.data
+      }
+    }
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e, '拉取云资源实时配置失败'))
+  } finally {
+    inspectLoading.value = false
+  }
+}
+
+const openDnsForm = (row) => {
+  if (row) {
+    Object.assign(dnsForm, { record_id: row.record_id, rr: row.rr, type: row.type, value: row.value, ttl: row.ttl || 600 })
+  } else {
+    Object.assign(dnsForm, { record_id: '', rr: '', type: 'A', value: '', ttl: 600 })
+  }
+  dnsFormVisible.value = true
+}
+
+const submitDnsForm = async () => {
+  if (!dnsForm.rr.trim() || !dnsForm.value.trim()) {
+    ElMessage.warning('请填写主机记录和记录值')
+    return
+  }
+  dnsSaving.value = true
+  try {
+    const id = inspectTarget.value.id
+    if (dnsForm.record_id) {
+      await axios.put(`/api/v1/cmdb/cloud/resources/${id}/dns-records/${dnsForm.record_id}`, dnsForm, { headers: headers() })
+      ElMessage.success('解析记录已更新')
+    } else {
+      await axios.post(`/api/v1/cmdb/cloud/resources/${id}/dns-records`, dnsForm, { headers: headers() })
+      ElMessage.success('解析记录已新增')
+    }
+    dnsFormVisible.value = false
+    await loadInspectData()
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e, '保存解析记录失败'))
+  } finally {
+    dnsSaving.value = false
+  }
+}
+
+const toggleDnsStatus = async (row) => {
+  const nextStatus = row.status === 'ENABLE' ? 'Disable' : 'Enable'
+  try {
+    await axios.patch(`/api/v1/cmdb/cloud/resources/${inspectTarget.value.id}/dns-records/${row.record_id}/status`, { status: nextStatus }, { headers: headers() })
+    ElMessage.success(`已${nextStatus === 'Enable' ? '启用' : '暂停'}解析记录`)
+    await loadInspectData()
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e, '切换解析状态失败'))
+  }
+}
+
+const deleteDnsRecord = async (row) => {
+  try {
+    await ElMessageBox.confirm(`确认删除解析记录 ${row.full_domain} (${row.type} -> ${row.value})？`, '删除确认', { type: 'warning' })
+    await axios.delete(`/api/v1/cmdb/cloud/resources/${inspectTarget.value.id}/dns-records/${row.record_id}`, { headers: headers() })
+    ElMessage.success('解析记录已删除')
+    await loadInspectData()
+  } catch (e) {
+    if (e !== 'cancel' && e !== 'close') ElMessage.error(getErrorMessage(e, '删除失败'))
+  }
+}
+
 watch(activeTab, (val) => {
   if (val === 'accounts') {
     fetchAccounts()
   } else if (val === 'projects') {
     fetchProjects()
+  } else if (val === 'billing') {
+    fetchBillingAnalysis()
   } else {
     fetchResources()
   }
@@ -2753,11 +3245,13 @@ watch(activeTab, (val) => {
 
 const runSilentHotRefresh = () => {
   if (!autoRefreshEnabled.value) return
-  if (editingRemarkId.value || dialogVisible.value || importVisible.value || batchSyncing.value || detailDrawerVisible.value || adoptDialogVisible.value || notifyDialogVisible.value || terminalDrawerVisible.value) return
+  if (editingRemarkId.value || dialogVisible.value || importVisible.value || batchSyncing.value || detailDrawerVisible.value || adoptDialogVisible.value || notifyDialogVisible.value || terminalDrawerVisible.value || inspectDrawerVisible.value) return
   if (activeTab.value === 'accounts') {
     fetchAccounts(true)
   } else if (activeTab.value === 'projects') {
     fetchProjects()
+  } else if (activeTab.value === 'billing') {
+    return
   } else {
     fetchResources(true)
   }
@@ -2765,7 +3259,7 @@ const runSilentHotRefresh = () => {
 
 onMounted(async () => {
   const qTab = String(route.query?.tab || '')
-  if (qTab === 'resources' || qTab === 'projects' || qTab === 'accounts') {
+  if (qTab === 'resources' || qTab === 'projects' || qTab === 'accounts' || qTab === 'billing') {
     activeTab.value = qTab
   }
   if (route.query?.expire) {
@@ -3409,6 +3903,49 @@ onUnmounted(() => {
   line-height: 1.4;
   color: var(--el-text-color-secondary);
 }
+
+.billing-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.billing-kpi-card {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.bk-label { font-size: 12px; color: #64748b; font-weight: 500; }
+.bk-value { font-size: 22px; font-weight: 600; color: #09090b; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.bk-value.is-blue { color: #2563eb; }
+.bk-value.is-amber { color: #d97706; }
+.bk-sub { font-size: 11.5px; color: #94a3b8; margin-top: 4px; }
+.mom-up { color: #dc2626; font-weight: 600; }
+.mom-down { color: #059669; font-weight: 600; }
+.mono-num { font-family: var(--font-mono); font-weight: 600; font-size: 13px; color: #09090b; }
+.billing-prod-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.prod-chip { font-size: 11px; padding: 2px 7px; border-radius: 6px; background: #f8fafc; border: 1px solid #e2e8f0; color: #334155; font-family: var(--font-mono); }
+.bss-hint-line { margin-top: 4px; font-size: 11px; color: #b45309; }
+
+.inspect-drawer-body { display: flex; flex-direction: column; gap: 12px; }
+.inspect-summary-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+.isb-left, .isb-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.isb-title { font-weight: 600; font-size: 14px; color: #09090b; }
+.matched-asset-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; padding: 2px 7px; border-radius: 6px; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+.ma-cat { font-weight: 700; font-size: 10px; }
+.ma-proj { color: #047857; font-size: 11px; }
+.slb-listener-strip { display: flex; gap: 8px; flex-wrap: wrap; }
+.listener-chip { font-family: var(--font-mono); font-size: 12px; padding: 4px 10px; border-radius: 6px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; font-weight: 600; }
 
 @media (max-width: 1180px) {
   .page-card :deep(.el-card__header) { padding: 14px 16px 12px; }

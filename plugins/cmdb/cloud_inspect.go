@@ -1,0 +1,926 @@
+package cmdb
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gin-gonic/gin"
+)
+
+// CloudDNSRecordItem 阿里云解析记录 + CMDB 资产自动反查匹配
+type CloudDNSRecordItem struct {
+	RecordID     string             `json:"record_id"`
+	DomainName   string             `json:"domain_name"`
+	RR           string             `json:"rr"`
+	FullDomain   string             `json:"full_domain"`
+	Type         string             `json:"type"`
+	Value        string             `json:"value"`
+	TTL          int                `json:"ttl"`
+	Line         string             `json:"line"`
+	Status       string             `json:"status"` // ENABLE | DISABLE
+	Priority     int                `json:"priority,omitempty"`
+	Remark       string             `json:"remark,omitempty"`
+	MatchedAsset *MatchedAssetBrief `json:"matched_asset,omitempty"`
+}
+
+// MatchedAssetBrief 反查命中的 CMDB 资产摘要
+type MatchedAssetBrief struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Category string `json:"category"`
+	IP       string `json:"ip"`
+	Project  string `json:"project,omitempty"`
+}
+
+// CloudSGRuleItem 安全组规则及风险分级
+type CloudSGRuleItem struct {
+	SecurityGroupID   string `json:"security_group_id"`
+	SecurityGroupName string `json:"security_group_name"`
+	Direction         string `json:"direction"` // ingress | egress
+	IpProtocol        string `json:"ip_protocol"`
+	PortRange         string `json:"port_range"`
+	SourceCidrIp      string `json:"source_cidr_ip"`
+	Policy            string `json:"policy"`
+	Priority          string `json:"priority"`
+	Description       string `json:"description"`
+	RiskLevel         string `json:"risk_level"` // high | medium | low
+	RiskReason        string `json:"risk_reason,omitempty"`
+}
+
+func evaluateSGRuleRisk(direction, policy, proto, portRange, cidr string) (string, string) {
+	if !strings.EqualFold(direction, "ingress") || !strings.EqualFold(policy, "accept") {
+		return "low", ""
+	}
+	c := strings.TrimSpace(cidr)
+	if c != "0.0.0.0/0" && c != "::/0" {
+		return "low", ""
+	}
+	pr := strings.TrimSpace(portRange)
+	pLow := strings.ToLower(strings.TrimSpace(proto))
+	if pr == "-1/-1" || pLow == "all" {
+		return "high", "对全网 0.0.0.0/0 开放全部端口/协议"
+	}
+	parts := strings.Split(pr, "/")
+	startPort, _ := strconv.Atoi(parts[0])
+	endPort := startPort
+	if len(parts) > 1 {
+		if e, err := strconv.Atoi(parts[1]); err == nil {
+			endPort = e
+		}
+	}
+	sensitive := []struct {
+		port int
+		name string
+	}{
+		{22, "SSH(22)"},
+		{3306, "MySQL(3306)"},
+		{6379, "Redis(6379)"},
+		{5432, "PostgreSQL(5432)"},
+		{27017, "MongoDB(27017)"},
+		{9200, "Elasticsearch(9200)"},
+		{3389, "RDP(3389)"},
+		{2375, "Docker Remote(2375)"},
+	}
+	for _, s := range sensitive {
+		if startPort > 0 && s.port >= startPort && s.port <= endPort {
+			return "high", fmt.Sprintf("对全网 0.0.0.0/0 暴露高危端口 %s", s.name)
+		}
+	}
+	if (startPort == 80 && endPort == 80) || (startPort == 443 && endPort == 443) {
+		return "low", ""
+	}
+	return "medium", fmt.Sprintf("对全网 0.0.0.0/0 开放非标准端口 %s", pr)
+}
+
+func (h *HostHandler) loadCloudResourceWithAKSK(c *gin.Context) (*CloudResource, string, string, bool) {
+	id := c.Param("id")
+	var resource CloudResource
+	if err := h.db.Preload("Account").First(&resource, "id = ?", id).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"code": 404, "message": "云资源不存在"})
+		return nil, "", "", false
+	}
+	fillCloudResourceMeta(&resource)
+	if resource.Account == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "未关联有效云账号"})
+		return nil, "", "", false
+	}
+	if !strings.EqualFold(resource.Account.Provider, "aliyun") {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "目前仅支持阿里云账号实时查询"})
+		return nil, "", "", false
+	}
+	ak, sk := h.resolveCloudCredentials(resource.Account)
+	if ak == "" || sk == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "云账号 AK/SK 凭证缺失"})
+		return nil, "", "", false
+	}
+	return &resource, ak, sk, true
+}
+
+// ListCloudDomainRecords 实时读取阿里云域名解析记录并自动反查匹配 CMDB ECS/SLB/OSS/RDS 资产
+func (h *HostHandler) ListCloudDomainRecords(c *gin.Context) {
+	resource, ak, sk, ok := h.loadCloudResourceWithAKSK(c)
+	if !ok {
+		return
+	}
+	domainName := firstNonEmpty(resource.Name, resource.Endpoint)
+	if domainName == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "域名名称为空"})
+		return
+	}
+
+	// 建立资产反查索引（按公网 IP / 内网 IP / Endpoint）
+	assetIndex := make(map[string]MatchedAssetBrief)
+	var allRes []CloudResource
+	_ = h.db.Find(&allRes).Error
+	for i := range allRes {
+		r := &allRes[i]
+		fillCloudResourceMeta(r)
+		if r.Category == "domain" || r.Category == "ssl" {
+			continue
+		}
+		brief := MatchedAssetBrief{
+			ID:       r.ID,
+			Name:     firstNonEmpty(r.Name, r.ResourceID),
+			Category: r.Category,
+			IP:       firstNonEmpty(r.PublicIP, r.PrivateIP, r.Endpoint),
+			Project:  firstNonEmpty(r.Project, inferProjectFromText(r.Remark, r.Name)),
+		}
+		for _, k := range []string{r.PublicIP, r.PrivateIP, r.Endpoint, r.IP} {
+			key := strings.ToLower(strings.TrimSpace(strings.TrimSuffix(k, ".")))
+			if key != "" {
+				assetIndex[key] = brief
+			}
+		}
+	}
+
+	var records []CloudDNSRecordItem
+	for page := 1; page <= 5; page++ {
+		body, _, err := callAliyunRPC("alidns.aliyuncs.com", "2015-01-09", "DescribeDomainRecords", ak, sk, map[string]string{
+			"DomainName": domainName,
+			"PageNumber": strconv.Itoa(page),
+			"PageSize":   "500",
+		})
+		if err != nil {
+			if isPermissionError(err) {
+				c.JSON(http.StatusForbidden, gin.H{"code": 403, "message": "当前云账号 AK 缺少云解析 DNS 读取权限 (AliyunDNSReadOnlyAccess)"})
+				return
+			}
+			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "拉取域名解析记录失败: " + err.Error()})
+			return
+		}
+		var resp struct {
+			TotalCount    int `json:"TotalCount"`
+			DomainRecords struct {
+				Record []struct {
+					RecordId   string `json:"RecordId"`
+					DomainName string `json:"DomainName"`
+					RR         string `json:"RR"`
+					Type       string `json:"Type"`
+					Value      string `json:"Value"`
+					TTL        int    `json:"TTL"`
+					Line       string `json:"Line"`
+					Status     string `json:"Status"`
+					Priority   int    `json:"Priority"`
+					Remark     string `json:"Remark"`
+				} `json:"Record"`
+			} `json:"DomainRecords"`
+		}
+		if err := json.Unmarshal(body, &resp); err != nil {
+			break
+		}
+		for _, rec := range resp.DomainRecords.Record {
+			full := domainName
+			if rec.RR != "" && rec.RR != "@" {
+				full = rec.RR + "." + domainName
+			}
+			valKey := strings.ToLower(strings.TrimSpace(strings.TrimSuffix(rec.Value, ".")))
+			var matched *MatchedAssetBrief
+			if b, found := assetIndex[valKey]; found {
+				bCopy := b
+				matched = &bCopy
+			}
+			records = append(records, CloudDNSRecordItem{
+				RecordID:     rec.RecordId,
+				DomainName:   domainName,
+				RR:           rec.RR,
+				FullDomain:   full,
+				Type:         rec.Type,
+				Value:        rec.Value,
+				TTL:          rec.TTL,
+				Line:         rec.Line,
+				Status:       rec.Status,
+				Priority:     rec.Priority,
+				Remark:       rec.Remark,
+				MatchedAsset: matched,
+			})
+		}
+		if len(resp.DomainRecords.Record) < 500 || len(records) >= resp.TotalCount {
+			break
+		}
+	}
+
+	matchedCount := 0
+	for _, r := range records {
+		if r.MatchedAsset != nil {
+			matchedCount++
+		}
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"data": gin.H{
+			"domain_name":   domainName,
+			"expired_at":    resource.ExpiredAt,
+			"expire_days":   resource.ExpireDays,
+			"expire_status": resource.ExpireStatus,
+			"total":         len(records),
+			"matched_count": matchedCount,
+			"records":       records,
+		},
+	})
+}
+
+// CreateCloudDomainRecord 新增阿里云解析记录
+func (h *HostHandler) CreateCloudDomainRecord(c *gin.Context) {
+	resource, ak, sk, ok := h.loadCloudResourceWithAKSK(c)
+	if !ok {
+		return
+	}
+	var req struct {
+		RR       string `json:"rr" binding:"required"`
+		Type     string `json:"type" binding:"required"`
+		Value    string `json:"value" binding:"required"`
+		TTL      int    `json:"ttl"`
+		Line     string `json:"line"`
+		Priority int    `json:"priority"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "请完整填写主机记录、类型与记录值"})
+		return
+	}
+	if req.TTL <= 0 {
+		req.TTL = 600
+	}
+	params := map[string]string{
+		"DomainName": firstNonEmpty(resource.Name, resource.Endpoint),
+		"RR":         strings.TrimSpace(req.RR),
+		"Type":       strings.ToUpper(strings.TrimSpace(req.Type)),
+		"Value":      strings.TrimSpace(req.Value),
+		"TTL":        strconv.Itoa(req.TTL),
+	}
+	if strings.TrimSpace(req.Line) != "" {
+		params["Line"] = strings.TrimSpace(req.Line)
+	}
+	if strings.EqualFold(req.Type, "MX") && req.Priority > 0 {
+		params["Priority"] = strconv.Itoa(req.Priority)
+	}
+	_, _, err := callAliyunRPCPost("alidns.aliyuncs.com", "2015-01-09", "AddDomainRecord", ak, sk, params)
+	if err != nil {
+		if isPermissionError(err) {
+			c.JSON(http.StatusForbidden, gin.H{"code": 403, "message": "当前云账号 AK 为只读权限，需 AliyunDNSFullAccess 才能新增解析记录"})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "新增解析记录失败: " + err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"code": 0, "message": "解析记录已新增"})
+}
+
+// UpdateCloudDomainRecord 修改阿里云解析记录
+func (h *HostHandler) UpdateCloudDomainRecord(c *gin.Context) {
+	_, ak, sk, ok := h.loadCloudResourceWithAKSK(c)
+	if !ok {
+		return
+	}
+	recordID := strings.TrimSpace(c.Param("record_id"))
+	var req struct {
+		RR       string `json:"rr" binding:"required"`
+		Type     string `json:"type" binding:"required"`
+		Value    string `json:"value" binding:"required"`
+		TTL      int    `json:"ttl"`
+		Line     string `json:"line"`
+		Priority int    `json:"priority"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "参数错误"})
+		return
+	}
+	if req.TTL <= 0 {
+		req.TTL = 600
+	}
+	params := map[string]string{
+		"RecordId": recordID,
+		"RR":       strings.TrimSpace(req.RR),
+		"Type":     strings.ToUpper(strings.TrimSpace(req.Type)),
+		"Value":    strings.TrimSpace(req.Value),
+		"TTL":      strconv.Itoa(req.TTL),
+	}
+	if strings.TrimSpace(req.Line) != "" {
+		params["Line"] = strings.TrimSpace(req.Line)
+	}
+	if strings.EqualFold(req.Type, "MX") && req.Priority > 0 {
+		params["Priority"] = strconv.Itoa(req.Priority)
+	}
+	_, _, err := callAliyunRPCPost("alidns.aliyuncs.com", "2015-01-09", "UpdateDomainRecord", ak, sk, params)
+	if err != nil {
+		if isPermissionError(err) {
+			c.JSON(http.StatusForbidden, gin.H{"code": 403, "message": "当前云账号 AK 为只读权限，无法修改解析记录"})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "更新解析记录失败: " + err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"code": 0, "message": "解析记录已更新"})
+}
+
+// ToggleCloudDomainRecordStatus 启用/暂停阿里云解析记录
+func (h *HostHandler) ToggleCloudDomainRecordStatus(c *gin.Context) {
+	_, ak, sk, ok := h.loadCloudResourceWithAKSK(c)
+	if !ok {
+		return
+	}
+	recordID := strings.TrimSpace(c.Param("record_id"))
+	var req struct {
+		Status string `json:"status" binding:"required"` // Enable | Disable
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "参数错误"})
+		return
+	}
+	st := "Enable"
+	if strings.EqualFold(req.Status, "disable") {
+		st = "Disable"
+	}
+	_, _, err := callAliyunRPCPost("alidns.aliyuncs.com", "2015-01-09", "SetDomainRecordStatus", ak, sk, map[string]string{
+		"RecordId": recordID,
+		"Status":   st,
+	})
+	if err != nil {
+		if isPermissionError(err) {
+			c.JSON(http.StatusForbidden, gin.H{"code": 403, "message": "当前云账号 AK 为只读权限，无法启停解析记录"})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "切换解析状态失败: " + err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"code": 0, "message": "解析状态已更新为 " + st})
+}
+
+// DeleteCloudDomainRecord 删除阿里云解析记录
+func (h *HostHandler) DeleteCloudDomainRecord(c *gin.Context) {
+	_, ak, sk, ok := h.loadCloudResourceWithAKSK(c)
+	if !ok {
+		return
+	}
+	recordID := strings.TrimSpace(c.Param("record_id"))
+	_, _, err := callAliyunRPCPost("alidns.aliyuncs.com", "2015-01-09", "DeleteDomainRecord", ak, sk, map[string]string{
+		"RecordId": recordID,
+	})
+	if err != nil {
+		if isPermissionError(err) {
+			c.JSON(http.StatusForbidden, gin.H{"code": 403, "message": "当前云账号 AK 为只读权限，无法删除解析记录"})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "删除解析记录失败: " + err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"code": 0, "message": "解析记录已删除"})
+}
+
+// GetCloudECSSecurityGroups 实时查询 ECS 绑定的安全组规则并标记 0.0.0.0/0 高危端口
+func (h *HostHandler) GetCloudECSSecurityGroups(c *gin.Context) {
+	resource, ak, sk, ok := h.loadCloudResourceWithAKSK(c)
+	if !ok {
+		return
+	}
+	region := firstNonEmpty(resource.Region, resource.Account.Region, "cn-hangzhou")
+	endpoint := fmt.Sprintf("ecs.%s.aliyuncs.com", region)
+
+	instJSON, _ := json.Marshal([]string{resource.ResourceID})
+	descBody, _, err := callAliyunRPCPost(endpoint, "2014-05-26", "DescribeInstances", ak, sk, map[string]string{
+		"RegionId":    region,
+		"InstanceIds": string(instJSON),
+	})
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "查询实例安全组失败: " + err.Error()})
+		return
+	}
+	var descResp struct {
+		Instances struct {
+			Instance []struct {
+				SecurityGroupIds struct {
+					SecurityGroupId []string `json:"SecurityGroupId"`
+				} `json:"SecurityGroupIds"`
+			} `json:"Instance"`
+		} `json:"Instances"`
+	}
+	_ = json.Unmarshal(descBody, &descResp)
+	if len(descResp.Instances.Instance) == 0 {
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{"rules": []CloudSGRuleItem{}, "high_risk_count": 0, "sg_ids": []string{}}})
+		return
+	}
+	sgIDs := descResp.Instances.Instance[0].SecurityGroupIds.SecurityGroupId
+
+	var rules []CloudSGRuleItem
+	highRisk := 0
+	for _, sgID := range sgIDs {
+		sgBody, _, sgErr := callAliyunRPC(endpoint, "2014-05-26", "DescribeSecurityGroupAttribute", ak, sk, map[string]string{
+			"RegionId":        region,
+			"SecurityGroupId": sgID,
+			"Direction":       "ingress",
+		})
+		if sgErr != nil {
+			continue
+		}
+		var sgResp struct {
+			SecurityGroupId   string `json:"SecurityGroupId"`
+			SecurityGroupName string `json:"SecurityGroupName"`
+			Permissions       struct {
+				Permission []struct {
+					Direction    string `json:"Direction"`
+					IpProtocol   string `json:"IpProtocol"`
+					PortRange    string `json:"PortRange"`
+					SourceCidrIp string `json:"SourceCidrIp"`
+					Policy       string `json:"Policy"`
+					Priority     string `json:"Priority"`
+					Description  string `json:"Description"`
+				} `json:"Permission"`
+			} `json:"Permissions"`
+		}
+		if json.Unmarshal(sgBody, &sgResp) != nil {
+			continue
+		}
+		for _, p := range sgResp.Permissions.Permission {
+			level, reason := evaluateSGRuleRisk(p.Direction, p.Policy, p.IpProtocol, p.PortRange, p.SourceCidrIp)
+			if level == "high" {
+				highRisk++
+			}
+			rules = append(rules, CloudSGRuleItem{
+				SecurityGroupID:   sgID,
+				SecurityGroupName: firstNonEmpty(sgResp.SecurityGroupName, sgID),
+				Direction:         p.Direction,
+				IpProtocol:        strings.ToUpper(p.IpProtocol),
+				PortRange:         p.PortRange,
+				SourceCidrIp:      p.SourceCidrIp,
+				Policy:            p.Policy,
+				Priority:          p.Priority,
+				Description:       p.Description,
+				RiskLevel:         level,
+				RiskReason:        reason,
+			})
+		}
+	}
+
+	sort.SliceStable(rules, func(i, j int) bool {
+		order := map[string]int{"high": 0, "medium": 1, "low": 2}
+		return order[rules[i].RiskLevel] < order[rules[j].RiskLevel]
+	})
+
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"data": gin.H{
+			"sg_ids":          sgIDs,
+			"total":           len(rules),
+			"high_risk_count": highRisk,
+			"rules":           rules,
+		},
+	})
+}
+
+// GetCloudSLBDetail 实时查询阿里云 SLB 监听端口与后端挂载 ECS 服务器及健康状态
+func (h *HostHandler) GetCloudSLBDetail(c *gin.Context) {
+	resource, ak, sk, ok := h.loadCloudResourceWithAKSK(c)
+	if !ok {
+		return
+	}
+	region := firstNonEmpty(resource.Region, resource.Account.Region, "cn-hangzhou")
+	body, _, err := callAliyunRPC("slb.aliyuncs.com", "2014-05-15", "DescribeLoadBalancerAttribute", ak, sk, map[string]string{
+		"RegionId":       region,
+		"LoadBalancerId": resource.ResourceID,
+	})
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "查询 SLB 监听与后端失败: " + err.Error()})
+		return
+	}
+
+	var attrResp struct {
+		LoadBalancerId            string `json:"LoadBalancerId"`
+		LoadBalancerName          string `json:"LoadBalancerName"`
+		Address                   string `json:"Address"`
+		AddressType               string `json:"AddressType"`
+		LoadBalancerStatus        string `json:"LoadBalancerStatus"`
+		ListenerPortsAndProtocal  struct {
+			ListenerPortAndProtocal []struct {
+				ListenerPort     int    `json:"ListenerPort"`
+				ListenerProtocal string `json:"ListenerProtocal"`
+			} `json:"ListenerPortAndProtocal"`
+		} `json:"ListenerPortsAndProtocal"`
+		ListenerPortsAndProtocol struct {
+			ListenerPortAndProtocol []struct {
+				ListenerPort     int    `json:"ListenerPort"`
+				ListenerProtocol string `json:"ListenerProtocol"`
+				Description      string `json:"Description"`
+			} `json:"ListenerPortAndProtocol"`
+		} `json:"ListenerPortsAndProtocol"`
+		BackendServers struct {
+			BackendServer []struct {
+				ServerId string `json:"ServerId"`
+				Weight   int    `json:"Weight"`
+				Type     string `json:"Type"`
+			} `json:"BackendServer"`
+		} `json:"BackendServers"`
+	}
+	_ = json.Unmarshal(body, &attrResp)
+
+	// 查询健康检查状态
+	healthByServer := make(map[string]string)
+	if hBody, _, hErr := callAliyunRPC("slb.aliyuncs.com", "2014-05-15", "DescribeHealthStatus", ak, sk, map[string]string{
+		"RegionId":       region,
+		"LoadBalancerId": resource.ResourceID,
+	}); hErr == nil {
+		var hResp struct {
+			BackendServers struct {
+				BackendServer []struct {
+					ServerId           string `json:"ServerId"`
+					ServerHealthStatus string `json:"ServerHealthStatus"`
+					Port               int    `json:"Port"`
+				} `json:"BackendServer"`
+			} `json:"BackendServers"`
+		}
+		if json.Unmarshal(hBody, &hResp) == nil {
+			for _, bs := range hResp.BackendServers.BackendServer {
+				healthByServer[bs.ServerId] = bs.ServerHealthStatus
+			}
+		}
+	}
+
+	// 关联 CMDB ECS 资源信息
+	var ecsList []CloudResource
+	_ = h.db.Where("category = ?", "ecs").Find(&ecsList).Error
+	ecsByID := make(map[string]CloudResource)
+	for _, e := range ecsList {
+		ecsByID[e.ResourceID] = e
+	}
+
+	type slbListener struct {
+		Port        int    `json:"port"`
+		Protocol    string `json:"protocol"`
+		Description string `json:"description,omitempty"`
+	}
+	var listeners []slbListener
+	for _, l := range attrResp.ListenerPortsAndProtocol.ListenerPortAndProtocol {
+		listeners = append(listeners, slbListener{Port: l.ListenerPort, Protocol: strings.ToUpper(l.ListenerProtocol), Description: l.Description})
+	}
+	if len(listeners) == 0 {
+		for _, l := range attrResp.ListenerPortsAndProtocal.ListenerPortAndProtocal {
+			listeners = append(listeners, slbListener{Port: l.ListenerPort, Protocol: strings.ToUpper(l.ListenerProtocal)})
+		}
+	}
+
+	type slbBackend struct {
+		ServerID     string `json:"server_id"`
+		Weight       int    `json:"weight"`
+		Type         string `json:"type"`
+		HealthStatus string `json:"health_status"`
+		ECSName      string `json:"ecs_name,omitempty"`
+		PublicIP     string `json:"public_ip,omitempty"`
+		PrivateIP    string `json:"private_ip,omitempty"`
+		Project      string `json:"project,omitempty"`
+	}
+	backends := make([]slbBackend, 0, len(attrResp.BackendServers.BackendServer))
+	for _, b := range attrResp.BackendServers.BackendServer {
+		item := slbBackend{
+			ServerID:     b.ServerId,
+			Weight:       b.Weight,
+			Type:         firstNonEmpty(b.Type, "ecs"),
+			HealthStatus: firstNonEmpty(healthByServer[b.ServerId], "normal"),
+		}
+		if ecs, ok := ecsByID[b.ServerId]; ok {
+			item.ECSName = ecs.Name
+			item.PublicIP = ecs.PublicIP
+			item.PrivateIP = ecs.PrivateIP
+			item.Project = firstNonEmpty(ecs.Project, inferProjectFromText(ecs.Remark, ecs.Name))
+		}
+		backends = append(backends, item)
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"data": gin.H{
+			"load_balancer_id": attrResp.LoadBalancerId,
+			"name":             firstNonEmpty(attrResp.LoadBalancerName, resource.Name),
+			"address":          firstNonEmpty(attrResp.Address, resource.IP),
+			"address_type":     attrResp.AddressType,
+			"status":           attrResp.LoadBalancerStatus,
+			"listeners":        listeners,
+			"backends":         backends,
+		},
+	})
+}
+
+// estimateResourceMonthlyCost 规格兜底月成本估算（人民币）
+func estimateResourceMonthlyCost(r *CloudResource) float64 {
+	if r == nil {
+		return 0
+	}
+	switch r.Category {
+	case "ecs":
+		cpu, mem := parseSpecCPUMem(r.Spec)
+		cNum, _ := strconv.Atoi(strings.TrimSuffix(cpu, "核"))
+		mNum, _ := strconv.ParseFloat(strings.TrimSuffix(strings.ToUpper(mem), "G"), 64)
+		if cNum <= 0 {
+			cNum = 2
+		}
+		if mNum <= 0 {
+			mNum = 4
+		}
+		return math.Round((float64(cNum)*55+mNum*18)*100) / 100
+	case "rds":
+		low := strings.ToLower(r.Spec)
+		if strings.Contains(low, "xlarge") {
+			return 680
+		}
+		if strings.Contains(low, "large") {
+			return 380
+		}
+		if strings.Contains(low, "medium") {
+			return 240
+		}
+		return 150
+	case "redis":
+		return 160
+	case "slb":
+		return 45
+	case "oss":
+		return 25
+	case "domain":
+		return 6
+	case "ssl":
+		return 0
+	default:
+		return 30
+	}
+}
+
+type accountBillingItem struct {
+	AccountID           string             `json:"account_id"`
+	AccountName         string             `json:"account_name"`
+	Provider            string             `json:"provider"`
+	ResourceCount       int                `json:"resource_count"`
+	ByCategory          map[string]int     `json:"by_category"`
+	ExpiredCount        int                `json:"expired_count"`
+	Expiring30Count     int                `json:"expiring_30_count"`
+	BillingSource       string             `json:"billing_source"` // official_bss | estimated
+	BalanceSupported    bool               `json:"balance_supported"`
+	AvailableAmount     float64            `json:"available_amount"`
+	AvailableCashAmount float64            `json:"available_cash_amount"`
+	CreditAmount        float64            `json:"credit_amount"`
+	Currency            string             `json:"currency"`
+	CurrentMonthSpend   float64            `json:"current_month_spend"`
+	LastMonthSpend      float64            `json:"last_month_spend"`
+	MomPct              float64            `json:"mom_pct"`
+	Renewal30dEstimate  float64            `json:"renewal_30d_estimate"`
+	ProductBreakdown    map[string]float64 `json:"product_breakdown"`
+	BSSHint             string             `json:"bss_hint,omitempty"`
+}
+
+func parseCNYNumber(raw string) float64 {
+	s := strings.ReplaceAll(strings.TrimSpace(raw), ",", "")
+	v, _ := strconv.ParseFloat(s, 64)
+	return math.Round(v*100) / 100
+}
+
+func queryAliyunBSSBalance(ak, sk string) (avail, cash, credit float64, currency string, err error) {
+	body, _, err := callAliyunRPC("business.aliyuncs.com", "2017-12-14", "QueryAccountBalance", ak, sk, nil)
+	if err != nil {
+		return 0, 0, 0, "CNY", err
+	}
+	var resp struct {
+		Success bool   `json:"Success"`
+		Message string `json:"Message"`
+		Data    struct {
+			AvailableAmount     string `json:"AvailableAmount"`
+			AvailableCashAmount string `json:"AvailableCashAmount"`
+			CreditAmount        string `json:"CreditAmount"`
+			Currency            string `json:"Currency"`
+		} `json:"Data"`
+	}
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return 0, 0, 0, "CNY", err
+	}
+	if !resp.Success {
+		return 0, 0, 0, "CNY", fmt.Errorf("%s", firstNonEmpty(resp.Message, "BSS 余额接口返回失败"))
+	}
+	return parseCNYNumber(resp.Data.AvailableAmount),
+		parseCNYNumber(resp.Data.AvailableCashAmount),
+		parseCNYNumber(resp.Data.CreditAmount),
+		firstNonEmpty(resp.Data.Currency, "CNY"),
+		nil
+}
+
+func queryAliyunBSSMonthBill(ak, sk, cycle string) (total float64, byProduct map[string]float64, err error) {
+	byProduct = make(map[string]float64)
+	body, _, err := callAliyunRPC("business.aliyuncs.com", "2017-12-14", "QueryAccountBill", ak, sk, map[string]string{
+		"BillingCycle":     cycle,
+		"Granularity":      "MONTHLY",
+		"IsGroupByProduct": "true",
+		"PageNum":          "1",
+		"PageSize":         "300",
+	})
+	if err != nil {
+		return 0, byProduct, err
+	}
+	var resp struct {
+		Success bool   `json:"Success"`
+		Message string `json:"Message"`
+		Data    struct {
+			Items struct {
+				Item []struct {
+					ProductName  string  `json:"ProductName"`
+					ProductCode  string  `json:"ProductCode"`
+					PretaxAmount float64 `json:"PretaxAmount"`
+					CashAmount   float64 `json:"CashAmount"`
+				} `json:"Item"`
+			} `json:"Items"`
+		} `json:"Data"`
+	}
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return 0, byProduct, err
+	}
+	if !resp.Success {
+		return 0, byProduct, fmt.Errorf("%s", firstNonEmpty(resp.Message, "BSS 月度账单接口返回失败"))
+	}
+	for _, it := range resp.Data.Items.Item {
+		amt := it.PretaxAmount
+		if amt == 0 {
+			amt = it.CashAmount
+		}
+		if amt <= 0 {
+			continue
+		}
+		name := firstNonEmpty(it.ProductName, it.ProductCode, "其他")
+		byProduct[name] = math.Round((byProduct[name]+amt)*100) / 100
+		total += amt
+	}
+	return math.Round(total*100) / 100, byProduct, nil
+}
+
+// GetCloudBillingAnalysis 云账号账单、账户余额与30天续费预算综合分析
+func (h *HostHandler) GetCloudBillingAnalysis(c *gin.Context) {
+	var accounts []CloudAccount
+	if err := h.db.Order("created_at ASC").Find(&accounts).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
+		return
+	}
+	var resources []CloudResource
+	_ = h.db.Find(&resources).Error
+
+	resByAccount := make(map[string][]CloudResource)
+	for i := range resources {
+		fillCloudResourceMeta(&resources[i])
+		resByAccount[resources[i].AccountID] = append(resByAccount[resources[i].AccountID], resources[i])
+	}
+
+	now := time.Now()
+	curCycle := now.Format("2006-01")
+	lastCycle := now.AddDate(0, -1, 0).Format("2006-01")
+
+	items := make([]accountBillingItem, len(accounts))
+	var wg sync.WaitGroup
+	for i := range accounts {
+		wg.Add(1)
+		go func(idx int, acct CloudAccount) {
+			defer wg.Done()
+			acctRes := resByAccount[acct.ID]
+			byCat := map[string]int{"ecs": 0, "rds": 0, "oss": 0, "domain": 0, "redis": 0, "slb": 0, "ssl": 0, "other": 0}
+			estBreakdown := make(map[string]float64)
+			estMonthly := 0.0
+			renewal30 := 0.0
+			expiredCnt := 0
+			expiring30Cnt := 0
+
+			for j := range acctRes {
+				r := &acctRes[j]
+				byCat[r.Category]++
+				mCost := estimateResourceMonthlyCost(r)
+				estMonthly += mCost
+				catLabel := strings.ToUpper(r.Category)
+				estBreakdown[catLabel] = math.Round((estBreakdown[catLabel]+mCost)*100) / 100
+				if r.ExpireStatus == "expired" {
+					expiredCnt++
+					renewal30 += mCost
+				} else if r.ExpireStatus == "expiring_7" || r.ExpireStatus == "expiring_30" {
+					expiring30Cnt++
+					renewal30 += mCost
+				}
+			}
+
+			item := accountBillingItem{
+				AccountID:          acct.ID,
+				AccountName:        acct.Name,
+				Provider:           acct.Provider,
+				ResourceCount:      len(acctRes),
+				ByCategory:         byCat,
+				ExpiredCount:       expiredCnt,
+				Expiring30Count:    expiring30Cnt,
+				BillingSource:      "estimated",
+				Currency:           "CNY",
+				CurrentMonthSpend:  math.Round(estMonthly*100) / 100,
+				LastMonthSpend:     math.Round(estMonthly*100) / 100,
+				Renewal30dEstimate: math.Round(renewal30*100) / 100,
+				ProductBreakdown:   estBreakdown,
+			}
+
+			if strings.EqualFold(acct.Provider, "aliyun") {
+				ak, sk := h.resolveCloudCredentials(&acct)
+				if ak != "" && sk != "" {
+					if avail, cash, credit, curr, bErr := queryAliyunBSSBalance(ak, sk); bErr == nil {
+						item.BalanceSupported = true
+						item.AvailableAmount = avail
+						item.AvailableCashAmount = cash
+						item.CreditAmount = credit
+						item.Currency = curr
+					} else if isPermissionError(bErr) {
+						item.BSSHint = "RAM 账号缺少 AliyunBSSReadOnlyAccess 权限，当前按 CMDB 实例规格估算"
+					} else {
+						item.BSSHint = "余额查询提示: " + trimRunes(bErr.Error(), 80)
+					}
+
+					if curTotal, curMap, billErr := queryAliyunBSSMonthBill(ak, sk, curCycle); billErr == nil {
+						item.BillingSource = "official_bss"
+						item.CurrentMonthSpend = curTotal
+						if len(curMap) > 0 {
+							item.ProductBreakdown = curMap
+						}
+						if lastTotal, _, lErr := queryAliyunBSSMonthBill(ak, sk, lastCycle); lErr == nil {
+							item.LastMonthSpend = lastTotal
+							if lastTotal > 0 {
+								item.MomPct = math.Round(((curTotal-lastTotal)/lastTotal)*1000) / 10
+							}
+						}
+					} else if item.BSSHint == "" {
+						if isPermissionError(billErr) {
+							item.BSSHint = "RAM 账号缺少 AliyunBSSReadOnlyAccess 权限，当前按 CMDB 实例规格估算"
+						} else {
+							item.BSSHint = "账单查询降级为规格估算: " + trimRunes(billErr.Error(), 80)
+						}
+					}
+				}
+			}
+
+			items[idx] = item
+		}(i, accounts[i])
+	}
+	wg.Wait()
+
+	totalBalance := 0.0
+	totalCurrent := 0.0
+	totalLast := 0.0
+	totalRenewal := 0.0
+	totalExpiring30 := 0
+	officialCount := 0
+	mergedProducts := make(map[string]float64)
+
+	for _, it := range items {
+		totalBalance += it.AvailableAmount
+		totalCurrent += it.CurrentMonthSpend
+		totalLast += it.LastMonthSpend
+		totalRenewal += it.Renewal30dEstimate
+		totalExpiring30 += it.Expiring30Count + it.ExpiredCount
+		if it.BillingSource == "official_bss" {
+			officialCount++
+		}
+		for k, v := range it.ProductBreakdown {
+			mergedProducts[k] = math.Round((mergedProducts[k]+v)*100) / 100
+		}
+	}
+	momPct := 0.0
+	if totalLast > 0 {
+		momPct = math.Round(((totalCurrent-totalLast)/totalLast)*1000) / 10
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"data": gin.H{
+			"current_cycle":        curCycle,
+			"last_cycle":           lastCycle,
+			"official_accounts":    officialCount,
+			"total_accounts":       len(items),
+			"total_balance":        math.Round(totalBalance*100) / 100,
+			"current_month_total":  math.Round(totalCurrent*100) / 100,
+			"last_month_total":     math.Round(totalLast*100) / 100,
+			"mom_pct":              momPct,
+			"renewal_30d_estimate": math.Round(totalRenewal*100) / 100,
+			"expiring_30_total":    totalExpiring30,
+			"product_breakdown":    mergedProducts,
+			"accounts":             items,
+		},
+	})
+}

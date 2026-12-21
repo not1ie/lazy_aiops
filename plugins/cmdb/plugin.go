@@ -285,10 +285,11 @@ func (p *CMDBPlugin) RegisterRoutes(g *gin.RouterGroup) {
 		cloudAccounts.PUT("/:id", h.UpdateCloudAccount)
 		cloudAccounts.DELETE("/:id", h.DeleteCloudAccount)
 	}
-	// 云资源到期预警与项目维度聚合
+	// 云资源到期预警、项目维度聚合与账号账单分析
 	g.GET("/cloud/expiring-summary", h.GetCloudExpiringSummary)
 	g.POST("/cloud/expiring-notify", h.NotifyCloudExpiringResources)
 	g.GET("/cloud/projects", h.ListCloudProjects)
+	g.GET("/cloud/billing-analysis", h.GetCloudBillingAnalysis)
 
 	cloudResources := g.Group("/cloud/resources")
 	{
@@ -299,6 +300,13 @@ func (p *CMDBPlugin) RegisterRoutes(g *gin.RouterGroup) {
 		cloudResources.POST("/setup-ssh", h.SetupCloudResourcesSSH)
 		cloudResources.POST("/auto-extract-projects", h.AutoExtractCloudProjects)
 		cloudResources.GET("/:id", h.GetCloudResource)
+		cloudResources.GET("/:id/dns-records", h.ListCloudDomainRecords)
+		cloudResources.POST("/:id/dns-records", h.CreateCloudDomainRecord)
+		cloudResources.PUT("/:id/dns-records/:record_id", h.UpdateCloudDomainRecord)
+		cloudResources.PATCH("/:id/dns-records/:record_id/status", h.ToggleCloudDomainRecordStatus)
+		cloudResources.DELETE("/:id/dns-records/:record_id", h.DeleteCloudDomainRecord)
+		cloudResources.GET("/:id/security-groups", h.GetCloudECSSecurityGroups)
+		cloudResources.GET("/:id/slb-detail", h.GetCloudSLBDetail)
 		cloudResources.PUT("/:id", h.UpdateCloudResource)
 		cloudResources.PATCH("/:id/remark", h.UpdateCloudResourceRemark)
 		cloudResources.PATCH("/:id/renew-status", h.UpdateCloudResourceRenewStatus)
