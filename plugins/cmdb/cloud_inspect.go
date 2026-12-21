@@ -669,26 +669,90 @@ func estimateResourceMonthlyCost(r *CloudResource) float64 {
 	}
 }
 
+type billingMonthPoint struct {
+	Cycle  string  `json:"cycle"`
+	Amount float64 `json:"amount"`
+}
+
+type billingProductShare struct {
+	Name     string  `json:"name"`
+	Amount   float64 `json:"amount"`
+	SharePct float64 `json:"share_pct"`
+}
+
+type billingExpiringItem struct {
+	ID                   string     `json:"id"`
+	Name                 string     `json:"name"`
+	Category             string     `json:"category"`
+	AccountName          string     `json:"account_name"`
+	Project              string     `json:"project"`
+	ExpiredAt            *time.Time `json:"expired_at"`
+	ExpireDays           *int       `json:"expire_days"`
+	ExpireStatus         string     `json:"expire_status"`
+	EstimatedMonthlyCost float64    `json:"estimated_monthly_cost"`
+}
+
 type accountBillingItem struct {
-	AccountID           string             `json:"account_id"`
-	AccountName         string             `json:"account_name"`
-	Provider            string             `json:"provider"`
-	ResourceCount       int                `json:"resource_count"`
-	ByCategory          map[string]int     `json:"by_category"`
-	ExpiredCount        int                `json:"expired_count"`
-	Expiring30Count     int                `json:"expiring_30_count"`
-	BillingSource       string             `json:"billing_source"` // official_bss | estimated
-	BalanceSupported    bool               `json:"balance_supported"`
-	AvailableAmount     float64            `json:"available_amount"`
-	AvailableCashAmount float64            `json:"available_cash_amount"`
-	CreditAmount        float64            `json:"credit_amount"`
-	Currency            string             `json:"currency"`
-	CurrentMonthSpend   float64            `json:"current_month_spend"`
-	LastMonthSpend      float64            `json:"last_month_spend"`
-	MomPct              float64            `json:"mom_pct"`
-	Renewal30dEstimate  float64            `json:"renewal_30d_estimate"`
-	ProductBreakdown    map[string]float64 `json:"product_breakdown"`
-	BSSHint             string             `json:"bss_hint,omitempty"`
+	AccountID           string                `json:"account_id"`
+	AccountName         string                `json:"account_name"`
+	Provider            string                `json:"provider"`
+	ResourceCount       int                   `json:"resource_count"`
+	ByCategory          map[string]int        `json:"by_category"`
+	ExpiredCount        int                   `json:"expired_count"`
+	Expiring30Count     int                   `json:"expiring_30_count"`
+	BillingSource       string                `json:"billing_source"` // official_bss | estimated
+	BalanceSupported    bool                  `json:"balance_supported"`
+	AvailableAmount     float64               `json:"available_amount"`
+	AvailableCashAmount float64               `json:"available_cash_amount"`
+	CreditAmount        float64               `json:"credit_amount"`
+	Currency            string                `json:"currency"`
+	CurrentMonthSpend   float64               `json:"current_month_spend"`
+	LastMonthSpend      float64               `json:"last_month_spend"`
+	AvgMonthlySpend     float64               `json:"avg_monthly_spend"`
+	RunwayMonths        float64               `json:"runway_months"`
+	LowBalanceAlert     bool                  `json:"low_balance_alert"`
+	MomPct              float64               `json:"mom_pct"`
+	Renewal30dEstimate  float64               `json:"renewal_30d_estimate"`
+	ProductBreakdown    map[string]float64    `json:"product_breakdown"`
+	ProductList         []billingProductShare `json:"product_list"`
+	MonthlyTrend        []billingMonthPoint   `json:"monthly_trend"`
+	BSSHint             string                `json:"bss_hint,omitempty"`
+}
+
+var (
+	billingCacheMu    sync.Mutex
+	billingCacheStore = make(map[string]cachedBillingEntry)
+)
+
+type cachedBillingEntry struct {
+	ExpiresAt time.Time
+	Payload   gin.H
+}
+
+func buildSortedProductShares(m map[string]float64) []billingProductShare {
+	total := 0.0
+	for _, v := range m {
+		total += v
+	}
+	list := make([]billingProductShare, 0, len(m))
+	for k, v := range m {
+		if v <= 0 {
+			continue
+		}
+		pct := 0.0
+		if total > 0 {
+			pct = math.Round((v/total)*1000) / 10
+		}
+		list = append(list, billingProductShare{
+			Name:     k,
+			Amount:   math.Round(v*100) / 100,
+			SharePct: pct,
+		})
+	}
+	sort.Slice(list, func(i, j int) bool {
+		return list[i].Amount > list[j].Amount
+	})
+	return list
 }
 
 func parseCNYNumber(raw string) float64 {
@@ -772,15 +836,49 @@ func queryAliyunBSSMonthBill(ak, sk, cycle string) (total float64, byProduct map
 	return math.Round(total*100) / 100, byProduct, nil
 }
 
-// GetCloudBillingAnalysis 云账号账单、账户余额与30天续费预算综合分析
+// GetCloudBillingAnalysis 云账号账单、6个月消费趋势、产品占比、余额可用月数与30天续费预算综合分析
 func (h *HostHandler) GetCloudBillingAnalysis(c *gin.Context) {
+	now := time.Now()
+	selectedCycle := strings.TrimSpace(c.Query("cycle"))
+	if selectedCycle == "" {
+		selectedCycle = now.Format("2006-01")
+	}
+	baseTime, err := time.Parse("2006-01", selectedCycle)
+	if err != nil {
+		baseTime = now
+		selectedCycle = now.Format("2006-01")
+	}
+	filterAccountID := strings.TrimSpace(c.Query("account_id"))
+	forceRefresh := c.Query("refresh") == "1" || strings.EqualFold(c.Query("refresh"), "true")
+
+	cacheKey := fmt.Sprintf("%s|%s", selectedCycle, filterAccountID)
+	if !forceRefresh {
+		billingCacheMu.Lock()
+		if entry, ok := billingCacheStore[cacheKey]; ok && time.Now().Before(entry.ExpiresAt) {
+			payload := entry.Payload
+			billingCacheMu.Unlock()
+			c.JSON(http.StatusOK, gin.H{"code": 0, "data": payload})
+			return
+		}
+		billingCacheMu.Unlock()
+	}
+
 	var accounts []CloudAccount
-	if err := h.db.Order("created_at ASC").Find(&accounts).Error; err != nil {
+	acctQ := h.db.Order("created_at ASC")
+	if filterAccountID != "" {
+		acctQ = acctQ.Where("id = ?", filterAccountID)
+	}
+	if err := acctQ.Find(&accounts).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
 		return
 	}
 	var resources []CloudResource
 	_ = h.db.Find(&resources).Error
+
+	acctNameMap := make(map[string]string)
+	for _, a := range accounts {
+		acctNameMap[a.ID] = a.Name
+	}
 
 	resByAccount := make(map[string][]CloudResource)
 	for i := range resources {
@@ -788,12 +886,25 @@ func (h *HostHandler) GetCloudBillingAnalysis(c *gin.Context) {
 		resByAccount[resources[i].AccountID] = append(resByAccount[resources[i].AccountID], resources[i])
 	}
 
-	now := time.Now()
-	curCycle := now.Format("2006-01")
-	lastCycle := now.AddDate(0, -1, 0).Format("2006-01")
+	// 近 6 个月账期（按时间升序，用于趋势图）
+	cycles := make([]string, 6)
+	for i := 5; i >= 0; i-- {
+		cycles[5-i] = baseTime.AddDate(0, -i, 0).Format("2006-01")
+	}
+	curCycle := cycles[5]
+	lastCycle := cycles[4]
+
+	// 可选历史账期列表（最近 12 个月）
+	availableCycles := make([]string, 0, 12)
+	for i := 0; i < 12; i++ {
+		availableCycles = append(availableCycles, now.AddDate(0, -i, 0).Format("2006-01"))
+	}
 
 	items := make([]accountBillingItem, len(accounts))
+	var expiringList []billingExpiringItem
+	var expMu sync.Mutex
 	var wg sync.WaitGroup
+
 	for i := range accounts {
 		wg.Add(1)
 		go func(idx int, acct CloudAccount) {
@@ -805,6 +916,7 @@ func (h *HostHandler) GetCloudBillingAnalysis(c *gin.Context) {
 			renewal30 := 0.0
 			expiredCnt := 0
 			expiring30Cnt := 0
+			var localExpiring []billingExpiringItem
 
 			for j := range acctRes {
 				r := &acctRes[j]
@@ -813,13 +925,36 @@ func (h *HostHandler) GetCloudBillingAnalysis(c *gin.Context) {
 				estMonthly += mCost
 				catLabel := strings.ToUpper(r.Category)
 				estBreakdown[catLabel] = math.Round((estBreakdown[catLabel]+mCost)*100) / 100
-				if r.ExpireStatus == "expired" {
-					expiredCnt++
+				if r.RenewStatus != "renewed" && r.RenewStatus != "ignored" && (r.ExpireStatus == "expired" || r.ExpireStatus == "expiring_7" || r.ExpireStatus == "expiring_30") {
+					if r.ExpireStatus == "expired" {
+						expiredCnt++
+					} else {
+						expiring30Cnt++
+					}
 					renewal30 += mCost
-				} else if r.ExpireStatus == "expiring_7" || r.ExpireStatus == "expiring_30" {
-					expiring30Cnt++
-					renewal30 += mCost
+					localExpiring = append(localExpiring, billingExpiringItem{
+						ID:                   r.ID,
+						Name:                 firstNonEmpty(r.Name, r.ResourceID),
+						Category:             r.Category,
+						AccountName:          acct.Name,
+						Project:              firstNonEmpty(r.Project, inferProjectFromText(r.Remark, r.Name)),
+						ExpiredAt:            r.ExpiredAt,
+						ExpireDays:           r.ExpireDays,
+						ExpireStatus:         r.ExpireStatus,
+						EstimatedMonthlyCost: mCost,
+					})
 				}
+			}
+
+			if len(localExpiring) > 0 {
+				expMu.Lock()
+				expiringList = append(expiringList, localExpiring...)
+				expMu.Unlock()
+			}
+
+			defaultTrend := make([]billingMonthPoint, len(cycles))
+			for ci, cyc := range cycles {
+				defaultTrend[ci] = billingMonthPoint{Cycle: cyc, Amount: math.Round(estMonthly*100) / 100}
 			}
 
 			item := accountBillingItem{
@@ -834,8 +969,10 @@ func (h *HostHandler) GetCloudBillingAnalysis(c *gin.Context) {
 				Currency:           "CNY",
 				CurrentMonthSpend:  math.Round(estMonthly*100) / 100,
 				LastMonthSpend:     math.Round(estMonthly*100) / 100,
+				AvgMonthlySpend:    math.Round(estMonthly*100) / 100,
 				Renewal30dEstimate: math.Round(renewal30*100) / 100,
 				ProductBreakdown:   estBreakdown,
+				MonthlyTrend:       defaultTrend,
 			}
 
 			if strings.EqualFold(acct.Provider, "aliyun") {
@@ -853,74 +990,172 @@ func (h *HostHandler) GetCloudBillingAnalysis(c *gin.Context) {
 						item.BSSHint = "余额查询提示: " + trimRunes(bErr.Error(), 80)
 					}
 
-					if curTotal, curMap, billErr := queryAliyunBSSMonthBill(ak, sk, curCycle); billErr == nil {
+					// 并发拉取近 6 个月真实账单
+					trendAmt := make([]float64, len(cycles))
+					trendOK := make([]bool, len(cycles))
+					var curProdMap map[string]float64
+					var curBillErr error
+					var mWg sync.WaitGroup
+					for ci, cyc := range cycles {
+						mWg.Add(1)
+						go func(cIdx int, cycleStr string) {
+							defer mWg.Done()
+							tot, pMap, qErr := queryAliyunBSSMonthBill(ak, sk, cycleStr)
+							if qErr == nil {
+								trendAmt[cIdx] = tot
+								trendOK[cIdx] = true
+								if cIdx == len(cycles)-1 {
+									curProdMap = pMap
+								}
+							} else if cIdx == len(cycles)-1 {
+								curBillErr = qErr
+							}
+						}(ci, cyc)
+					}
+					mWg.Wait()
+
+					if trendOK[len(cycles)-1] {
 						item.BillingSource = "official_bss"
-						item.CurrentMonthSpend = curTotal
-						if len(curMap) > 0 {
-							item.ProductBreakdown = curMap
-						}
-						if lastTotal, _, lErr := queryAliyunBSSMonthBill(ak, sk, lastCycle); lErr == nil {
-							item.LastMonthSpend = lastTotal
-							if lastTotal > 0 {
-								item.MomPct = math.Round(((curTotal-lastTotal)/lastTotal)*1000) / 10
+						item.CurrentMonthSpend = trendAmt[len(cycles)-1]
+						if trendOK[len(cycles)-2] {
+							item.LastMonthSpend = trendAmt[len(cycles)-2]
+							if item.LastMonthSpend > 0 {
+								item.MomPct = math.Round(((item.CurrentMonthSpend-item.LastMonthSpend)/item.LastMonthSpend)*1000) / 10
 							}
 						}
-					} else if item.BSSHint == "" {
-						if isPermissionError(billErr) {
+						if len(curProdMap) > 0 {
+							item.ProductBreakdown = curProdMap
+						}
+						sum6 := 0.0
+						cnt6 := 0
+						for ci, cyc := range cycles {
+							amt := trendAmt[ci]
+							item.MonthlyTrend[ci] = billingMonthPoint{Cycle: cyc, Amount: amt}
+							if trendOK[ci] {
+								sum6 += amt
+								cnt6++
+							}
+						}
+						if cnt6 > 0 {
+							item.AvgMonthlySpend = math.Round((sum6/float64(cnt6))*100) / 100
+						}
+					} else if curBillErr != nil && item.BSSHint == "" {
+						if isPermissionError(curBillErr) {
 							item.BSSHint = "RAM 账号缺少 AliyunBSSReadOnlyAccess 权限，当前按 CMDB 实例规格估算"
 						} else {
-							item.BSSHint = "账单查询降级为规格估算: " + trimRunes(billErr.Error(), 80)
+							item.BSSHint = "账单查询降级为规格估算: " + trimRunes(curBillErr.Error(), 80)
 						}
 					}
 				}
 			}
 
+			// 计算余额预计可用月数 (Runway) 与低余额预警
+			if item.BalanceSupported {
+				baseBurn := item.AvgMonthlySpend
+				if baseBurn <= 0 {
+					baseBurn = item.CurrentMonthSpend
+				}
+				if baseBurn > 0 {
+					item.RunwayMonths = math.Round((item.AvailableAmount/baseBurn)*10) / 10
+				} else if item.AvailableAmount > 0 {
+					item.RunwayMonths = 99
+				}
+				if (baseBurn > 10 && item.RunwayMonths < 2.0) || (item.Renewal30dEstimate > 0 && item.AvailableAmount < item.Renewal30dEstimate) {
+					item.LowBalanceAlert = true
+				}
+			}
+			item.ProductList = buildSortedProductShares(item.ProductBreakdown)
 			items[idx] = item
 		}(i, accounts[i])
 	}
 	wg.Wait()
 
+	// 汇总全局指标与 6 个月总趋势
 	totalBalance := 0.0
 	totalCurrent := 0.0
 	totalLast := 0.0
+	totalAvg := 0.0
 	totalRenewal := 0.0
 	totalExpiring30 := 0
 	officialCount := 0
+	lowBalanceCount := 0
 	mergedProducts := make(map[string]float64)
+	globalTrend := make([]billingMonthPoint, len(cycles))
+	for ci, cyc := range cycles {
+		globalTrend[ci] = billingMonthPoint{Cycle: cyc, Amount: 0}
+	}
 
 	for _, it := range items {
 		totalBalance += it.AvailableAmount
 		totalCurrent += it.CurrentMonthSpend
 		totalLast += it.LastMonthSpend
+		totalAvg += it.AvgMonthlySpend
 		totalRenewal += it.Renewal30dEstimate
 		totalExpiring30 += it.Expiring30Count + it.ExpiredCount
 		if it.BillingSource == "official_bss" {
 			officialCount++
 		}
+		if it.LowBalanceAlert {
+			lowBalanceCount++
+		}
 		for k, v := range it.ProductBreakdown {
 			mergedProducts[k] = math.Round((mergedProducts[k]+v)*100) / 100
 		}
+		for ci, pt := range it.MonthlyTrend {
+			if ci < len(globalTrend) {
+				globalTrend[ci].Amount = math.Round((globalTrend[ci].Amount+pt.Amount)*100) / 100
+			}
+		}
 	}
+
 	momPct := 0.0
 	if totalLast > 0 {
 		momPct = math.Round(((totalCurrent-totalLast)/totalLast)*1000) / 10
 	}
+	totalRunway := 0.0
+	if totalAvg > 0 && totalBalance > 0 {
+		totalRunway = math.Round((totalBalance/totalAvg)*10) / 10
+	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"code": 0,
-		"data": gin.H{
-			"current_cycle":        curCycle,
-			"last_cycle":           lastCycle,
-			"official_accounts":    officialCount,
-			"total_accounts":       len(items),
-			"total_balance":        math.Round(totalBalance*100) / 100,
-			"current_month_total":  math.Round(totalCurrent*100) / 100,
-			"last_month_total":     math.Round(totalLast*100) / 100,
-			"mom_pct":              momPct,
-			"renewal_30d_estimate": math.Round(totalRenewal*100) / 100,
-			"expiring_30_total":    totalExpiring30,
-			"product_breakdown":    mergedProducts,
-			"accounts":             items,
-		},
+	sort.Slice(expiringList, func(i, j int) bool {
+		di, dj := 9999, 9999
+		if expiringList[i].ExpireDays != nil {
+			di = *expiringList[i].ExpireDays
+		}
+		if expiringList[j].ExpireDays != nil {
+			dj = *expiringList[j].ExpireDays
+		}
+		return di < dj
 	})
+
+	payload := gin.H{
+		"current_cycle":          curCycle,
+		"last_cycle":             lastCycle,
+		"available_cycles":       availableCycles,
+		"official_accounts":      officialCount,
+		"total_accounts":         len(items),
+		"low_balance_accounts":   lowBalanceCount,
+		"total_balance":          math.Round(totalBalance*100) / 100,
+		"total_runway_months":    totalRunway,
+		"avg_monthly_spend":      math.Round(totalAvg*100) / 100,
+		"current_month_total":    math.Round(totalCurrent*100) / 100,
+		"last_month_total":       math.Round(totalLast*100) / 100,
+		"mom_pct":                momPct,
+		"renewal_30d_estimate":   math.Round(totalRenewal*100) / 100,
+		"expiring_30_total":      totalExpiring30,
+		"monthly_trend":          globalTrend,
+		"product_breakdown":      mergedProducts,
+		"product_breakdown_list": buildSortedProductShares(mergedProducts),
+		"expiring_items":         expiringList,
+		"accounts":               items,
+	}
+
+	billingCacheMu.Lock()
+	billingCacheStore[cacheKey] = cachedBillingEntry{
+		ExpiresAt: time.Now().Add(5 * time.Minute),
+		Payload:   payload,
+	}
+	billingCacheMu.Unlock()
+
+	c.JSON(http.StatusOK, gin.H{"code": 0, "data": payload})
 }

@@ -511,39 +511,51 @@
         <!-- 账单与余额分析 Tab -->
         <el-tab-pane label="账单与余额分析" name="billing">
           <div class="tab-panel-stage" v-loading="loadingBilling">
-            <div class="project-toolbar">
-              <div class="project-toolbar-left">
+            <div class="billing-toolbar">
+              <div class="billing-toolbar-left">
+                <el-select v-model="billingFilters.cycle" size="small" style="width: 136px;" @change="fetchBillingAnalysis(false)">
+                  <el-option v-for="cyc in billingData.available_cycles || []" :key="cyc" :label="`账期 ${cyc}`" :value="cyc" />
+                </el-select>
+                <el-select v-model="billingFilters.account_id" size="small" clearable placeholder="全部云账号" style="width: 220px;" @change="fetchBillingAnalysis(false)">
+                  <el-option label="全部云账号" value="" />
+                  <el-option v-for="acc in accounts" :key="acc.id" :label="acc.name" :value="acc.id" />
+                </el-select>
                 <span class="muted-cell">
-                  账期 {{ billingData.current_cycle || '-' }} · 实时对接阿里云 BSS 账户余额与月度账单（若未授 BSS 权限则自动按 CMDB 规格估算并标注）
+                  已对接官方 BSS {{ billingData.official_accounts || 0 }} / {{ billingData.total_accounts || 0 }} 个账号
                 </span>
               </div>
-              <div class="project-toolbar-right">
-                <el-button type="primary" plain size="small" icon="Refresh" :loading="loadingBilling" @click="fetchBillingAnalysis">
+              <div class="billing-toolbar-right">
+                <el-button size="small" plain icon="Download" @click="exportBillingCSV">导出账单 CSV</el-button>
+                <el-button type="primary" plain size="small" icon="Refresh" :loading="loadingBilling" @click="fetchBillingAnalysis(true)">
                   刷新账单与余额
                 </el-button>
               </div>
             </div>
 
+            <!-- 4 项核心财务指标 -->
             <div class="billing-kpi-grid">
               <div class="billing-kpi-card">
                 <div class="bk-label">云账号总可用余额</div>
                 <div class="bk-value">¥ {{ formatMoney(billingData.total_balance) }}</div>
-                <div class="bk-sub">已对接官方 BSS 账号 {{ billingData.official_accounts || 0 }} / {{ billingData.total_accounts || 0 }}</div>
-              </div>
-              <div class="billing-kpi-card">
-                <div class="bk-label">本月消费 ({{ billingData.current_cycle || '-' }})</div>
-                <div class="bk-value is-blue">¥ {{ formatMoney(billingData.current_month_total) }}</div>
                 <div class="bk-sub">
-                  较上月
-                  <span :class="(billingData.mom_pct || 0) > 0 ? 'mom-up' : 'mom-down'">
-                    {{ (billingData.mom_pct || 0) > 0 ? '+' : '' }}{{ billingData.mom_pct || 0 }}%
-                  </span>
+                  按月均消费预计可用 <strong>{{ formatRunway(billingData.total_runway_months) }}</strong>
                 </div>
               </div>
               <div class="billing-kpi-card">
-                <div class="bk-label">上月消费 ({{ billingData.last_cycle || '-' }})</div>
-                <div class="bk-value">¥ {{ formatMoney(billingData.last_month_total) }}</div>
-                <div class="bk-sub">历史月度基准对比</div>
+                <div class="bk-label">当前账期消费 ({{ billingData.current_cycle || '-' }})</div>
+                <div class="bk-value is-blue">¥ {{ formatMoney(billingData.current_month_total) }}</div>
+                <div class="bk-sub">
+                  环比上月
+                  <span :class="(billingData.mom_pct || 0) > 0 ? 'mom-up' : 'mom-down'">
+                    {{ (billingData.mom_pct || 0) > 0 ? '+' : '' }}{{ billingData.mom_pct || 0 }}%
+                  </span>
+                  （上月 ¥{{ formatMoney(billingData.last_month_total) }}）
+                </div>
+              </div>
+              <div class="billing-kpi-card">
+                <div class="bk-label">近 6 个月月均消费</div>
+                <div class="bk-value">¥ {{ formatMoney(billingData.avg_monthly_spend) }}</div>
+                <div class="bk-sub">官方月度账单滚动均值</div>
               </div>
               <div class="billing-kpi-card">
                 <div class="bk-label">未来 30 天续费预算预估</div>
@@ -552,20 +564,40 @@
               </div>
             </div>
 
-            <el-table :data="billingData.accounts || []" stripe border style="width: 100%; margin-top: 14px;">
+            <!-- ECharts 双图可视化：6个月趋势 + 产品消费占比 -->
+            <div class="billing-charts-grid">
+              <div class="billing-chart-card">
+                <div class="chart-card-head">
+                  <span class="chart-card-title">近 6 个月云消费趋势 (CNY)</span>
+                  <span class="chart-card-sub">月度官方账单走势</span>
+                </div>
+                <div ref="billingTrendChartRef" class="billing-chart-canvas"></div>
+              </div>
+              <div class="billing-chart-card">
+                <div class="chart-card-head">
+                  <span class="chart-card-title">当前账期产品消费占比</span>
+                  <span class="chart-card-sub">Top 云产品分布</span>
+                </div>
+                <div ref="billingProductChartRef" class="billing-chart-canvas"></div>
+              </div>
+            </div>
+
+            <!-- 分账号账单、余额与可用月数明细表 -->
+            <div class="billing-section-title">分账号余额与月度账单明细</div>
+            <el-table :data="billingData.accounts || []" stripe border style="width: 100%;">
               <el-table-column label="云账号" min-width="200">
                 <template #default="{ row }">
                   <div class="spec-main">{{ row.account_name }}</div>
                   <div class="spec-sub">{{ providerMap[row.provider] || row.provider }} · 资产 {{ row.resource_count }} 项</div>
                 </template>
               </el-table-column>
-              <el-table-column label="数据来源" width="132" align="center">
+              <el-table-column label="数据源" width="102" align="center">
                 <template #default="{ row }">
                   <el-tag v-if="row.billing_source === 'official_bss'" type="success" size="small" effect="light">官方 BSS</el-tag>
                   <el-tag v-else type="info" size="small" effect="plain">规格估算</el-tag>
                 </template>
               </el-table-column>
-              <el-table-column label="账户可用余额" width="145" align="right">
+              <el-table-column label="账户可用余额" width="142" align="right">
                 <template #default="{ row }">
                   <template v-if="row.balance_supported">
                     <div class="mono-num">¥ {{ formatMoney(row.available_amount) }}</div>
@@ -574,13 +606,29 @@
                   <span v-else class="muted-cell">需 BSS 权限</span>
                 </template>
               </el-table-column>
-              <el-table-column label="本月 / 上月消费" width="160" align="right">
+              <el-table-column label="余额可用预测" width="124" align="center">
                 <template #default="{ row }">
-                  <div class="mono-num">¥ {{ formatMoney(row.current_month_spend) }}</div>
-                  <div class="spec-sub">上月 ¥{{ formatMoney(row.last_month_spend) }}</div>
+                  <el-tag v-if="row.low_balance_alert" type="danger" size="small" effect="light">
+                    预警 · {{ formatRunway(row.runway_months) }}
+                  </el-tag>
+                  <el-tag v-else-if="row.balance_supported" type="success" size="small" effect="plain">
+                    {{ formatRunway(row.runway_months) }}
+                  </el-tag>
+                  <span v-else class="muted-cell">-</span>
                 </template>
               </el-table-column>
-              <el-table-column label="30天续费预估" width="135" align="right">
+              <el-table-column label="本月 / 上月 / 环比" width="168" align="right">
+                <template #default="{ row }">
+                  <div class="mono-num">¥ {{ formatMoney(row.current_month_spend) }}</div>
+                  <div class="spec-sub">
+                    上月 ¥{{ formatMoney(row.last_month_spend) }}
+                    <span :class="(row.mom_pct || 0) > 0 ? 'mom-up' : 'mom-down'">
+                      ({{ (row.mom_pct || 0) > 0 ? '+' : '' }}{{ row.mom_pct || 0 }}%)
+                    </span>
+                  </div>
+                </template>
+              </el-table-column>
+              <el-table-column label="30天续费预估" width="124" align="right">
                 <template #default="{ row }">
                   <div class="mono-num" :style="{ color: row.expiring_30_count + row.expired_count > 0 ? '#d97706' : '' }">
                     ¥ {{ formatMoney(row.renewal_30d_estimate) }}
@@ -588,17 +636,52 @@
                   <div class="spec-sub">临期 {{ row.expiring_30_count + row.expired_count }} 项</div>
                 </template>
               </el-table-column>
-              <el-table-column label="产品消费明细 / 说明" min-width="240">
+              <el-table-column label="Top 产品消费" min-width="230">
                 <template #default="{ row }">
                   <div class="billing-prod-chips">
-                    <span v-for="(val, prod) in topProducts(row.product_breakdown)" :key="prod" class="prod-chip">
-                      {{ prod }}: ¥{{ formatMoney(val) }}
+                    <span v-for="p in (row.product_list || []).slice(0, 4)" :key="p.name" class="prod-chip">
+                      {{ p.name }}: ¥{{ formatMoney(p.amount) }}
                     </span>
                   </div>
                   <div v-if="row.bss_hint" class="bss-hint-line">{{ row.bss_hint }}</div>
                 </template>
               </el-table-column>
+              <el-table-column label="明细" width="84" align="center" fixed="right">
+                <template #default="{ row }">
+                  <button type="button" class="tbl-action is-edit" @click="openAccountBillingDrawer(row)">详情</button>
+                </template>
+              </el-table-column>
             </el-table>
+
+            <!-- 未来 30 天续费资产清单 -->
+            <div v-if="(billingData.expiring_items || []).length > 0" class="billing-expiring-block">
+              <div class="billing-section-title">
+                未来 30 天临期续费清单 ({{ billingData.expiring_items.length }} 项 · 预估 ¥{{ formatMoney(billingData.renewal_30d_estimate) }})
+              </div>
+              <el-table :data="billingData.expiring_items" size="small" border max-height="260">
+                <el-table-column prop="name" label="资源名称" min-width="170" />
+                <el-table-column label="分类" width="84" align="center">
+                  <template #default="{ row }">
+                    <el-tag size="small" effect="plain">{{ String(row.category || '').toUpperCase() }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="project" label="所属项目" min-width="140" />
+                <el-table-column prop="account_name" label="所属账号" min-width="180" show-overflow-tooltip />
+                <el-table-column label="到期日 / 剩余" width="150">
+                  <template #default="{ row }">
+                    <span class="mono-text">{{ formatDate(row.expired_at) }}</span>
+                    <span style="margin-left: 6px; font-size: 11.5px; color: #d97706;">
+                      {{ row.expire_days < 0 ? `已过期 ${Math.abs(row.expire_days)}天` : `剩 ${row.expire_days}天` }}
+                    </span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="预估月续费" width="115" align="right">
+                  <template #default="{ row }">
+                    <span class="mono-num">¥ {{ formatMoney(row.estimated_monthly_cost) }}</span>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
           </div>
         </el-tab-pane>
       </el-tabs>
@@ -1481,6 +1564,45 @@
       </template>
     </el-dialog>
 
+    <!-- 单账号账单钻取抽屉（完整产品占比 + 6个月明细） -->
+    <el-drawer
+      v-model="accountBillingDrawerVisible"
+      :title="`账号账单明细 · ${activeBillingAccount?.account_name || ''}`"
+      size="560px"
+      append-to-body
+    >
+      <div v-if="activeBillingAccount" class="inspect-drawer-body">
+        <div class="inspect-summary-bar">
+          <div class="isb-left">
+            <span class="isb-title">可用余额 ¥{{ formatMoney(activeBillingAccount.available_amount) }}</span>
+            <el-tag size="small" effect="plain">本月 ¥{{ formatMoney(activeBillingAccount.current_month_spend) }}</el-tag>
+            <el-tag size="small" type="success" effect="light">月均 ¥{{ formatMoney(activeBillingAccount.avg_monthly_spend) }}</el-tag>
+          </div>
+        </div>
+
+        <div class="billing-section-title" style="margin-top: 4px;">近 6 个月消费明细</div>
+        <el-table :data="activeBillingAccount.monthly_trend || []" size="small" border>
+          <el-table-column prop="cycle" label="账期" width="120" />
+          <el-table-column label="月度消费 (CNY)" align="right">
+            <template #default="{ row }">
+              <span class="mono-num">¥ {{ formatMoney(row.amount) }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+
+        <div class="billing-section-title" style="margin-top: 8px;">全量云产品消费占比</div>
+        <div class="acct-prod-list">
+          <div v-for="p in activeBillingAccount.product_list || []" :key="p.name" class="acct-prod-row">
+            <div class="apr-top">
+              <span class="apr-name">{{ p.name }}</span>
+              <span class="mono-num">¥ {{ formatMoney(p.amount) }} <span class="apr-pct">({{ p.share_pct }}%)</span></span>
+            </div>
+            <el-progress :percentage="Math.min(100, p.share_pct)" :show-text="false" :stroke-width="6" color="#2563eb" />
+          </div>
+        </div>
+      </div>
+    </el-drawer>
+
     <!-- Feature 2: 到期预警推送预览弹窗 -->
     <el-dialog append-to-body v-model="notifyDialogVisible" title="云资产到期预警推送（钉钉 / 飞书 / 企微）" width="660px">
       <el-alert
@@ -1501,9 +1623,10 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import axios from 'axios'
+import * as echarts from 'echarts'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import WebTerminalDrawer from '@/components/common/WebTerminalDrawer.vue'
 
@@ -1568,7 +1691,14 @@ const sgData = ref({ sg_ids: [], rules: [], high_risk_count: 0 })
 const slbData = ref({ listeners: [], backends: [] })
 
 const loadingBilling = ref(false)
-const billingData = ref({ accounts: [], product_breakdown: {} })
+const billingData = ref({ accounts: [], product_breakdown: {}, product_breakdown_list: [], monthly_trend: [], expiring_items: [], available_cycles: [] })
+const billingFilters = reactive({ cycle: '', account_id: '' })
+const billingTrendChartRef = ref(null)
+const billingProductChartRef = ref(null)
+let billingTrendChart = null
+let billingProductChart = null
+const accountBillingDrawerVisible = ref(false)
+const activeBillingAccount = ref(null)
 
 const inspectDrawerTitle = computed(() => {
   const name = inspectTarget.value?.name || ''
@@ -3125,12 +3255,155 @@ const topProducts = (mapObj) => {
   return Object.fromEntries(entries)
 }
 
-const fetchBillingAnalysis = async () => {
+const formatRunway = (months) => {
+  const m = Number(months || 0)
+  if (m <= 0) return '-'
+  if (m >= 24) return '> 24 个月'
+  return `${m.toFixed(1)} 个月`
+}
+
+const openAccountBillingDrawer = (row) => {
+  activeBillingAccount.value = row
+  accountBillingDrawerVisible.value = true
+}
+
+const renderBillingCharts = () => {
+  const trend = billingData.value?.monthly_trend || []
+  const products = (billingData.value?.product_breakdown_list || []).slice(0, 8)
+
+  if (billingTrendChartRef.value) {
+    if (!billingTrendChart) {
+      billingTrendChart = echarts.init(billingTrendChartRef.value)
+    }
+    billingTrendChart.setOption({
+      tooltip: {
+        trigger: 'axis',
+        formatter: (params) => {
+          const p = params?.[0]
+          return p ? `${p.name}<br/>月度消费: <strong>¥ ${formatMoney(p.value)}</strong>` : ''
+        }
+      },
+      grid: { left: 56, right: 20, top: 20, bottom: 28 },
+      xAxis: {
+        type: 'category',
+        data: trend.map((t) => t.cycle),
+        axisLine: { lineStyle: { color: '#e2e8f0' } },
+        axisLabel: { color: '#64748b', fontSize: 11 }
+      },
+      yAxis: {
+        type: 'value',
+        splitLine: { lineStyle: { color: '#f1f5f9' } },
+        axisLabel: { color: '#64748b', fontSize: 11, formatter: (v) => `¥${v}` }
+      },
+      series: [
+        {
+          name: '月度消费',
+          type: 'bar',
+          barMaxWidth: 28,
+          itemStyle: { color: '#2563eb', borderRadius: [6, 6, 0, 0] },
+          data: trend.map((t) => t.amount)
+        },
+        {
+          name: '趋势线',
+          type: 'line',
+          smooth: true,
+          symbolSize: 6,
+          lineStyle: { color: '#0ea5e9', width: 2 },
+          itemStyle: { color: '#0ea5e9' },
+          data: trend.map((t) => t.amount)
+        }
+      ]
+    })
+  }
+
+  if (billingProductChartRef.value) {
+    if (!billingProductChart) {
+      billingProductChart = echarts.init(billingProductChartRef.value)
+    }
+    const palette = ['#2563eb', '#0ea5e9', '#10b981', '#f59e0b', '#6366f1', '#ec4899', '#14b8a6', '#64748b']
+    billingProductChart.setOption({
+      tooltip: {
+        trigger: 'item',
+        formatter: (p) => `${p.name}<br/>¥ ${formatMoney(p.value)} (${p.percent}%)`
+      },
+      legend: {
+        orient: 'vertical',
+        right: 6,
+        top: 'middle',
+        textStyle: { color: '#475569', fontSize: 11.5 },
+        formatter: (name) => (name.length > 10 ? name.slice(0, 10) + '…' : name)
+      },
+      color: palette,
+      series: [
+        {
+          name: '产品消费',
+          type: 'pie',
+          radius: ['48%', '72%'],
+          center: ['34%', '50%'],
+          label: { show: false },
+          itemStyle: { borderRadius: 4, borderColor: '#fff', borderWidth: 2 },
+          data: products.map((p) => ({ name: p.name, value: p.amount }))
+        }
+      ]
+    })
+  }
+}
+
+const exportBillingCSV = () => {
+  const rows = billingData.value?.accounts || []
+  if (!rows.length) {
+    ElMessage.warning('暂无可导出的账单数据')
+    return
+  }
+  const header = ['账期', '云账号', '云厂商', '数据源', '可用余额(CNY)', '预计可用月数', '本月消费(CNY)', '上月消费(CNY)', '环比(%)', '30天续费预估(CNY)', 'Top产品消费']
+  const lines = [header.join(',')]
+  const cyc = billingData.value?.current_cycle || ''
+  for (const r of rows) {
+    const prods = (r.product_list || []).slice(0, 5).map((p) => `${p.name}:¥${p.amount}`).join(' / ')
+    const cols = [
+      cyc,
+      r.account_name,
+      providerMap[r.provider] || r.provider,
+      r.billing_source === 'official_bss' ? '官方BSS' : '规格估算',
+      r.available_amount ?? 0,
+      r.runway_months ?? 0,
+      r.current_month_spend ?? 0,
+      r.last_month_spend ?? 0,
+      r.mom_pct ?? 0,
+      r.renewal_30d_estimate ?? 0,
+      prods
+    ].map((c) => `"${String(c).replace(/"/g, '""')}"`)
+    lines.push(cols.join(','))
+  }
+  const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `lazyops-cloud-billing-${cyc || 'report'}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
+  ElMessage.success('账单 CSV 报表已导出')
+}
+
+const fetchBillingAnalysis = async (forceRefresh = false) => {
   loadingBilling.value = true
   try {
-    const res = await axios.get('/api/v1/cmdb/cloud/billing-analysis', { headers: headers(), timeout: 30000 })
+    const res = await axios.get('/api/v1/cmdb/cloud/billing-analysis', {
+      headers: headers(),
+      params: {
+        cycle: billingFilters.cycle || '',
+        account_id: billingFilters.account_id || '',
+        refresh: forceRefresh ? '1' : ''
+      },
+      timeout: 35000
+    })
     if (res.data?.code === 0 && res.data.data) {
       billingData.value = res.data.data
+      if (!billingFilters.cycle && res.data.data.current_cycle) {
+        billingFilters.cycle = res.data.data.current_cycle
+      }
+      await nextTick()
+      renderBillingCharts()
     }
   } catch (e) {
     ElMessage.error(getErrorMessage(e, '获取云账号账单分析失败'))
@@ -3280,6 +3553,14 @@ onUnmounted(() => {
   if (hotRefreshTimer) {
     clearInterval(hotRefreshTimer)
     hotRefreshTimer = null
+  }
+  if (billingTrendChart) {
+    billingTrendChart.dispose()
+    billingTrendChart = null
+  }
+  if (billingProductChart) {
+    billingProductChart.dispose()
+    billingProductChart = null
   }
 })
 </script>
@@ -3909,6 +4190,53 @@ onUnmounted(() => {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
+.billing-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.billing-toolbar-left, .billing-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.billing-charts-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 12px;
+  margin-top: 14px;
+}
+.billing-chart-card {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.chart-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.chart-card-title { font-size: 13.5px; font-weight: 600; color: #09090b; }
+.chart-card-sub { font-size: 11.5px; color: #94a3b8; }
+.billing-chart-canvas { width: 100%; height: 240px; }
+.billing-section-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #09090b;
+  margin: 16px 0 8px;
+}
+.billing-expiring-block { margin-top: 8px; }
+.acct-prod-list { display: flex; flex-direction: column; gap: 10px; }
+.acct-prod-row { display: flex; flex-direction: column; gap: 4px; }
+.apr-top { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; }
+.apr-name { color: #0f172a; font-weight: 500; }
+.apr-pct { font-size: 11.5px; color: #64748b; font-weight: 400; }
 .billing-kpi-card {
   background: #ffffff;
   border: 1px solid #e5e7eb;

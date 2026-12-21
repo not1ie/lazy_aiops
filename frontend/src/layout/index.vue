@@ -91,12 +91,6 @@
               <span class="ai-trigger-kbd">⌥A</span>
             </button>
 
-            <!-- SLA Health Pill -->
-            <div class="checkin-badge" @click="router.push('/dashboard')" title="查看系统健康大盘">
-              <span class="checkin-dot"></span>
-              <span class="checkin-text">SLA 正常</span>
-            </div>
-
             <!-- Notification Icon Button -->
             <div class="notification-btn-box" @click="router.push('/alert/events')" title="查看告警通知">
               <el-icon><Bell /></el-icon>

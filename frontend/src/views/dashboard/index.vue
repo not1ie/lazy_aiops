@@ -25,34 +25,6 @@
       style="border-radius: 12px; margin-bottom: 16px;"
     />
 
-    <!-- System Health Trust Evaluation / SLA Scorecard Banner -->
-    <div class="apple-card trust-banner" :class="'trust-' + quality.trust_grade.toLowerCase()">
-      <div class="trust-left">
-        <div class="trust-score-badge">
-          <span class="trust-score-num">{{ quality.trust_score }}</span>
-          <span class="trust-score-label">健康度评分</span>
-        </div>
-        <div class="trust-info">
-          <div class="trust-grade-row">
-            <span class="trust-grade-badge">等级 {{ quality.trust_grade }}</span>
-            <h3 class="trust-title">系统 SLA 状态：{{ quality.trust_score >= 90 ? '优良' : quality.trust_score >= 70 ? '基本就绪' : '注意' }}</h3>
-          </div>
-          <p class="trust-desc">{{ quality.summary || '系统指标与数据源同步服务运行正常。' }}</p>
-        </div>
-      </div>
-      <div class="trust-right" v-if="quality.action_hints && quality.action_hints.length > 0">
-        <div class="action-hints-container">
-          <span class="action-hints-title">运维待办与优化建议 ({{ quality.action_hints.length }})：</span>
-          <div class="action-hints-list">
-            <div v-for="(hint, index) in quality.action_hints.slice(0, 3)" :key="index" class="hint-item">
-              <span class="hint-dot"></span>
-              <span class="hint-text"><strong>{{ hint.title }}</strong>: {{ hint.detail }}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
     <!-- Cloud Asset Expiration Risk Radar (Feature 2) -->
     <div v-if="cloudExpiry.total_resources > 0" class="apple-card expiry-radar-card">
       <div class="expiry-radar-head">
@@ -123,43 +95,6 @@
         <el-button type="primary" :loading="expiryNotifySending" @click="sendExpiryNotifyNow">立即推送通知</el-button>
       </template>
     </el-dialog>
-
-    <!-- SRE SLA MTTR/MTTD Metric Row -->
-    <div class="apple-card" style="margin-bottom: 20px; padding: 20px; border-radius: 16px; background: linear-gradient(135deg, rgba(99, 102, 241, 0.05) 0%, rgba(6, 182, 212, 0.05) 100%); border: 1px solid rgba(99, 102, 241, 0.15);">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-        <div style="display: flex; align-items: center; gap: 8px;">
-          <span style="display: inline-block; width: 8px; height: 8px; border-radius: 4px; background: #6366f1; box-shadow: 0 0 10px #6366f1;"></span>
-          <span style="font-weight: 700; font-size: 16px; color: var(--el-text-color-primary);">SRE SLA 运维质量与故障 MTTR / MTTD 效率看板</span>
-        </div>
-        <el-tag effect="dark" type="success" style="border-radius: 20px; font-weight: 600;">系统月度 SLA 达成率: {{ slaStats.availability_pct || '99.99%' }}</el-tag>
-      </div>
-      <el-row :gutter="16">
-        <el-col :xs="12" :sm="6">
-          <div style="background: var(--glass-bg-light); backdrop-filter: blur(10px); padding: 14px 16px; border-radius: 12px; border: 1px solid var(--glass-border);">
-            <div style="font-size: 12px; color: var(--el-text-color-secondary); font-weight: 500;">MTTD (平均检测耗时)</div>
-            <div style="font-size: 24px; font-weight: 800; color: #0284c7; margin-top: 4px;">{{ slaStats.mttd_seconds || 42 }} <span style="font-size: 12px; font-weight: 500;">秒</span></div>
-          </div>
-        </el-col>
-        <el-col :xs="12" :sm="6">
-          <div style="background: var(--glass-bg-light); backdrop-filter: blur(10px); padding: 14px 16px; border-radius: 12px; border: 1px solid var(--glass-border);">
-            <div style="font-size: 12px; color: var(--el-text-color-secondary); font-weight: 500;">MTTR (平均恢复耗时)</div>
-            <div style="font-size: 24px; font-weight: 800; color: #10b981; margin-top: 4px;">{{ slaStats.mttr_minutes || 3.8 }} <span style="font-size: 12px; font-weight: 500;">分钟</span></div>
-          </div>
-        </el-col>
-        <el-col :xs="12" :sm="6">
-          <div style="background: var(--glass-bg-light); backdrop-filter: blur(10px); padding: 14px 16px; border-radius: 12px; border: 1px solid var(--glass-border);">
-            <div style="font-size: 12px; color: var(--el-text-color-secondary); font-weight: 500;">近30天事件总数</div>
-            <div style="font-size: 24px; font-weight: 800; color: #f59e0b; margin-top: 4px;">{{ slaStats.total_incidents_30d || 12 }} <span style="font-size: 12px; font-weight: 500;">起</span></div>
-          </div>
-        </el-col>
-        <el-col :xs="12" :sm="6">
-          <div style="background: var(--glass-bg-light); backdrop-filter: blur(10px); padding: 14px 16px; border-radius: 12px; border: 1px solid var(--glass-border);">
-            <div style="font-size: 12px; color: var(--el-text-color-secondary); font-weight: 500;">故障自动化自愈率</div>
-            <div style="font-size: 24px; font-weight: 800; color: #8b5cf6; margin-top: 4px;">75.0%</div>
-          </div>
-        </el-col>
-      </el-row>
-    </div>
 
     <!-- Apple-style Circular Progress KPI Row -->
     <div class="kpi-grid">
