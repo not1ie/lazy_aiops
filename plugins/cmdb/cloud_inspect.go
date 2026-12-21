@@ -293,9 +293,33 @@ func (h *HostHandler) CreateCloudDomainRecord(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"code": 0, "message": "解析记录已新增"})
 }
 
-// UpdateCloudDomainRecord 修改阿里云解析记录
+// fetchAliyunDNSRecordInfo 拉取单条解析记录详情，用于在修改/删除前自动打快照
+func fetchAliyunDNSRecordInfo(ak, sk, recordID string) (domainName, rr, recType, value string, ttl int) {
+	body, _, err := callAliyunRPC("alidns.aliyuncs.com", "2015-01-09", "DescribeDomainRecordInfo", ak, sk, map[string]string{
+		"RecordId": recordID,
+	})
+	if err != nil {
+		return "", "", "", "", 600
+	}
+	var parsed struct {
+		DomainName string `json:"DomainName"`
+		RR         string `json:"RR"`
+		Type       string `json:"Type"`
+		Value      string `json:"Value"`
+		TTL        int    `json:"TTL"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return "", "", "", "", 600
+	}
+	if parsed.TTL <= 0 {
+		parsed.TTL = 600
+	}
+	return parsed.DomainName, parsed.RR, parsed.Type, parsed.Value, parsed.TTL
+}
+
+// UpdateCloudDomainRecord 修改阿里云解析记录（修改前自动留存快照，支持一键回滚）
 func (h *HostHandler) UpdateCloudDomainRecord(c *gin.Context) {
-	_, ak, sk, ok := h.loadCloudResourceWithAKSK(c)
+	res, ak, sk, ok := h.loadCloudResourceWithAKSK(c)
 	if !ok {
 		return
 	}
@@ -315,6 +339,8 @@ func (h *HostHandler) UpdateCloudDomainRecord(c *gin.Context) {
 	if req.TTL <= 0 {
 		req.TTL = 600
 	}
+	// 修改前记录快照
+	prevDomain, prevRR, prevType, prevVal, prevTTL := fetchAliyunDNSRecordInfo(ak, sk, recordID)
 	params := map[string]string{
 		"RecordId": recordID,
 		"RR":       strings.TrimSpace(req.RR),
@@ -337,7 +363,10 @@ func (h *HostHandler) UpdateCloudDomainRecord(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "更新解析记录失败: " + err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"code": 0, "message": "解析记录已更新"})
+	if prevVal != "" {
+		h.recordCloudDNSSnapshot(res.AccountID, res.ID, firstNonEmpty(prevDomain, res.Name), recordID, prevRR, prevType, prevVal, prevTTL, "before_update", c.GetString("username"))
+	}
+	c.JSON(http.StatusOK, gin.H{"code": 0, "message": "解析记录已更新（修改前已自动留存回滚快照）"})
 }
 
 // ToggleCloudDomainRecordStatus 启用/暂停阿里云解析记录
@@ -373,13 +402,14 @@ func (h *HostHandler) ToggleCloudDomainRecordStatus(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"code": 0, "message": "解析状态已更新为 " + st})
 }
 
-// DeleteCloudDomainRecord 删除阿里云解析记录
+// DeleteCloudDomainRecord 删除阿里云解析记录（删除前自动留存回滚快照）
 func (h *HostHandler) DeleteCloudDomainRecord(c *gin.Context) {
-	_, ak, sk, ok := h.loadCloudResourceWithAKSK(c)
+	res, ak, sk, ok := h.loadCloudResourceWithAKSK(c)
 	if !ok {
 		return
 	}
 	recordID := strings.TrimSpace(c.Param("record_id"))
+	prevDomain, prevRR, prevType, prevVal, prevTTL := fetchAliyunDNSRecordInfo(ak, sk, recordID)
 	_, _, err := callAliyunRPCPost("alidns.aliyuncs.com", "2015-01-09", "DeleteDomainRecord", ak, sk, map[string]string{
 		"RecordId": recordID,
 	})
@@ -391,7 +421,10 @@ func (h *HostHandler) DeleteCloudDomainRecord(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "删除解析记录失败: " + err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"code": 0, "message": "解析记录已删除"})
+	if prevVal != "" {
+		h.recordCloudDNSSnapshot(res.AccountID, res.ID, firstNonEmpty(prevDomain, res.Name), recordID, prevRR, prevType, prevVal, prevTTL, "before_delete", c.GetString("username"))
+	}
+	c.JSON(http.StatusOK, gin.H{"code": 0, "message": "解析记录已删除（已留存快照，可在历史快照中一键恢复）"})
 }
 
 // GetCloudECSSecurityGroups 实时查询 ECS 绑定的安全组规则并标记 0.0.0.0/0 高危端口

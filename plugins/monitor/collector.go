@@ -81,16 +81,19 @@ type NetworkMetrics struct {
 
 // HostMetrics 主机指标
 type HostMetrics struct {
-	HostID   string    `json:"host_id"`
-	Hostname string    `json:"hostname"`
-	IP       string    `json:"ip"`
-	Status   string    `json:"status"` // online, offline, warning
-	CPU      float64   `json:"cpu"`
-	Memory   float64   `json:"memory"`
-	Disk     float64   `json:"disk"`
-	Uptime   string    `json:"uptime"`
-	Provider string    `json:"provider"`
-	LastSeen time.Time `json:"last_seen"`
+	HostID      string    `json:"host_id"`
+	Hostname    string    `json:"hostname"`
+	IP          string    `json:"ip"`
+	Status      string    `json:"status"` // online, offline, warning
+	CPU         float64   `json:"cpu"`
+	Memory      float64   `json:"memory"`
+	Disk        float64   `json:"disk"`
+	Load1       float64   `json:"load1"`
+	Load5       float64   `json:"load5"`
+	ZombieProcs int       `json:"zombie_procs"`
+	Uptime      string    `json:"uptime"`
+	Provider    string    `json:"provider"`
+	LastSeen    time.Time `json:"last_seen"`
 }
 
 // NewCollector 创建采集器
@@ -344,7 +347,9 @@ func (c *Collector) collectHosts() []HostMetrics {
 					port = 22
 				}
 
-				var cpu, mem, disk float64
+				var cpu, mem, disk, load1, load5 float64
+				var zombieProcs int
+				var uptimeStr string
 				var hostProvider string
 
 				// Try SSH if credential exists
@@ -362,7 +367,7 @@ func (c *Collector) collectHosts() []HostMetrics {
 						Username: username,
 						Password: h.Credential.Password,
 						Key:      h.Credential.PrivateKey,
-						Timeout:  2 * time.Second,
+						Timeout:  5 * time.Second,
 					}
 
 					// 分别执行，利用连接池无延迟，且避免各种 && 组合导致的部分失败截断
@@ -370,6 +375,7 @@ func (c *Collector) collectHosts() []HostMetrics {
 					out2, _, err2 := sshClient.ExecuteWithPool(`free -m | awk 'NR==2{print $2,$3}'`)
 					out3, _, err3 := sshClient.ExecuteWithPool(`df -h / | awk 'NR==2{print $5}'`)
 					out4, _, _ := sshClient.ExecuteWithPool(`cat /sys/class/dmi/id/sys_vendor 2>/dev/null; echo -n "###"; cat /sys/class/dmi/id/product_name 2>/dev/null; echo -n "###"; cat /sys/class/dmi/id/chassis_asset_tag 2>/dev/null; echo -n "###"; hostnamectl 2>/dev/null | grep -i 'Chassis\|Hardware' || true`)
+					out5, _, _ := sshClient.ExecuteWithPool(`awk '{print $1,$2}' /proc/loadavg 2>/dev/null; echo "###"; ps -eo stat= 2>/dev/null | grep -c '^Z' || echo 0; echo "###"; uptime | awk -F'up ' '{print $2}' | awk -F',' '{print $1}'`)
 
 					log.Printf("[Monitor] SSH Exec detailed on %s: out1=%q, err1=%v; out2=%q, err2=%v; out3=%q, err3=%v; vendor=%q", h.IP, out1, err1, out2, err2, out3, err3, out4)
 
@@ -405,6 +411,26 @@ func (c *Collector) collectHosts() []HostMetrics {
 							dStr = strings.TrimRight(dStr, "%")
 							dVal, _ := strconv.ParseFloat(dStr, 64)
 							disk = dVal
+						}
+
+						// 解析 Load1 / Load5 / 僵尸进程数 / Uptime
+						if out5 != "" {
+							parts := strings.Split(out5, "###")
+							if len(parts) >= 1 {
+								lf := strings.Fields(strings.TrimSpace(parts[0]))
+								if len(lf) >= 1 {
+									load1, _ = strconv.ParseFloat(lf[0], 64)
+								}
+								if len(lf) >= 2 {
+									load5, _ = strconv.ParseFloat(lf[1], 64)
+								}
+							}
+							if len(parts) >= 2 {
+								zombieProcs, _ = strconv.Atoi(strings.TrimSpace(parts[1]))
+							}
+							if len(parts) >= 3 {
+								uptimeStr = strings.TrimSpace(parts[2])
+							}
 						}
 
 						// 解析真实云厂商 / 硬件 DMI 供应商
@@ -483,18 +509,24 @@ func (c *Collector) collectHosts() []HostMetrics {
 					c.db.Create(&ah)
 				}
 
+				if uptimeStr == "" {
+					uptimeStr = time.Since(start).Round(time.Millisecond).String()
+				}
 				mu.Lock()
 				metrics = append(metrics, HostMetrics{
-					HostID:   h.ID,
-					Hostname: h.Name,
-					IP:       h.IP,
-					Status:   status,
-					Uptime:   time.Since(start).String(),
-					LastSeen: time.Now(),
-					CPU:      cpu,
-					Memory:   mem,
-					Disk:     disk,
-					Provider: hostProvider,
+					HostID:      h.ID,
+					Hostname:    h.Name,
+					IP:          h.IP,
+					Status:      status,
+					Uptime:      uptimeStr,
+					LastSeen:    time.Now(),
+					CPU:         cpu,
+					Memory:      mem,
+					Disk:        disk,
+					Load1:       load1,
+					Load5:       load5,
+					ZombieProcs: zombieProcs,
+					Provider:    hostProvider,
 				})
 				mu.Unlock()
 			}

@@ -191,3 +191,34 @@ type CloudResource struct {
 	ExpireDays   *int          `gorm:"-" json:"expire_days,omitempty"`
 	ExpireStatus string        `gorm:"-" json:"expire_status"` // expired, expiring_7, expiring_30, normal, none
 }
+
+// CloudInspectionSchedule 云资源每日自动巡检与预警推送配置（单条全局配置）
+type CloudInspectionSchedule struct {
+	BaseModel
+	Enabled          bool       `gorm:"default:true" json:"enabled"`
+	DailyTime        string     `gorm:"size:16;default:'09:00'" json:"daily_time"` // HH:MM
+	ExpiryWarnDays   int        `gorm:"default:30" json:"expiry_warn_days"`
+	RunwayWarnMonths float64    `gorm:"default:2" json:"runway_warn_months"`
+	LowBalanceAmount float64    `gorm:"default:5000" json:"low_balance_amount"`
+	IncludeBilling   bool       `gorm:"default:true" json:"include_billing"`
+	LastRunDate      string     `gorm:"size:16" json:"last_run_date"`
+	LastRunAt        *time.Time `json:"last_run_at,omitempty"`
+	LastStatus       string     `gorm:"size:32" json:"last_status"` // success, skipped, failed
+	LastSummary      string     `gorm:"size:512" json:"last_summary"`
+}
+
+// CloudDNSSnapshot 云解析 DNS 变更前快照（支持一键回滚）
+type CloudDNSSnapshot struct {
+	BaseModel
+	AccountID  string `gorm:"size:36;index" json:"account_id"`
+	ResourceID string `gorm:"size:36;index" json:"resource_id"`
+	DomainName string `gorm:"size:256;index" json:"domain_name"`
+	RecordID   string `gorm:"size:128;index" json:"record_id"`
+	RR         string `gorm:"size:128" json:"rr"`
+	Type       string `gorm:"size:32" json:"type"`
+	Value      string `gorm:"size:512" json:"value"`
+	TTL        int    `gorm:"default:600" json:"ttl"`
+	Action     string `gorm:"size:32" json:"action"` // before_update, before_delete, before_rollback
+	Operator   string `gorm:"size:64" json:"operator"`
+	RolledBack bool   `gorm:"default:false" json:"rolled_back"`
+}

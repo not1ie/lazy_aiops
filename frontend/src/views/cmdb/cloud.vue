@@ -525,6 +525,7 @@
                 </span>
               </div>
               <div class="billing-toolbar-right">
+                <el-button size="small" plain icon="AlarmClock" @click="openInspectionSchedule">每日自动巡检</el-button>
                 <el-button size="small" plain icon="Download" @click="exportBillingCSV">导出账单 CSV</el-button>
                 <el-button type="primary" plain size="small" icon="Refresh" :loading="loadingBilling" @click="fetchBillingAnalysis(true)">
                   刷新账单与余额
@@ -1447,6 +1448,38 @@
               </template>
             </el-table-column>
           </el-table>
+
+          <!-- DNS 变更快照与一键回滚 -->
+          <div class="billing-section-title" style="margin-top: 14px; display: flex; justify-content: space-between; align-items: center;">
+            <span>变更历史快照（修改/删除前自动留存，支持一键回滚）</span>
+            <el-button size="small" link type="primary" @click="loadDnsSnapshots">刷新快照</el-button>
+          </div>
+          <el-table :data="dnsSnapshots" size="small" border max-height="220" empty-text="暂无变更快照（修改或删除解析记录时将自动记录）">
+            <el-table-column label="时间" width="150">
+              <template #default="{ row }">{{ String(row.created_at || '').slice(0, 19).replace('T', ' ') }}</template>
+            </el-table-column>
+            <el-table-column label="记录" min-width="150">
+              <template #default="{ row }"><span class="mono-text">{{ row.rr }}.{{ row.domain_name }}</span></template>
+            </el-table-column>
+            <el-table-column prop="type" label="类型" width="66" align="center" />
+            <el-table-column prop="value" label="原记录值" min-width="140" show-overflow-tooltip>
+              <template #default="{ row }"><span class="mono-text">{{ row.value }}</span></template>
+            </el-table-column>
+            <el-table-column label="触发动作" width="88" align="center">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.action === 'before_delete' ? 'danger' : 'warning'" effect="plain">
+                  {{ row.action === 'before_delete' ? '删除前' : '修改前' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="回滚" width="96" align="center">
+              <template #default="{ row }">
+                <el-button size="small" type="primary" link :disabled="row.rolled_back" @click="rollbackDnsSnapshot(row)">
+                  {{ row.rolled_back ? '已回滚' : '一键回滚' }}
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
         </template>
 
         <!-- 2. ECS 安全组入站规则与高危审计 -->
@@ -1619,6 +1652,57 @@
         <el-button type="primary" :loading="notifySending" @click="sendNotifyNow">立即推送通知</el-button>
       </template>
     </el-dialog>
+    <!-- 每日自动巡检与预警推送配置弹窗 -->
+    <el-dialog append-to-body v-model="scheduleDialogVisible" title="云资产与账单每日自动巡检推送" width="600px">
+      <el-form :model="scheduleForm" label-width="138px" v-loading="scheduleLoading">
+        <el-form-item label="开启每日自动巡检">
+          <el-switch v-model="scheduleForm.enabled" />
+          <span class="muted-cell" style="margin-left: 10px;">
+            已启用通知渠道: {{ scheduleEnabledChannels }} 个
+          </span>
+        </el-form-item>
+        <el-form-item label="每日推送时间">
+          <el-time-select
+            v-model="scheduleForm.daily_time"
+            start="00:00"
+            step="00:30"
+            end="23:30"
+            placeholder="选择推送时间"
+            style="width: 180px;"
+          />
+        </el-form-item>
+        <el-form-item label="资产临期预警天数">
+          <el-input-number v-model="scheduleForm.expiry_warn_days" :min="1" :max="180" />
+          <span class="muted-cell" style="margin-left: 8px;">天内到期（含 ECS / RDS / 域名 / SSL）</span>
+        </el-form-item>
+        <el-form-item label="包含账单余额预警">
+          <el-switch v-model="scheduleForm.include_billing" />
+        </el-form-item>
+        <el-form-item v-if="scheduleForm.include_billing" label="可用月数告警阈值">
+          <el-input-number v-model="scheduleForm.runway_warn_months" :min="0.5" :max="24" :step="0.5" />
+          <span class="muted-cell" style="margin-left: 8px;">个月（余额 / 月均消费低于此值告警）</span>
+        </el-form-item>
+        <el-form-item v-if="scheduleForm.include_billing" label="低余额绝对值阈值">
+          <el-input-number v-model="scheduleForm.low_balance_amount" :min="0" :max="1000000" :step="500" />
+          <span class="muted-cell" style="margin-left: 8px;">元（CNY）</span>
+        </el-form-item>
+        <el-form-item v-if="scheduleForm.last_run_at" label="最近巡检记录">
+          <div style="font-size: 12.5px; color: #475569;">
+            {{ String(scheduleForm.last_run_at).slice(0, 19).replace('T', ' ') }} · {{ scheduleForm.last_summary || scheduleForm.last_status }}
+          </div>
+        </el-form-item>
+      </el-form>
+      <div v-if="schedulePreviewMd" style="margin-top: 10px;">
+        <div class="billing-section-title" style="margin: 4px 0 6px;">巡检报告预览</div>
+        <el-input v-model="schedulePreviewMd" type="textarea" :rows="8" readonly />
+      </div>
+      <template #footer>
+        <el-button @click="scheduleDialogVisible = false">关闭</el-button>
+        <el-button plain :loading="scheduleRunning" @click="runInspectionScheduleNow(true)">预览报告</el-button>
+        <el-button type="warning" plain :loading="scheduleRunning" @click="runInspectionScheduleNow(false)">立即巡检并推送</el-button>
+        <el-button type="primary" :loading="scheduleSaving" @click="saveInspectionSchedule">保存计划</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -1699,6 +1783,105 @@ let billingTrendChart = null
 let billingProductChart = null
 const accountBillingDrawerVisible = ref(false)
 const activeBillingAccount = ref(null)
+const dnsSnapshots = ref([])
+const scheduleDialogVisible = ref(false)
+const scheduleLoading = ref(false)
+const scheduleSaving = ref(false)
+const scheduleRunning = ref(false)
+const scheduleEnabledChannels = ref(0)
+const schedulePreviewMd = ref('')
+const scheduleForm = reactive({
+  enabled: true,
+  daily_time: '09:00',
+  expiry_warn_days: 30,
+  runway_warn_months: 2,
+  low_balance_amount: 5000,
+  include_billing: true,
+  last_run_at: '',
+  last_status: '',
+  last_summary: ''
+})
+
+const openInspectionSchedule = async () => {
+  scheduleDialogVisible.value = true
+  schedulePreviewMd.value = ''
+  scheduleLoading.value = true
+  try {
+    const res = await axios.get('/api/v1/cmdb/cloud/inspection-schedule', { headers: headers() })
+    const data = res.data?.data || {}
+    scheduleEnabledChannels.value = data.enabled_channels || 0
+    if (data.schedule) {
+      Object.assign(scheduleForm, data.schedule)
+    }
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e, '加载巡检计划失败'))
+  } finally {
+    scheduleLoading.value = false
+  }
+}
+
+const saveInspectionSchedule = async () => {
+  scheduleSaving.value = true
+  try {
+    await axios.put('/api/v1/cmdb/cloud/inspection-schedule', {
+      enabled: scheduleForm.enabled,
+      daily_time: scheduleForm.daily_time,
+      expiry_warn_days: scheduleForm.expiry_warn_days,
+      runway_warn_months: scheduleForm.runway_warn_months,
+      low_balance_amount: scheduleForm.low_balance_amount,
+      include_billing: scheduleForm.include_billing
+    }, { headers: headers() })
+    ElMessage.success('每日巡检计划已保存')
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e, '保存巡检计划失败'))
+  } finally {
+    scheduleSaving.value = false
+  }
+}
+
+const runInspectionScheduleNow = async (dryRun = true) => {
+  scheduleRunning.value = true
+  try {
+    const res = await axios.post('/api/v1/cmdb/cloud/inspection-schedule/run', { dry_run: dryRun }, { headers: headers() })
+    const data = res.data?.data || {}
+    schedulePreviewMd.value = data.preview_markdown || ''
+    if (data.schedule) Object.assign(scheduleForm, data.schedule)
+    ElMessage.success(res.data?.message || (dryRun ? '已生成巡检报告预览' : '巡检已执行'))
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e, '执行巡检失败'))
+  } finally {
+    scheduleRunning.value = false
+  }
+}
+
+const loadDnsSnapshots = async () => {
+  if (!inspectTarget.value) return
+  try {
+    const res = await axios.get('/api/v1/cmdb/cloud/dns/snapshots', {
+      headers: headers(),
+      params: { domain: inspectTarget.value.name }
+    })
+    dnsSnapshots.value = res.data?.data || []
+  } catch {
+    dnsSnapshots.value = []
+  }
+}
+
+const rollbackDnsSnapshot = async (snap) => {
+  try {
+    await ElMessageBox.confirm(
+      `确认将解析记录 ${snap.rr}.${snap.domain_name} (${snap.type}) 回滚至 ${snap.value} ？`,
+      'DNS 快照回滚确认',
+      { type: 'warning' }
+    )
+    const res = await axios.post(`/api/v1/cmdb/cloud/dns/snapshots/${snap.id}/rollback`, {}, { headers: headers() })
+    ElMessage.success(res.data?.message || '回滚成功')
+    await loadInspectData()
+    await loadDnsSnapshots()
+  } catch (e) {
+    if (e !== 'cancel' && e !== 'close') ElMessage.error(getErrorMessage(e, '回滚失败'))
+  }
+}
 
 const inspectDrawerTitle = computed(() => {
   const name = inspectTarget.value?.name || ''
@@ -3437,6 +3620,7 @@ const loadInspectData = async () => {
         dnsMeta.value = res.data.data
         dnsRecords.value = res.data.data.records || []
       }
+      loadDnsSnapshots()
     } else if (inspectMode.value === 'sg') {
       const res = await axios.get(`/api/v1/cmdb/cloud/resources/${id}/security-groups`, { headers: headers(), timeout: 25000 })
       if (res.data?.code === 0 && res.data.data) {
@@ -3501,10 +3685,22 @@ const toggleDnsStatus = async (row) => {
 
 const deleteDnsRecord = async (row) => {
   try {
-    await ElMessageBox.confirm(`确认删除解析记录 ${row.full_domain} (${row.type} -> ${row.value})？`, '删除确认', { type: 'warning' })
+    const { value } = await ElMessageBox.prompt(
+      `高危操作护栏：删除线上 DNS 解析记录可能导致业务中断。请输入完整域名 "${row.full_domain}" 以确认删除（删除前将自动留存快照）：`,
+      '高危删除二次确认',
+      {
+        type: 'warning',
+        confirmButtonText: '确认删除',
+        cancelButtonText: '取消',
+        inputPlaceholder: row.full_domain,
+        inputValidator: (v) => (String(v || '').trim() === row.full_domain ? true : `请输入 ${row.full_domain}`)
+      }
+    )
+    if (String(value || '').trim() !== row.full_domain) return
     await axios.delete(`/api/v1/cmdb/cloud/resources/${inspectTarget.value.id}/dns-records/${row.record_id}`, { headers: headers() })
-    ElMessage.success('解析记录已删除')
+    ElMessage.success('解析记录已删除（已自动留存快照）')
     await loadInspectData()
+    await loadDnsSnapshots()
   } catch (e) {
     if (e !== 'cancel' && e !== 'close') ElMessage.error(getErrorMessage(e, '删除失败'))
   }

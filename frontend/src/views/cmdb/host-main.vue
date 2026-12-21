@@ -5,6 +5,9 @@
         <span class="font-bold">CMDB 主机管理</span>
         <div class="header-actions">
           <el-button type="primary" icon="Plus" @click="handleAdd">添加主机</el-button>
+          <el-button type="primary" plain icon="VideoPlay" :disabled="selectedRows.length === 0" @click="openBatchExec">
+            批量执行 ({{ selectedRows.length }})
+          </el-button>
           <el-button type="success" plain icon="Promotion" :loading="syncingStatus" @click="syncStatuses()">巡检状态</el-button>
           <el-button icon="Upload" @click="openImport">批量导入</el-button>
           <el-dropdown trigger="click">
@@ -661,56 +664,88 @@
           </div>
         </div>
 
-        <div class="preset-commands-bar">
-          <span class="preset-label">常用预设:</span>
-          <el-button
-            v-for="p in execPresets"
-            :key="p.label"
-            size="small"
-            class="preset-btn"
-            @click="applyPreset(p.cmd)"
-          >
-            {{ p.label }}
-          </el-button>
+        <div class="preset-commands-bar" style="justify-content: space-between;">
+          <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+            <el-radio-group v-model="batchExecMode" size="small">
+              <el-radio-button value="command">Shell 命令</el-radio-button>
+              <el-radio-button value="script">分发并执行脚本</el-radio-button>
+            </el-radio-group>
+            <el-select v-model="batchExecTimeout" size="small" style="width: 100px;">
+              <el-option label="30 秒超时" :value="30" />
+              <el-option label="60 秒超时" :value="60" />
+              <el-option label="120 秒超时" :value="120" />
+            </el-select>
+          </div>
+          <div v-if="batchExecMode === 'command'" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+            <span class="preset-label">常用预设:</span>
+            <el-button
+              v-for="p in execPresets"
+              :key="p.label"
+              size="small"
+              class="preset-btn"
+              @click="applyPreset(p.cmd)"
+            >
+              {{ p.label }}
+            </el-button>
+          </div>
+        </div>
+
+        <div v-if="batchExecMode === 'script'" style="display: flex; align-items: center; gap: 8px;">
+          <span class="preset-label">远端脚本路径:</span>
+          <el-input v-model="batchScriptPath" size="small" placeholder="/tmp/lazyops_batch.sh" style="max-width: 320px;" />
         </div>
 
         <div class="exec-input-wrap">
           <el-input
+            v-if="batchExecMode === 'command'"
             v-model="batchExecCommand"
             type="textarea"
             :rows="3"
             placeholder="输入要下发的 Shell 指令，如: uptime && df -h"
             class="command-textarea"
           />
+          <el-input
+            v-else
+            v-model="batchScriptContent"
+            type="textarea"
+            :rows="6"
+            placeholder="#!/bin/bash&#10;set -e&#10;hostname && df -h /"
+            class="command-textarea"
+          />
         </div>
 
         <div v-if="isDangerousCommand" class="danger-warning-alert">
           <el-alert
-            title="⚠️ 高危命令拦截防护"
+            title="高危命令二次确认护栏"
             type="error"
-            :description="dangerReason || '检测到潜在的高危破坏性指令，请仔细确认是否强制执行！'"
+            :description="dangerReason || '检测到潜在的高危破坏性指令，请输入 CONFIRM 以解锁强制执行。'"
             show-icon
             :closable="false"
           />
-          <div class="force-confirm-check">
-            <el-checkbox v-model="forceConfirmExec">
-              <span class="text-danger font-bold">我已知晓该命令风险，确认强制下发执行</span>
-            </el-checkbox>
+          <div class="force-confirm-check" style="display: flex; align-items: center; gap: 10px; margin-top: 8px;">
+            <span class="text-danger" style="font-size: 12.5px; font-weight: 600;">输入 CONFIRM 确认风险:</span>
+            <el-input v-model="forceConfirmInput" size="small" placeholder="请输入 CONFIRM" style="width: 180px;" />
           </div>
         </div>
 
         <!-- 执行结果区 -->
         <div v-if="batchExecResults.length > 0" class="exec-results-section">
-          <div class="results-summary">
-            <span><strong>执行结果：</strong></span>
-            <el-tag type="success" size="small">成功 {{ batchExecSummary.success }} 台</el-tag>
-            <el-tag type="danger" size="small" class="ml-2">失败 {{ batchExecSummary.failed }} 台</el-tag>
+          <div class="results-summary" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <span><strong>执行结果：</strong></span>
+              <el-radio-group v-model="batchResultFilter" size="small">
+                <el-radio-button value="all">全部 ({{ batchExecResults.length }})</el-radio-button>
+                <el-radio-button value="success">成功 ({{ batchExecSummary.success }})</el-radio-button>
+                <el-radio-button value="failed">失败 ({{ batchExecSummary.failed }})</el-radio-button>
+              </el-radio-group>
+            </div>
+            <el-button size="small" plain icon="Download" @click="exportBatchExecResults">导出执行结果 (.txt)</el-button>
           </div>
 
           <div class="results-list">
             <el-collapse v-model="activeCollapseHosts">
               <el-collapse-item
-                v-for="res in batchExecResults"
+                v-for="res in filteredBatchExecResults"
                 :key="res.host_id"
                 :name="res.host_id"
               >
@@ -747,7 +782,7 @@
           type="primary"
           icon="VideoPlay"
           :loading="batchExecRunning"
-          :disabled="!batchExecCommand.trim() || (isDangerousCommand && !forceConfirmExec)"
+          :disabled="(batchExecMode === 'command' ? !batchExecCommand.trim() : !batchScriptContent.trim()) || (isDangerousCommand && forceConfirmInput.trim() !== 'CONFIRM')"
           @click="submitBatchExec"
         >
           立即并发执行
@@ -766,7 +801,7 @@
 <script setup>
 import { computed, ref, reactive, onBeforeUnmount, onMounted, nextTick, watch } from 'vue'
 import axios from 'axios'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import * as echarts from 'echarts'
 import StatusBadge from '@/components/common/StatusBadge.vue'
@@ -774,6 +809,7 @@ import WebTerminalDrawer from '@/components/common/WebTerminalDrawer.vue'
 import { cmdbHostStatusMeta } from '@/utils/status'
 import { useHostsStore } from '@/store/hosts'
 
+const route = useRoute()
 const router = useRouter()
 const hostsStore = useHostsStore()
 
@@ -1678,11 +1714,17 @@ const submitBatchGroup = async () => {
   }
 }
 
-// 批量执行 Shell 命令
+// 批量执行 Shell 命令 / 分发脚本
 const batchExecVisible = ref(false)
+const batchExecMode = ref('command')
+const batchExecTimeout = ref(30)
 const batchExecCommand = ref('')
+const batchScriptContent = ref('#!/bin/bash\nhostname && uptime && df -h /')
+const batchScriptPath = ref('/tmp/lazyops_batch.sh')
 const batchExecRunning = ref(false)
 const forceConfirmExec = ref(false)
+const forceConfirmInput = ref('')
+const batchResultFilter = ref('all')
 const batchExecResults = ref([])
 const activeCollapseHosts = ref([])
 
@@ -1710,7 +1752,7 @@ const dangerRegexList = [
 ]
 
 const isDangerousCommand = computed(() => {
-  const cmd = batchExecCommand.value.trim()
+  const cmd = (batchExecMode.value === 'script' ? batchScriptContent.value : batchExecCommand.value).trim()
   if (!cmd) return false
   return dangerRegexList.some(r => r.test(cmd))
 })
@@ -1732,6 +1774,29 @@ const batchExecSummary = computed(() => {
   return { success, failed, totalDuration }
 })
 
+const filteredBatchExecResults = computed(() => {
+  if (batchResultFilter.value === 'all') return batchExecResults.value
+  return batchExecResults.value.filter((r) => r.status === batchResultFilter.value)
+})
+
+const exportBatchExecResults = () => {
+  if (!batchExecResults.value.length) return
+  const lines = []
+  for (const r of batchExecResults.value) {
+    lines.push(`==================== ${r.hostname} (${r.ip}:${r.port}) [${r.status.toUpperCase()} | ${r.duration_ms}ms] ====================`)
+    if (r.stdout) lines.push(r.stdout.trim())
+    if (r.stderr || r.error) lines.push('[STDERR] ' + (r.stderr || r.error).trim())
+    lines.push('')
+  }
+  const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `lazyops-batch-exec-${Date.now()}.txt`
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
 const applyPreset = (cmd) => {
   batchExecCommand.value = cmd
 }
@@ -1741,20 +1806,25 @@ const openBatchExec = () => {
     ElMessage.warning('请至少选择一台主机')
     return
   }
+  batchExecMode.value = 'command'
   batchExecCommand.value = 'uptime && df -h'
   forceConfirmExec.value = false
+  forceConfirmInput.value = ''
+  batchResultFilter.value = 'all'
   batchExecResults.value = []
   activeCollapseHosts.value = []
   batchExecVisible.value = true
 }
 
 const submitBatchExec = async () => {
-  if (!batchExecCommand.value.trim()) {
-    ElMessage.warning('请输入要执行的指令')
+  const isScript = batchExecMode.value === 'script'
+  if (isScript ? !batchScriptContent.value.trim() : !batchExecCommand.value.trim()) {
+    ElMessage.warning(isScript ? '请输入要分发的脚本内容' : '请输入要执行的指令')
     return
   }
-  if (isDangerousCommand.value && !forceConfirmExec.value) {
-    ElMessage.error('高危命令已被拦截，如需执行请勾选下方强制确认')
+  const confirmed = !isDangerousCommand.value || forceConfirmInput.value.trim() === 'CONFIRM'
+  if (!confirmed) {
+    ElMessage.error('高危命令已被拦截，请输入 CONFIRM 完成二次确认')
     return
   }
 
@@ -1763,9 +1833,12 @@ const submitBatchExec = async () => {
     const host_ids = selectedRows.value.map(r => r.id)
     const res = await axios.post('/api/v1/cmdb/hosts/batch-exec', {
       host_ids,
+      mode: batchExecMode.value,
       command: batchExecCommand.value.trim(),
-      timeout_seconds: 30,
-      force_confirm: forceConfirmExec.value
+      script_content: batchScriptContent.value,
+      remote_path: batchScriptPath.value.trim(),
+      timeout_seconds: batchExecTimeout.value || 30,
+      force_confirm: isDangerousCommand.value && forceConfirmInput.value.trim() === 'CONFIRM'
     }, { headers: authHeaders() })
 
     if (res.data?.code === 0) {
@@ -2302,6 +2375,11 @@ onMounted(async () => {
   await fetchGroups()
   await fetchGlobalHostsSummary()
   await syncStatuses(true)
+  if (route.query?.terminal) {
+    const tid = String(route.query.terminal)
+    const matched = (hosts.value || []).find((h) => String(h.id) === tid)
+    if (matched) openWebTerminal(matched)
+  }
   nextTick(() => {
     groupTreeRef.value?.setCurrentKey('all')
   })

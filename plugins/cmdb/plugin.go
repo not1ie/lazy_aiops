@@ -85,7 +85,7 @@ func (p *CMDBPlugin) Start() error {
 				if ran > 0 {
 					log.Printf("[CMDB] cloud periodic auto-sync finished: accounts=%d created=%d updated=%d", ran, created, updated)
 				}
-				handler.checkDailyExpiringNotification()
+				handler.RunScheduledCloudInspectionIfDue()
 			}
 		}
 	}()
@@ -191,6 +191,8 @@ func (p *CMDBPlugin) Migrate() error {
 		&DatabaseAsset{},
 		&CloudAccount{},
 		&CloudResource{},
+		&CloudInspectionSchedule{},
+		&CloudDNSSnapshot{},
 	)
 }
 
@@ -266,7 +268,9 @@ func (p *CMDBPlugin) RegisterRoutes(g *gin.RouterGroup) {
 		databases.POST("", h.CreateDatabase)
 		databases.GET("/:id", h.GetDatabase)
 		databases.POST("/:id/test", h.TestDatabase)
+		databases.GET("/:id/inspect", h.InspectDatabase)
 		databases.POST("/:id/query", h.ExecuteDatabaseSQL)
+		databases.POST("/sync-from-cloud", h.SyncDatabasesFromCloudRDS)
 		databases.POST("/:id/slowlog/toggle", h.ToggleSlowLog)
 		databases.GET("/:id/slowlog/analysis", h.GetSlowLogAnalysis)
 		databases.PUT("/:id", h.UpdateDatabase)
@@ -285,9 +289,14 @@ func (p *CMDBPlugin) RegisterRoutes(g *gin.RouterGroup) {
 		cloudAccounts.PUT("/:id", h.UpdateCloudAccount)
 		cloudAccounts.DELETE("/:id", h.DeleteCloudAccount)
 	}
-	// 云资源到期预警、项目维度聚合与账号账单分析
+	// 云资源到期预警、项目维度聚合、账号账单分析、定时自动巡检与 DNS 快照回滚
 	g.GET("/cloud/expiring-summary", h.GetCloudExpiringSummary)
 	g.POST("/cloud/expiring-notify", h.NotifyCloudExpiringResources)
+	g.GET("/cloud/inspection-schedule", h.GetCloudInspectionSchedule)
+	g.PUT("/cloud/inspection-schedule", h.UpdateCloudInspectionSchedule)
+	g.POST("/cloud/inspection-schedule/run", h.RunCloudInspectionScheduleNow)
+	g.GET("/cloud/dns/snapshots", h.ListCloudDNSSnapshots)
+	g.POST("/cloud/dns/snapshots/:id/rollback", h.RollbackCloudDNSSnapshot)
 	g.GET("/cloud/projects", h.ListCloudProjects)
 	g.GET("/cloud/billing-analysis", h.GetCloudBillingAnalysis)
 

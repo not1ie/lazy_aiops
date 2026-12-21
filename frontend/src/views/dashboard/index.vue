@@ -79,6 +79,48 @@
       <div v-else class="expiry-all-safe">当前 30 天内无高危到期云资源，续费状态健康。</div>
     </div>
 
+    <!-- Cloud Billing & High-Risk Host Quick Strip -->
+    <div v-if="billingQuick.loaded || riskySshHosts.length > 0 || sshHostCount > 0" class="ops-quick-grid">
+      <div v-if="billingQuick.loaded" class="apple-card ops-quick-card" @click="go('/cmdb/cloud?tab=billing')">
+        <div class="oq-head">
+          <span class="oq-title">云账号余额与账单速览</span>
+          <span class="oq-link">账单分析 →</span>
+        </div>
+        <div class="oq-metrics">
+          <div class="oq-metric">
+            <span class="oq-m-label">总可用余额</span>
+            <span class="oq-m-val">¥ {{ Number(billingQuick.total_balance || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
+          </div>
+          <div class="oq-metric">
+            <span class="oq-m-label">预计可用</span>
+            <span class="oq-m-val" :class="billingQuick.total_runway_months > 0 && billingQuick.total_runway_months < 2 ? 'is-danger' : 'is-ok'">
+              {{ billingQuick.total_runway_months > 0 ? `${billingQuick.total_runway_months} 个月` : '-' }}
+            </span>
+          </div>
+          <div class="oq-metric">
+            <span class="oq-m-label">本月消费 ({{ billingQuick.current_cycle || '-' }})</span>
+            <span class="oq-m-val is-blue">¥ {{ Number(billingQuick.total_current_spend || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="apple-card ops-quick-card" @click="go('/monitor/hosts')">
+        <div class="oq-head">
+          <span class="oq-title">主机实时健康巡检（免 Agent SSH）</span>
+          <span class="oq-link">主机监控 →</span>
+        </div>
+        <div v-if="riskySshHosts.length > 0" class="oq-risk-list">
+          <div v-for="h in riskySshHosts.slice(0, 3)" :key="h.host_id || h.ip" class="oq-risk-item">
+            <span class="oq-risk-name">{{ h.hostname || h.ip }}</span>
+            <span class="oq-risk-reason">{{ h.reason }}</span>
+          </div>
+        </div>
+        <div v-else class="oq-all-ok">
+          已采集 {{ sshHostCount }} 台纳管主机实时指标，当前无高负载或磁盘告急主机。
+        </div>
+      </div>
+    </div>
+
     <!-- Expiry Notification Preview Dialog -->
     <el-dialog append-to-body v-model="expiryNotifyVisible" title="资产到期预警推送（钉钉 / 飞书 / 企微）" width="660px">
       <el-alert
@@ -403,6 +445,43 @@ const cloudExpiry = ref({
 })
 const expiryNotifyVisible = ref(false)
 const expiryNotifyLoading = ref(false)
+const billingQuick = ref({ loaded: false, total_balance: 0, total_runway_months: 0, total_current_spend: 0, current_cycle: '' })
+const sshHostCount = ref(0)
+const riskySshHosts = ref([])
+
+const fetchOpsQuickRadar = async () => {
+  const h = { Authorization: 'Bearer ' + localStorage.getItem('token') }
+  const [billRes, sshRes] = await Promise.all([
+    axios.get('/api/v1/cmdb/cloud/billing-analysis', { headers: h }).catch(() => null),
+    axios.get('/api/v1/monitor/hosts/ssh-metrics', { headers: h }).catch(() => null)
+  ])
+  if (billRes?.data?.code === 0 && billRes.data.data) {
+    const bd = billRes.data.data
+    billingQuick.value = {
+      loaded: true,
+      total_balance: bd.total_balance || 0,
+      total_runway_months: bd.total_runway_months || 0,
+      total_current_spend: bd.total_current_spend || 0,
+      current_cycle: bd.current_cycle || ''
+    }
+  }
+  if (sshRes?.data?.code === 0 && sshRes.data.data) {
+    const list = sshRes.data.data.hosts || []
+    sshHostCount.value = list.length
+    const risky = []
+    for (const item of list) {
+      const reasons = []
+      if (item.status === 'offline') reasons.push('离线')
+      if (Number(item.disk || 0) >= 85) reasons.push(`磁盘 ${Number(item.disk).toFixed(0)}%`)
+      if (Number(item.memory || 0) >= 85) reasons.push(`内存 ${Number(item.memory).toFixed(0)}%`)
+      if (Number(item.cpu || 0) >= 85) reasons.push(`CPU ${Number(item.cpu).toFixed(0)}%`)
+      if (reasons.length > 0) {
+        risky.push({ ...item, reason: reasons.join(' / ') })
+      }
+    }
+    riskySshHosts.value = risky
+  }
+}
 const expiryNotifySending = ref(false)
 const expiryNotifyData = ref({ preview_markdown: '', alert_count: 0, channels_found: 0 })
 
@@ -559,9 +638,10 @@ onMounted(()=>{
   fetchData()
   fetchSLAStats()
   fetchCloudExpiry()
+  fetchOpsQuickRadar()
   updateClock()
   timer=setInterval(updateClock,1000)
-  refreshTimer=setInterval(()=>{ if(autoRefresh.value) { fetchData(); fetchCloudExpiry() } },30000)
+  refreshTimer=setInterval(()=>{ if(autoRefresh.value) { fetchData(); fetchCloudExpiry(); fetchOpsQuickRadar() } },30000)
 })
 onUnmounted(()=> {
   clearInterval(timer)
@@ -1335,5 +1415,56 @@ html[data-theme='dark'] .trust-right {
   font-size: 10.5px;
   color: var(--el-text-color-secondary);
   line-height: 1.3;
+}
+.ops-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.ops-quick-card {
+  padding: 14px 18px;
+  cursor: pointer;
+  transition: border-color 0.2s ease, transform 0.15s ease;
+}
+.ops-quick-card:hover {
+  border-color: #cbd5e1;
+  transform: translateY(-1px);
+}
+.oq-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.oq-title { font-size: 13.5px; font-weight: 600; color: #09090b; }
+.oq-link { font-size: 12px; color: #2563eb; font-weight: 500; }
+.oq-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.oq-metric { display: flex; flex-direction: column; gap: 3px; }
+.oq-m-label { font-size: 11.5px; color: #64748b; }
+.oq-m-val { font-size: 16px; font-weight: 600; color: #09090b; font-variant-numeric: tabular-nums; }
+.oq-m-val.is-blue { color: #2563eb; }
+.oq-m-val.is-ok { color: #059669; }
+.oq-m-val.is-danger { color: #dc2626; }
+.oq-risk-list { display: flex; flex-direction: column; gap: 6px; }
+.oq-risk-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12.5px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #fef2f2;
+  color: #991b1b;
+}
+.oq-risk-name { font-weight: 600; }
+.oq-risk-reason { font-family: var(--font-mono); font-size: 11.5px; }
+.oq-all-ok { font-size: 12.5px; color: #059669; padding-top: 6px; }
+@media (max-width: 960px) {
+  .ops-quick-grid { grid-template-columns: 1fr; }
 }
 </style>

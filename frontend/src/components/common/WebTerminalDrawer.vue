@@ -121,14 +121,16 @@
           <div v-if="showSnippets" class="snippets-bar">
             <span class="snippets-label">快捷执行:</span>
             <el-button 
-              v-for="item in snippetList" 
-              :key="item.cmd" 
+              v-for="item in allSnippets" 
+              :key="item.label + item.cmd" 
               size="small" 
               class="snippet-btn"
               @click="sendSnippet(item.cmd)"
             >
               {{ item.label }}
+              <el-icon v-if="item.custom" style="margin-left: 4px; color: #f87171;" @click.stop="removeCustomSnippet(item)"><Close /></el-icon>
             </el-button>
+            <el-button size="small" type="primary" plain @click="promptAddCustomSnippet">+ 自定义片段</el-button>
           </div>
         </transition>
 
@@ -142,7 +144,7 @@
         <!-- 终端底部状态与提示信息 -->
         <div class="terminal-footer">
           <div class="footer-tips">
-            <span>💡 提示：支持鼠标<strong>划选自动复制</strong>，<strong>Ctrl+C</strong>（无选中中断，有选中复制），<strong>Ctrl+V</strong> 直接粘贴</span>
+            <span>提示：支持鼠标<strong>划选自动复制</strong>，<strong>Ctrl+C</strong>（无选中中断，有选中复制），<strong>Ctrl+V</strong> 直接粘贴</span>
           </div>
           <div class="footer-meta">
             <span>编码: UTF-8</span>
@@ -186,6 +188,13 @@
             <el-button size="small" type="primary" plain @click="loadSFTPList(currentSftpPath)">
               直达
             </el-button>
+            <el-input
+              v-model="sftpSearchKeyword"
+              size="small"
+              clearable
+              placeholder="过滤当前目录文件名"
+              style="width: 170px;"
+            />
           </div>
 
           <div class="quick-paths">
@@ -221,7 +230,7 @@
         <!-- 文件列表表格 -->
         <div class="sftp-table-wrapper" v-loading="sftpLoading" element-loading-background="rgba(13, 17, 23, 0.8)">
           <el-table 
-            :data="sftpFiles" 
+            :data="filteredSftpFiles" 
             size="small" 
             style="width: 100%"
             class="sftp-table"
@@ -264,6 +273,15 @@
                     @click="openFileEditor(row)"
                   >
                     编辑
+                  </el-button>
+                  <el-button 
+                    size="small" 
+                    type="info" 
+                    link 
+                    icon="CopyDocument"
+                    @click="copySftpPath(row)"
+                  >
+                    路径
                   </el-button>
                   <el-button 
                     v-if="!row.is_dir" 
@@ -311,7 +329,7 @@
             <span>总计: {{ sftpFiles.length }} 项 ({{ dirCount }} 目录, {{ fileCount }} 文件)</span>
           </div>
           <div class="sftp-tips">
-            <span>💡 提示：双击文件夹进入，双击文本/配置文件直接在线编辑；支持直接从电脑拖拽文件到窗口上传。</span>
+            <span>提示：双击文件夹进入，双击文本/配置文件直接在线编辑；支持直接从电脑拖拽文件到窗口上传。</span>
           </div>
         </div>
       </div>
@@ -360,7 +378,7 @@
           <span class="editor-file-size">({{ currentEditingFile.size_human }})</span>
         </div>
         <div class="editor-actions">
-          <span class="editor-shortcut-tip">💡 支持 <strong>Ctrl+S / Cmd+S</strong> 快速保存</span>
+          <span class="editor-shortcut-tip">支持 <strong>Ctrl+S / Cmd+S</strong> 快速保存</span>
           <el-button size="small" :loading="editorSaving" type="primary" icon="Check" @click="saveEditingFile">
             保存并应用 (Ctrl+S)
           </el-button>
@@ -524,6 +542,22 @@ const sftpLoading = ref(false)
 const isDragging = ref(false)
 const currentSftpPath = ref('/root')
 const sftpFiles = ref([])
+const sftpSearchKeyword = ref('')
+const filteredSftpFiles = computed(() => {
+  const kw = sftpSearchKeyword.value.trim().toLowerCase()
+  if (!kw) return sftpFiles.value
+  return sftpFiles.value.filter((f) => String(f.name || '').toLowerCase().includes(kw))
+})
+
+const copySftpPath = async (row) => {
+  const full = row.path || `${currentSftpPath.value.replace(/\/$/, '')}/${row.name}`
+  try {
+    await navigator.clipboard?.writeText(full)
+    ElMessage.success(`已复制路径: ${full}`)
+  } catch {
+    ElMessage.info(full)
+  }
+}
 
 // 常用快捷路径
 const quickPaths = [
@@ -555,7 +589,45 @@ const snippetList = [
   { label: '运行时间 (uptime)', cmd: 'uptime\n' }
 ]
 
-// 状态文字与样式映射
+const CUSTOM_SNIPPETS_KEY = 'lazyops_terminal_custom_snippets'
+const loadCustomSnippets = () => {
+  try {
+    const raw = localStorage.getItem(CUSTOM_SNIPPETS_KEY)
+    const arr = raw ? JSON.parse(raw) : []
+    return Array.isArray(arr) ? arr : []
+  } catch {
+    return []
+  }
+}
+const customSnippets = ref(loadCustomSnippets())
+const allSnippets = computed(() => [
+  ...snippetList,
+  ...customSnippets.value.map((s) => ({ ...s, custom: true }))
+])
+
+const promptAddCustomSnippet = async () => {
+  try {
+    const { value: label } = await ElMessageBox.prompt('请输入快捷指令名称（如：查 Nginx 日志）', '新增自定义快捷指令', {
+      confirmButtonText: '下一步',
+      cancelButtonText: '取消',
+      inputValidator: (v) => (String(v || '').trim() ? true : '名称不能为空')
+    })
+    const { value: cmd } = await ElMessageBox.prompt(`请输入 "${label}" 对应的 Shell 命令`, '命令内容', {
+      confirmButtonText: '保存',
+      cancelButtonText: '取消',
+      inputValidator: (v) => (String(v || '').trim() ? true : '命令不能为空')
+    })
+    const nextCmd = cmd.endsWith('\n') ? cmd : cmd + '\n'
+    customSnippets.value.push({ label: label.trim(), cmd: nextCmd })
+    localStorage.setItem(CUSTOM_SNIPPETS_KEY, JSON.stringify(customSnippets.value))
+    ElMessage.success('已保存自定义快捷指令')
+  } catch {}
+}
+
+const removeCustomSnippet = (item) => {
+  customSnippets.value = customSnippets.value.filter((s) => !(s.label === item.label && s.cmd === item.cmd))
+  localStorage.setItem(CUSTOM_SNIPPETS_KEY, JSON.stringify(customSnippets.value))
+}
 const statusText = computed(() => {
   switch (status.value) {
     case 'connecting': return '连接中...'

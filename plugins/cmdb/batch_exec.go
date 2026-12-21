@@ -14,7 +14,10 @@ import (
 
 type BatchExecRequest struct {
 	HostIDs        []string `json:"host_ids" binding:"required"`
-	Command        string   `json:"command" binding:"required"`
+	Mode           string   `json:"mode"` // command (default) | script
+	Command        string   `json:"command"`
+	ScriptContent  string   `json:"script_content"`
+	RemotePath     string   `json:"remote_path"`
 	TimeoutSeconds int      `json:"timeout_seconds"`
 	ForceConfirm   bool     `json:"force_confirm"`
 }
@@ -79,14 +82,41 @@ func (h *HostHandler) BatchExec(c *gin.Context) {
 		return
 	}
 
-	req.Command = strings.TrimSpace(req.Command)
-	if req.Command == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "执行命令不能为空"})
-		return
+	mode := strings.ToLower(strings.TrimSpace(req.Mode))
+	if mode == "" {
+		mode = "command"
+	}
+	var actualCommand string
+	var checkText string
+	if mode == "script" {
+		script := strings.TrimSpace(req.ScriptContent)
+		if script == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "脚本内容不能为空"})
+			return
+		}
+		remotePath := strings.TrimSpace(req.RemotePath)
+		if remotePath == "" {
+			remotePath = fmt.Sprintf("/tmp/lazyops_batch_%d.sh", time.Now().Unix())
+		}
+		// 防路径注入：限制不能包含换行或引号
+		if strings.ContainsAny(remotePath, "\n\r'\"`$;|&") {
+			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "远程脚本路径包含非法字符"})
+			return
+		}
+		checkText = script
+		actualCommand = fmt.Sprintf("cat <<'__LAZYOPS_BATCH_EOF__' > '%s'\n%s\n__LAZYOPS_BATCH_EOF__\nchmod +x '%s' && bash '%s'", remotePath, script, remotePath, remotePath)
+	} else {
+		req.Command = strings.TrimSpace(req.Command)
+		if req.Command == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "执行命令不能为空"})
+			return
+		}
+		checkText = req.Command
+		actualCommand = req.Command
 	}
 
 	// 1. 高危命令拦截检查
-	isDangerous, dangerReason := checkDangerousCommand(req.Command)
+	isDangerous, dangerReason := checkDangerousCommand(checkText)
 	if isDangerous && !req.ForceConfirm {
 		c.JSON(http.StatusOK, gin.H{
 			"code": 403,
@@ -96,7 +126,7 @@ func (h *HostHandler) BatchExec(c *gin.Context) {
 				DangerReason: dangerReason,
 				Results:      make([]HostExecResult, 0),
 			},
-			"message": "高危命令被系统安全策略拦截，如确认需执行请勾选「强制执行」",
+			"message": "高危命令被系统安全策略拦截，请输入 CONFIRM 完成二次确认后再执行",
 		})
 		return
 	}
@@ -121,7 +151,7 @@ func (h *HostHandler) BatchExec(c *gin.Context) {
 		wg.Add(1)
 		go func(idx int, target Host) {
 			defer wg.Done()
-			results[idx] = h.execSingleHost(target, req.Command, timeout)
+			results[idx] = h.execSingleHost(target, actualCommand, timeout)
 		}(i, host)
 	}
 

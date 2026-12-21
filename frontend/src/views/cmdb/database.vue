@@ -9,6 +9,7 @@
         </div>
         <div class="actions">
           <el-button type="primary" icon="Plus" @click="openCreate">新增资产</el-button>
+          <el-button type="primary" plain icon="Cloudy" :loading="syncingCloudRDS" @click="syncFromCloudRDS">从云 RDS 导入</el-button>
           <el-button icon="Upload" @click="openImport">批量导入</el-button>
           <el-button icon="Download" @click="exportCSV">导出</el-button>
           <el-button type="danger" plain icon="Delete" :disabled="selectedRows.length === 0" @click="handleBatchDelete">
@@ -36,9 +37,11 @@
       <el-table-column type="selection" width="48" />
       <el-table-column prop="name" label="名称" min-width="160" />
       <el-table-column prop="type" label="类型" width="120" />
-      <el-table-column label="地址" min-width="180">
+      <el-table-column label="地址" min-width="200">
         <template #default="{ row }">
-          {{ row.host }}:{{ row.port }}
+          <span class="copy-endpoint" title="点击复制连接地址" @click="copyEndpoint(`${row.host}:${row.port}`)">
+            {{ row.host }}:{{ row.port }}
+          </span>
         </template>
       </el-table-column>
       <el-table-column prop="database" label="库名" min-width="140" />
@@ -53,9 +56,10 @@
           <el-tag v-else type="info">● 禁用</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="420" fixed="right">
+      <el-table-column label="操作" width="460" fixed="right">
         <template #default="{ row }">
           <el-space wrap :size="[8, 8]">
+            <el-button size="small" type="primary" plain icon="DataAnalysis" @click="openDbInspect(row)">健康巡检</el-button>
             <el-button size="small" type="success" plain icon="Coin" @click="openSqlConsole(row)">执行 SQL</el-button>
             <el-button size="small" type="warning" plain icon="FirstAidKit" @click="openTest(row)">测试</el-button>
             <el-button size="small" :type="row.slow_log_enabled ? 'danger' : 'success'" plain @click="toggleSlowLog(row)">
@@ -236,6 +240,59 @@
       <el-button type="primary" @click="slowLogDialogVisible = false">完成优化</el-button>
     </template>
   </el-dialog>
+
+  <!-- 数据库只读健康巡检抽屉 -->
+  <el-drawer append-to-body v-model="dbInspectVisible" :title="`数据库健康巡检 · ${inspectDbRow?.name || ''}`" size="780px">
+    <div v-loading="dbInspectLoading" style="display: flex; flex-direction: column; gap: 14px;">
+      <el-alert v-if="dbInspectError" type="error" :title="dbInspectError" show-icon :closable="false" />
+      <template v-else-if="dbInspectData">
+        <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;">
+          <div style="padding: 12px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff;">
+            <div style="font-size: 11.5px; color: #64748b;">数据库版本</div>
+            <div style="font-size: 14px; font-weight: 600; margin-top: 4px; color: #09090b;">{{ dbInspectData.version || '-' }}</div>
+          </div>
+          <div style="padding: 12px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff;">
+            <div style="font-size: 11.5px; color: #64748b;">连接数 / 上限</div>
+            <div style="font-size: 16px; font-weight: 600; margin-top: 4px;" :style="{ color: dbInspectData.conn_usage_pct >= 80 ? '#dc2626' : '#2563eb' }">
+              {{ dbInspectData.threads_connected }} / {{ dbInspectData.max_connections }} ({{ dbInspectData.conn_usage_pct }}%)
+            </div>
+          </div>
+          <div style="padding: 12px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff;">
+            <div style="font-size: 11.5px; color: #64748b;">累计慢查询</div>
+            <div style="font-size: 16px; font-weight: 600; margin-top: 4px; color: #d97706;">{{ dbInspectData.slow_queries }}</div>
+          </div>
+          <div style="padding: 12px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff;">
+            <div style="font-size: 11.5px; color: #64748b;">连续运行时长</div>
+            <div style="font-size: 14px; font-weight: 600; margin-top: 4px; color: #059669;">{{ dbInspectData.uptime_human || '-' }}</div>
+          </div>
+        </div>
+
+        <el-tabs v-model="dbInspectTab">
+          <el-tab-pane :label="`活跃连接 ProcessList (${(dbInspectData.processes || []).length})`" name="proc">
+            <el-table :data="dbInspectData.processes || []" size="small" border max-height="420">
+              <el-table-column prop="id" label="ID" width="76" />
+              <el-table-column prop="user" label="用户" width="100" show-overflow-tooltip />
+              <el-table-column prop="db" label="库" width="110" show-overflow-tooltip />
+              <el-table-column prop="command" label="命令" width="84" />
+              <el-table-column prop="time" label="耗时(s)" width="76" align="right" />
+              <el-table-column prop="info" label="当前 SQL" min-width="220" show-overflow-tooltip />
+            </el-table>
+          </el-tab-pane>
+          <el-tab-pane :label="`表空间占用 Top 10 (${(dbInspectData.top_tables || []).length})`" name="tables">
+            <el-table :data="dbInspectData.top_tables || []" size="small" border max-height="420">
+              <el-table-column prop="schema" label="数据库" width="130" show-overflow-tooltip />
+              <el-table-column prop="table_name" label="表名" min-width="160" show-overflow-tooltip />
+              <el-table-column prop="engine" label="引擎" width="80" />
+              <el-table-column prop="table_rows" label="估算行数" width="100" align="right" />
+              <el-table-column prop="data_mb" label="数据(MB)" width="90" align="right" />
+              <el-table-column prop="index_mb" label="索引(MB)" width="90" align="right" />
+              <el-table-column prop="total_mb" label="总计(MB)" width="96" align="right" />
+            </el-table>
+          </el-tab-pane>
+        </el-tabs>
+      </template>
+    </div>
+  </el-drawer>
 
   <!-- Web SQL 控制台 / Navicat 风格 Console Dialog -->
   <el-dialog
@@ -748,12 +805,68 @@ const handleDelete = async (row) => {
   }
 }
 
+const syncingCloudRDS = ref(false)
+const dbInspectVisible = ref(false)
+const dbInspectLoading = ref(false)
+const dbInspectError = ref('')
+const dbInspectData = ref(null)
+const dbInspectTab = ref('proc')
+const inspectDbRow = ref(null)
+
+const copyEndpoint = async (text) => {
+  try {
+    await navigator.clipboard?.writeText(text)
+    ElMessage.success(`已复制地址: ${text}`)
+  } catch {
+    ElMessage.info(text)
+  }
+}
+
+const syncFromCloudRDS = async () => {
+  syncingCloudRDS.value = true
+  try {
+    const res = await request.post('/api/v1/cmdb/databases/sync-from-cloud')
+    ElMessage.success(res?.message || '云 RDS 导入完成')
+    await fetchData()
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '从云 RDS 导入失败'))
+  } finally {
+    syncingCloudRDS.value = false
+  }
+}
+
+const openDbInspect = async (row) => {
+  inspectDbRow.value = row
+  dbInspectVisible.value = true
+  dbInspectLoading.value = true
+  dbInspectError.value = ''
+  dbInspectData.value = null
+  dbInspectTab.value = 'proc'
+  try {
+    const res = await request.get(`/api/v1/cmdb/databases/${row.id}/inspect`)
+    dbInspectData.value = res?.data || res
+  } catch (error) {
+    dbInspectError.value = getErrorMessage(error, '数据库健康巡检失败')
+  } finally {
+    dbInspectLoading.value = false
+  }
+}
+
 const handleBatchDelete = async () => {
   if (selectedRows.value.length === 0) return
   try {
-    await ElMessageBox.confirm(`确定删除选中的 ${selectedRows.value.length} 个资产吗？`, '提示', {
-      type: 'warning'
-    })
+    const { value } = await ElMessageBox.prompt(
+      `高危操作护栏：即将删除选中的 ${selectedRows.value.length} 个数据库资产，请输入 CONFIRM 以确认删除：`,
+      '高危批量删除确认',
+      {
+        type: 'warning',
+        confirmButtonText: '确认删除',
+        cancelButtonText: '取消',
+        inputPlaceholder: 'CONFIRM',
+        inputValidator: (v) => (String(v || '').trim() === 'CONFIRM' ? true : '请输入 CONFIRM')
+      }
+    )
+    if (String(value || '').trim() !== 'CONFIRM') return
     for (const row of selectedRows.value) {
       await request.delete(`/api/v1/cmdb/databases/${row.id}`)
     }

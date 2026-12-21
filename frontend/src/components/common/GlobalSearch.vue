@@ -15,7 +15,7 @@
         ref="inputRef"
         v-model="keyword"
         class="search-input"
-        placeholder="搜索主机、IP、告警、流水线、工单..."
+        placeholder="搜索主机/IP、云资源/域名/备注、数据库、告警、流水线..."
         @input="onInput"
         @keydown="onKeydown"
         autocomplete="off"
@@ -57,13 +57,50 @@
               v-for="(item, idx) in results.hosts"
               :key="'h-' + item.id"
               :class="{ active: activeIndex === getGlobalIdx('hosts', idx) }"
-              @click="go('/host?highlight=' + item.id)"
+              @click="go('/cmdb/hosts?highlight=' + item.id)"
               @mouseenter="activeIndex = getGlobalIdx('hosts', idx)"
             >
               <el-icon><Monitor /></el-icon>
               <span class="ri-name">{{ item.name }}</span>
               <span class="ri-ip">{{ item.ip }}</span>
+              <el-button size="small" type="primary" link @click.stop="go('/cmdb/hosts?terminal=' + item.id)">直连终端</el-button>
               <el-tag size="small" :type="item.status === 1 ? 'success' : 'danger'" effect="plain">{{ item.status === 1 ? '在线' : '离线' }}</el-tag>
+            </div>
+          </div>
+
+          <!-- 云资源 -->
+          <div class="result-group" v-if="results.cloud.length > 0">
+            <div class="group-label">云资源资产 ({{ results.cloud.length }})</div>
+            <div
+              class="result-item"
+              v-for="(item, idx) in results.cloud"
+              :key="'c-' + item.id"
+              :class="{ active: activeIndex === getGlobalIdx('cloud', idx) }"
+              @click="go('/cmdb/cloud?tab=resources&keyword=' + encodeURIComponent(item.name || item.resource_id || ''))"
+              @mouseenter="activeIndex = getGlobalIdx('cloud', idx)"
+            >
+              <el-icon><Cloudy /></el-icon>
+              <span class="ri-name">{{ item.name || item.resource_id }}</span>
+              <span class="ri-ip">{{ item.public_ip || item.endpoint || item.remark || '' }}</span>
+              <el-tag size="small" type="info" effect="plain">{{ String(item.category || item.type || 'CLOUD').toUpperCase() }}</el-tag>
+            </div>
+          </div>
+
+          <!-- 数据库资产 -->
+          <div class="result-group" v-if="results.databases.length > 0">
+            <div class="group-label">数据库资产 ({{ results.databases.length }})</div>
+            <div
+              class="result-item"
+              v-for="(item, idx) in results.databases"
+              :key="'db-' + item.id"
+              :class="{ active: activeIndex === getGlobalIdx('databases', idx) }"
+              @click="go('/cmdb/database')"
+              @mouseenter="activeIndex = getGlobalIdx('databases', idx)"
+            >
+              <el-icon><Coin /></el-icon>
+              <span class="ri-name">{{ item.name }}</span>
+              <span class="ri-ip">{{ item.host }}:{{ item.port }}</span>
+              <el-tag size="small" type="success" effect="plain">{{ String(item.type || 'db').toUpperCase() }}</el-tag>
             </div>
           </div>
 
@@ -150,19 +187,23 @@ let debounceTimer = null
 
 const results = reactive({
   hosts: [],
+  cloud: [],
+  databases: [],
   alerts: [],
   pipelines: [],
   workorders: []
 })
 
 const totalCount = computed(() =>
-  results.hosts.length + results.alerts.length + results.pipelines.length + results.workorders.length
+  results.hosts.length + results.cloud.length + results.databases.length + results.alerts.length + results.pipelines.length + results.workorders.length
 )
 
 // Flatten all results for keyboard navigation
 const flatResults = computed(() => {
   const flat = []
-  results.hosts.forEach((item, i) => flat.push({ group: 'hosts', idx: i, item, path: '/host?highlight=' + item.id }))
+  results.hosts.forEach((item, i) => flat.push({ group: 'hosts', idx: i, item, path: '/cmdb/hosts?highlight=' + item.id }))
+  results.cloud.forEach((item, i) => flat.push({ group: 'cloud', idx: i, item, path: '/cmdb/cloud?tab=resources&keyword=' + encodeURIComponent(item.name || item.resource_id || '') }))
+  results.databases.forEach((item, i) => flat.push({ group: 'databases', idx: i, item, path: '/cmdb/database' }))
   results.alerts.forEach((item, i) => flat.push({ group: 'alerts', idx: i, item, path: '/alert/events' }))
   results.pipelines.forEach((item, i) => flat.push({ group: 'pipelines', idx: i, item, path: '/cicd/pipelines' }))
   results.workorders.forEach((item, i) => flat.push({ group: 'workorders', idx: i, item, path: '/workorder/tickets' }))
@@ -173,6 +214,10 @@ const getGlobalIdx = (group, idx) => {
   let offset = 0
   if (group === 'hosts') return offset + idx
   offset += results.hosts.length
+  if (group === 'cloud') return offset + idx
+  offset += results.cloud.length
+  if (group === 'databases') return offset + idx
+  offset += results.databases.length
   if (group === 'alerts') return offset + idx
   offset += results.alerts.length
   if (group === 'pipelines') return offset + idx
@@ -199,6 +244,8 @@ const onInput = () => {
   const kw = keyword.value.trim()
   if (!kw) {
     results.hosts = []
+    results.cloud = []
+    results.databases = []
     results.alerts = []
     results.pipelines = []
     results.workorders = []
@@ -213,23 +260,35 @@ const onInput = () => {
 const performSearch = async (kw) => {
   try {
     const headers = authHeaders()
-    const [hostsRes, alertsRes, pipelinesRes, workordersRes] = await Promise.all([
+    const [hostsRes, cloudRes, dbRes, alertsRes, pipelinesRes, workordersRes] = await Promise.all([
       axios.get('/api/v1/cmdb/hosts', { headers, params: { keyword: kw, size: 5 } }).catch(() => ({ data: {} })),
+      axios.get('/api/v1/cmdb/cloud/resources', { headers, params: { keyword: kw, page: 1, page_size: 6 } }).catch(() => ({ data: {} })),
+      axios.get('/api/v1/cmdb/databases', { headers, params: { keyword: kw } }).catch(() => ({ data: {} })),
       axios.get('/api/v1/alert/alerts', { headers }).catch(() => ({ data: {} })),
       axios.get('/api/v1/cicd/pipelines', { headers }).catch(() => ({ data: {} })),
       axios.get('/api/v1/workorder/tickets', { headers, params: { size: 5 } }).catch(() => ({ data: {} }))
     ])
 
     const hostList = hostsRes.data?.data || []
+    const cloudList = cloudRes.data?.data?.items || cloudRes.data?.data || []
+    const dbList = dbRes.data?.data || []
     const alertList = (alertsRes.data?.data || []).filter(a => a.status === 0)
     const pipelineList = pipelinesRes.data?.data || []
     const workorderList = (workordersRes.data?.data || []).filter(w => w.status === 0 || w.status === 1 || w.status === 4)
 
     const lower = kw.toLowerCase()
-    results.hosts = hostList.filter(h =>
+    results.hosts = (Array.isArray(hostList) ? hostList : []).filter(h =>
       (h.name || '').toLowerCase().includes(lower) ||
       (h.ip || '').includes(lower) ||
       (h.group_name || '').toLowerCase().includes(lower)
+    ).slice(0, 5)
+
+    results.cloud = (Array.isArray(cloudList) ? cloudList : []).slice(0, 6)
+
+    results.databases = (Array.isArray(dbList) ? dbList : []).filter(d =>
+      (d.name || '').toLowerCase().includes(lower) ||
+      (d.host || '').toLowerCase().includes(lower) ||
+      (d.database || '').toLowerCase().includes(lower)
     ).slice(0, 5)
 
     results.alerts = alertList.filter(a =>
