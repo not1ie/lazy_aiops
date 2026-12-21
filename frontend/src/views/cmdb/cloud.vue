@@ -3313,7 +3313,8 @@ const renderBillingCharts = () => {
           data: trend.map((t) => t.amount)
         }
       ]
-    })
+    }, true)
+    billingTrendChart.resize()
   }
 
   if (billingProductChartRef.value) {
@@ -3327,25 +3328,30 @@ const renderBillingCharts = () => {
         formatter: (p) => `${p.name}<br/>¥ ${formatMoney(p.value)} (${p.percent}%)`
       },
       legend: {
+        type: 'scroll',
         orient: 'vertical',
-        right: 6,
-        top: 'middle',
+        right: 8,
+        top: 12,
+        bottom: 12,
+        itemWidth: 10,
+        itemHeight: 10,
         textStyle: { color: '#475569', fontSize: 11.5 },
-        formatter: (name) => (name.length > 10 ? name.slice(0, 10) + '…' : name)
+        formatter: (name) => (name.length > 8 ? name.slice(0, 8) + '…' : name)
       },
       color: palette,
       series: [
         {
           name: '产品消费',
           type: 'pie',
-          radius: ['48%', '72%'],
-          center: ['34%', '50%'],
+          radius: ['44%', '68%'],
+          center: ['28%', '50%'],
           label: { show: false },
           itemStyle: { borderRadius: 4, borderColor: '#fff', borderWidth: 2 },
           data: products.map((p) => ({ name: p.name, value: p.amount }))
         }
       ]
-    })
+    }, true)
+    billingProductChart.resize()
   }
 }
 
@@ -4232,10 +4238,11 @@ onUnmounted(() => {
   margin: 16px 0 8px;
 }
 .billing-expiring-block { margin-top: 8px; }
-.acct-prod-list { display: flex; flex-direction: column; gap: 10px; }
+.acct-prod-list { display: flex; flex-direction: column; gap: 10px; padding-right: 6px; box-sizing: border-box; }
 .acct-prod-row { display: flex; flex-direction: column; gap: 4px; }
-.apr-top { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; }
-.apr-name { color: #0f172a; font-weight: 500; }
+.apr-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 12.5px; }
+.apr-name { color: #0f172a; font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apr-top .mono-num { flex-shrink: 0; white-space: nowrap; }
 .apr-pct { font-size: 11.5px; color: #64748b; font-weight: 400; }
 .billing-kpi-card {
   background: #ffffff;
