@@ -112,7 +112,7 @@ const loadDynamicItems = async () => {
 
     if (hostsRes.status === 'fulfilled' && hostsRes.value.data?.code === 0) {
       const raw = hostsRes.value.data.data
-      const hosts = Array.isArray(raw) ? raw : (raw?.items || [])
+      const hosts = Array.isArray(raw) ? raw : (raw?.list || raw?.items || [])
       hosts.forEach(h => {
         list.push({
           id: `host-${h.id}`,
@@ -128,7 +128,7 @@ const loadDynamicItems = async () => {
 
     if (cloudRes.status === 'fulfilled' && cloudRes.value.data?.code === 0) {
       const raw = cloudRes.value.data.data
-      const resources = Array.isArray(raw) ? raw : (raw?.items || [])
+      const resources = Array.isArray(raw) ? raw : (raw?.list || raw?.items || [])
       resources.forEach(r => {
         const cat = String(r.category || r.type || 'CLOUD').toUpperCase()
         const addr = r.public_ip || r.private_ip || r.endpoint || r.resource_id || ''
@@ -145,7 +145,7 @@ const loadDynamicItems = async () => {
 
     if (dbRes.status === 'fulfilled' && dbRes.value.data?.code === 0) {
       const raw = dbRes.value.data.data
-      const dbs = Array.isArray(raw) ? raw : (raw?.items || [])
+      const dbs = Array.isArray(raw) ? raw : (raw?.list || raw?.items || [])
       dbs.forEach(d => {
         list.push({
           id: `db-${d.id}`,

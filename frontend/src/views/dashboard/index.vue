@@ -461,7 +461,7 @@ const fetchOpsQuickRadar = async () => {
       loaded: true,
       total_balance: bd.total_balance || 0,
       total_runway_months: bd.total_runway_months || 0,
-      total_current_spend: bd.current_month_spend ?? bd.total_current_spend ?? 0,
+      total_current_spend: bd.current_month_total ?? bd.current_month_spend ?? 0,
       current_cycle: bd.current_cycle || ''
     }
   }
