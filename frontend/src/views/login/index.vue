@@ -1,12 +1,8 @@
 <template>
-  <div class="login-container" @mousemove="handlePointerMove">
+  <div class="login-container" @mousemove="handlePointerMove" @mouseleave="handlePointerLeave">
     <div class="backdrop-glow glow-a"></div>
     <div class="backdrop-glow glow-b"></div>
-    <div class="backdrop-glow glow-c"></div>
-    <div class="backdrop-glow glow-d"></div>
-    <div class="backdrop-aurora-ribbon"></div>
     <canvas ref="bgCanvasRef" class="dynamic-bg-canvas" aria-hidden="true"></canvas>
-    <div class="backdrop-grid"></div>
     <div
       class="pointer-spotlight"
       :style="{
@@ -14,7 +10,6 @@
         '--my': `${pointerPos.y}%`
       }"
     ></div>
-    <div class="backdrop-vignette"></div>
 
     <div class="login-topbar">
       <button class="theme-switch" type="button" @click="toggleTheme">
@@ -143,6 +138,11 @@ const handlePointerMove = (e) => {
   mouseY = e.clientY
 }
 
+const handlePointerLeave = () => {
+  mouseX = -9999
+  mouseY = -9999
+}
+
 const form = reactive({
   username: '',
   password: ''
@@ -190,6 +190,44 @@ const initDynamicBackground = () => {
   let height = window.innerHeight
   const dpr = Math.min(window.devicePixelRatio || 1, 2)
 
+  // Google-inspired crisp multi-hue particle palette (blue/indigo primary + restrained Google accents)
+  const lightPalette = [
+    '#4285F4', '#4285F4', '#4285F4',
+    '#6366F1', '#38BDF8',
+    '#34A853', '#FBBC05', '#EA4335'
+  ]
+  const darkPalette = [
+    '#60A5FA', '#60A5FA', '#60A5FA',
+    '#818CF8', '#22D3EE',
+    '#34D399', '#FBBF24', '#FB7185'
+  ]
+
+  let particles = []
+  const buildParticles = () => {
+    const count = Math.min(120, Math.max(68, Math.floor((width * height) / 14500)))
+    particles = Array.from({ length: count }, (_, idx) => {
+      const x = Math.random() * width
+      const y = Math.random() * height
+      return {
+        ox: x,
+        oy: y,
+        x,
+        y,
+        vx: 0,
+        vy: 0,
+        size: 2.2 + Math.random() * 3.4,
+        isPill: idx % 3 === 0,
+        angle: Math.random() * Math.PI * 2,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.008 + Math.random() * 0.012,
+        ampX: 16 + Math.random() * 26,
+        ampY: 14 + Math.random() * 24,
+        colorIdx: idx % lightPalette.length,
+        alpha: 0.34 + Math.random() * 0.42
+      }
+    })
+  }
+
   const setupSize = () => {
     width = window.innerWidth
     height = window.innerHeight
@@ -198,64 +236,70 @@ const initDynamicBackground = () => {
     canvas.style.width = `${width}px`
     canvas.style.height = `${height}px`
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    buildParticles()
   }
   setupSize()
   resizeHandler = setupSize
   window.addEventListener('resize', resizeHandler)
 
-  const nodeCount = Math.min(54, Math.max(28, Math.floor((width * height) / 28000)))
-  const nodes = Array.from({ length: nodeCount }, () => ({
-    x: Math.random() * width,
-    y: Math.random() * height,
-    vx: (Math.random() - 0.5) * 0.42,
-    vy: (Math.random() - 0.5) * 0.42,
-    r: 1.4 + Math.random() * 1.8
-  }))
-
+  let t = 0
   const render = () => {
+    t += 1
     ctx.clearRect(0, 0, width, height)
-    const dark = isDark.value
-    const dotColor = dark ? 'rgba(147, 197, 253, 0.55)' : 'rgba(37, 99, 235, 0.34)'
-    const linkRGB = dark ? '96, 165, 250' : '59, 130, 246'
-    const maxDist = 148
+    const palette = isDark.value ? darkPalette : lightPalette
+    const interactRadius = 175
 
-    for (let i = 0; i < nodes.length; i++) {
-      const n = nodes[i]
-      n.x += n.vx
-      n.y += n.vy
-      if (n.x < -20) n.x = width + 20
-      if (n.x > width + 20) n.x = -20
-      if (n.y < -20) n.y = height + 20
-      if (n.y > height + 20) n.y = -20
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i]
+      // Organic Google-like wave current around home position
+      const targetX = p.ox + Math.sin(t * p.speed + p.phase) * p.ampX
+      const targetY = p.oy + Math.cos(t * p.speed * 0.85 + p.phase) * p.ampY
 
-      // Gentle cursor interaction
-      const dxm = n.x - mouseX
-      const dym = n.y - mouseY
-      const distM = Math.hypot(dxm, dym)
-      if (distM > 1 && distM < 160) {
-        const push = (160 - distM) / 160 * 0.35
-        n.x += (dxm / distM) * push
-        n.y += (dym / distM) * push
+      // Spring pull toward flowing target
+      p.vx += (targetX - p.x) * 0.022
+      p.vy += (targetY - p.y) * 0.022
+
+      // Smooth cursor ripple repulsion
+      const dx = p.x - mouseX
+      const dy = p.y - mouseY
+      const dist = Math.hypot(dx, dy)
+      let boost = 0
+      if (dist > 1 && dist < interactRadius) {
+        const force = (1 - dist / interactRadius) * 2.1
+        p.vx += (dx / dist) * force
+        p.vy += (dy / dist) * force
+        boost = 1 - dist / interactRadius
       }
 
-      ctx.beginPath()
-      ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2)
-      ctx.fillStyle = dotColor
-      ctx.fill()
+      // Damping for silky spring feel
+      p.vx *= 0.86
+      p.vy *= 0.86
+      p.x += p.vx
+      p.y += p.vy
 
-      for (let j = i + 1; j < nodes.length; j++) {
-        const m = nodes[j]
-        const dist = Math.hypot(n.x - m.x, n.y - m.y)
-        if (dist < maxDist) {
-          const alpha = (1 - dist / maxDist) * (dark ? 0.24 : 0.16)
-          ctx.beginPath()
-          ctx.moveTo(n.x, n.y)
-          ctx.lineTo(m.x, m.y)
-          ctx.strokeStyle = `rgba(${linkRGB}, ${alpha.toFixed(3)})`
-          ctx.lineWidth = 1
-          ctx.stroke()
-        }
+      const color = palette[p.colorIdx]
+      const drawAlpha = Math.min(0.92, p.alpha + boost * 0.38)
+      const drawSize = p.size * (1 + boost * 0.45)
+
+      ctx.save()
+      ctx.globalAlpha = drawAlpha
+      ctx.fillStyle = color
+      if (p.isPill) {
+        const rot = p.angle + Math.atan2(p.vy, p.vx) * 0.25 + Math.sin(t * 0.015 + p.phase) * 0.35
+        ctx.translate(p.x, p.y)
+        ctx.rotate(rot)
+        const w = drawSize * 2.6
+        const h = drawSize * 0.92
+        const r = h / 2
+        ctx.beginPath()
+        ctx.roundRect(-w / 2, -h / 2, w, h, r)
+        ctx.fill()
+      } else {
+        ctx.beginPath()
+        ctx.arc(p.x, p.y, drawSize, 0, Math.PI * 2)
+        ctx.fill()
       }
+      ctx.restore()
     }
     animFrameId = window.requestAnimationFrame(render)
   }
@@ -419,18 +463,16 @@ onUnmounted(() => {
   padding: 32px 20px;
   font-family: "SF Pro Text", "PingFang SC", "Segoe UI", "Helvetica Neue", sans-serif;
   background:
-    radial-gradient(circle at 14% 16%, rgba(116, 171, 255, 0.26), transparent 36%),
-    radial-gradient(circle at 86% 14%, rgba(255, 211, 163, 0.24), transparent 32%),
-    radial-gradient(circle at 50% 112%, rgba(144, 191, 255, 0.22), transparent 40%),
-    linear-gradient(180deg, #f8fafd 0%, #edf2f8 52%, #e9eff7 100%);
+    radial-gradient(circle at 20% 20%, rgba(66, 133, 244, 0.08), transparent 42%),
+    radial-gradient(circle at 82% 80%, rgba(99, 102, 241, 0.07), transparent 42%),
+    linear-gradient(180deg, #ffffff 0%, #f7f9fe 55%, #f2f6fd 100%);
 }
 
 :global(html[data-theme='dark'] .login-container) {
   background:
-    radial-gradient(circle at 16% 18%, rgba(57, 112, 214, 0.33), transparent 34%),
-    radial-gradient(circle at 84% 14%, rgba(76, 122, 188, 0.2), transparent 28%),
-    radial-gradient(circle at 48% 112%, rgba(29, 74, 135, 0.28), transparent 42%),
-    linear-gradient(180deg, #070d19 0%, #0b1424 54%, #101a2a 100%);
+    radial-gradient(circle at 20% 18%, rgba(66, 133, 244, 0.16), transparent 40%),
+    radial-gradient(circle at 82% 82%, rgba(99, 102, 241, 0.14), transparent 40%),
+    linear-gradient(180deg, #060913 0%, #0a1020 55%, #0d1528 100%);
 }
 
 .backdrop-glow {

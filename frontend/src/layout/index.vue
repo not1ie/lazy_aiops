@@ -103,7 +103,6 @@
               </div>
               <template #dropdown>
                 <el-dropdown-menu>
-                  <el-dropdown-item command="welcome">重播欢迎动效</el-dropdown-item>
                   <el-dropdown-item command="theme">切换深浅主题</el-dropdown-item>
                   <el-dropdown-item command="password">修改密码</el-dropdown-item>
                   <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
@@ -322,7 +321,6 @@ const handleSelect = (index) => {
 const go = (path) => router.push(path)
 
 const handleUserCommand = (cmd) => {
-  if (cmd === 'welcome') { welcomeSplashRef.value?.play(); return }
   if (cmd === 'password') { changePasswordVisible.value = true; return }
   if (cmd === 'theme') { toggleTheme(); return }
   if (cmd === 'logout') {
