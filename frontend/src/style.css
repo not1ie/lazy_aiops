@@ -816,6 +816,9 @@ html[data-theme='dark'] .el-table th.el-table__cell {
 .el-table .el-table-fixed-column--right {
   background: var(--fixed-col-bg) !important;
 }
+.sftp-table .el-table-fixed-column--right {
+  background: #0d1117 !important;
+}
 .el-table .el-table-fixed-column--right.is-first-column::before {
   box-shadow: inset -10px 0 12px -10px rgba(15, 23, 42, 0.14) !important;
 }

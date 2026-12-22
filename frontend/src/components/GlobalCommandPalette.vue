@@ -40,6 +40,16 @@
               <span class="item-title">{{ item.title }}</span>
               <span class="item-sub">{{ item.subtitle }}</span>
             </div>
+            <el-button
+              v-if="item.terminalPath"
+              size="small"
+              type="primary"
+              link
+              style="margin-right: 8px;"
+              @click.stop="executePath(item.terminalPath)"
+            >
+              直连终端
+            </el-button>
             <span class="item-category">{{ item.category }}</span>
           </div>
         </template>
@@ -93,33 +103,70 @@ const loadDynamicItems = async () => {
   loading.value = true
   try {
     const list = []
-    const [hostsRes, certsRes] = await Promise.allSettled([
-      axios.get('/api/v1/cmdb/hosts?page=1&page_size=20', { headers: authHeaders() }),
+    const [hostsRes, cloudRes, dbRes, certsRes] = await Promise.allSettled([
+      axios.get('/api/v1/cmdb/hosts?page=1&page_size=200', { headers: authHeaders() }),
+      axios.get('/api/v1/cmdb/cloud/resources?page=1&page_size=200', { headers: authHeaders() }),
+      axios.get('/api/v1/cmdb/databases', { headers: authHeaders() }),
       axios.get('/api/v1/domain/certs', { headers: authHeaders() })
     ])
 
     if (hostsRes.status === 'fulfilled' && hostsRes.value.data?.code === 0) {
-      const hosts = hostsRes.value.data.data?.items || []
+      const raw = hostsRes.value.data.data
+      const hosts = Array.isArray(raw) ? raw : (raw?.items || [])
       hosts.forEach(h => {
         list.push({
           id: `host-${h.id}`,
-          title: `${h.name || h.hostname} (${h.ip})`,
-          subtitle: `OS: ${h.os || 'Linux'} | CPU: ${h.cpu_cores || 4}核 | 内存: ${h.memory || 8}G`,
-          category: '主机',
+          title: `${h.name || h.hostname || h.ip} (${h.ip || '-'})`,
+          subtitle: `OS: ${h.os || 'Linux'} | 状态: ${h.status === 1 ? '在线' : '离线'}${h.description ? ' | ' + h.description : ''}`,
+          category: '主机资产',
           icon: 'Monitor',
-          path: '/host'
+          path: `/host?highlight=${h.id}`,
+          terminalPath: `/host?terminal=${h.id}`
+        })
+      })
+    }
+
+    if (cloudRes.status === 'fulfilled' && cloudRes.value.data?.code === 0) {
+      const raw = cloudRes.value.data.data
+      const resources = Array.isArray(raw) ? raw : (raw?.items || [])
+      resources.forEach(r => {
+        const cat = String(r.category || r.type || 'CLOUD').toUpperCase()
+        const addr = r.public_ip || r.private_ip || r.endpoint || r.resource_id || ''
+        list.push({
+          id: `cloud-${r.id}`,
+          title: `${r.name || r.resource_id}`,
+          subtitle: `${cat} | ${addr}${r.remark ? ' | ' + r.remark : ''}`,
+          category: '云资源',
+          icon: 'Cloudy',
+          path: `/cmdb/cloud?tab=resources&keyword=${encodeURIComponent(r.name || r.resource_id || '')}`
+        })
+      })
+    }
+
+    if (dbRes.status === 'fulfilled' && dbRes.value.data?.code === 0) {
+      const raw = dbRes.value.data.data
+      const dbs = Array.isArray(raw) ? raw : (raw?.items || [])
+      dbs.forEach(d => {
+        list.push({
+          id: `db-${d.id}`,
+          title: `${d.name} (${d.host}:${d.port || 3306})`,
+          subtitle: `${String(d.type || 'mysql').toUpperCase()} | ${d.environment || 'prod'}${d.description ? ' | ' + d.description : ''}`,
+          category: '数据库',
+          icon: 'Coin',
+          path: '/cmdb/database'
         })
       })
     }
 
     if (certsRes.status === 'fulfilled' && certsRes.value.data?.code === 0) {
-      const certs = certsRes.value.data.data || []
+      const raw = certsRes.value.data.data
+      const certs = Array.isArray(raw) ? raw : (raw?.items || [])
       certs.forEach(c => {
         list.push({
           id: `cert-${c.id}`,
           title: c.domain,
           subtitle: `颁发者: ${c.issuer} | 剩余: ${c.days_to_expire || 0}天`,
-          category: '域名',
+          category: 'SSL证书',
           icon: 'Lock',
           path: '/domain/ssl'
         })
@@ -148,6 +195,12 @@ const navigateResults = (direction) => {
   const max = filteredResults.value.length
   if (max === 0) return
   selectedIndex.value = (selectedIndex.value + direction + max) % max
+}
+
+const executePath = (path) => {
+  if (!path) return
+  visible.value = false
+  router.push(path)
 }
 
 const executeItem = (item) => {
