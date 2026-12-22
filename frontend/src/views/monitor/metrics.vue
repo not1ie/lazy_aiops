@@ -71,10 +71,10 @@
       <el-table-column label="实时连通状态" width="135" align="center">
         <template #default="scope">
           <el-tag v-if="settingStatusMap[scope.row.id] === 'online'" type="success" effect="light" size="small">
-            ● 连通正常
+            连通正常
           </el-tag>
           <el-tag v-else-if="settingStatusMap[scope.row.id] === 'offline'" type="danger" effect="light" size="small">
-            ● 无法连接
+            无法连接
           </el-tag>
           <el-tag v-else type="info" effect="plain" size="small">
             检测中...

@@ -131,7 +131,7 @@
           <el-option v-for="c in logContainers" :key="c" :label="c" :value="c" />
         </el-select>
         <el-input-number v-model="logTail" :min="10" :max="1000" />
-        <el-input v-model="logKeyword" placeholder="🔍 关键词过滤" class="w-48" clearable style="margin-left: 8px;" />
+        <el-input v-model="logKeyword" placeholder="关键词过滤" class="w-48" clearable style="margin-left: 8px;" />
         <el-checkbox v-model="logFollow" style="margin-left: 12px;">实时 (Follow)</el-checkbox>
         <el-button type="primary" @click="fetchLogs">刷新日志</el-button>
         <el-button type="success" plain icon="Download" @click="downloadLogs">导出文件</el-button>

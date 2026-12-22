@@ -50,10 +50,10 @@
       <el-table-column prop="status" label="实时状态" min-width="150">
         <template #default="{ row }">
           <el-tooltip v-if="row.status === 2" :content="row.status_reason || '无法连通/认证失败'" placement="top">
-            <el-tag type="danger" style="cursor: pointer">● 无法连接</el-tag>
+            <el-tag type="danger" style="cursor: pointer">无法连接</el-tag>
           </el-tooltip>
-          <el-tag v-else-if="row.status === 1" type="success">● 连通正常</el-tag>
-          <el-tag v-else type="info">● 禁用</el-tag>
+          <el-tag v-else-if="row.status === 1" type="success">连通正常</el-tag>
+          <el-tag v-else type="info">禁用</el-tag>
         </template>
       </el-table-column>
       <el-table-column label="操作" width="460" fixed="right">
@@ -347,10 +347,10 @@
         <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 2px;">
           <div style="display: flex; align-items: center; gap: 8px;">
             <el-tag v-if="recognizedKeywords.length" type="success" size="small" effect="plain">
-              🟢 输入框直接高亮中（已识别 {{ recognizedKeywords.length }} 个 SQL 关键字: {{ recognizedKeywords.slice(0, 6).join(', ') }}{{ recognizedKeywords.length > 6 ? '...' : '' }}）
+              输入框直接高亮中（已识别 {{ recognizedKeywords.length }} 个 SQL 关键字: {{ recognizedKeywords.slice(0, 6).join(', ') }}{{ recognizedKeywords.length > 6 ? '...' : '' }}）
             </el-tag>
             <el-tag v-else type="info" size="small" effect="plain">
-              💡 提示：在输入框内直接键入 SELECT / SHOW / USE / INSERT 等即可体验原生语法高亮
+              提示：在输入框内直接键入 SELECT / SHOW / USE / INSERT 等即可体验原生语法高亮
             </el-tag>
           </div>
           <div class="sql-tips" style="font-size: 12px; color: #909399;">
@@ -360,7 +360,7 @@
 
         <div class="sql-actions" style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
           <div style="font-size: 12px; color: #909399;">
-            支持全量多语句分析与点击【🎯 定位报错行】自动光标高亮定位。
+            支持全量多语句分析与点击【定位报错行】自动光标高亮定位。
           </div>
           <div class="btn-group" style="display: flex; gap: 8px;">
             <el-button size="small" @click="sqlQuery = ''">清空</el-button>
@@ -382,10 +382,10 @@
           </div>
 
           <span v-if="sqlBatchResult.error_count > 0" style="font-size: 12px; color: #f56c6c; font-weight: bold;">
-            ⚠️ 发现 {{ sqlBatchResult.error_count }} 个错误！点击下方日志【🎯 定位报错行】光标自动定位到对应 SQL
+            发现 {{ sqlBatchResult.error_count }} 个错误！点击下方日志【定位报错行】光标自动定位到对应 SQL
           </span>
           <span v-else style="font-size: 12px; color: #67c23a; font-weight: bold;">
-            ✅ 所有 SQL 语句全量执行成功
+            所有 SQL 语句全量执行成功
           </span>
         </div>
 
@@ -435,7 +435,7 @@
                       {{ row.error }}
                     </span>
                     <el-button type="danger" size="small" plain icon="Position" @click="locateSqlError(row)">
-                      🎯 定位报错行
+                      定位报错行
                     </el-button>
                   </div>
                 </template>

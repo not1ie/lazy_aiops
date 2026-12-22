@@ -171,7 +171,11 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column prop="ip" label="IP地址" min-width="126" show-overflow-tooltip v-if="showColumns.ip" />
+            <el-table-column prop="ip" label="IP地址" min-width="132" show-overflow-tooltip v-if="showColumns.ip">
+              <template #default="{ row }">
+                <span class="copyable-cell" title="点击复制 IP" @click.stop="copyHostIP(row.ip)">{{ row.ip || '-' }}</span>
+              </template>
+            </el-table-column>
             <el-table-column label="云厂商" width="90" align="center" v-if="showColumns.provider">
               <template #default="{ row }">
                 <el-tag size="small" :type="providerTagType(hostProvider(row))" effect="plain">
@@ -815,6 +819,16 @@ const hostsStore = useHostsStore()
 
 const terminalDrawerVisible = ref(false)
 const activeTerminalHost = ref(null)
+
+const copyHostIP = async (ip) => {
+  if (!ip) return
+  try {
+    await navigator.clipboard?.writeText(ip)
+    ElMessage.success(`已复制 IP: ${ip}`)
+  } catch {
+    ElMessage.info(ip)
+  }
+}
 
 const openWebTerminal = (row) => {
   if (!row) return
@@ -2016,7 +2030,7 @@ const openDiagnose = async (row) => {
     const res = await axios.post(`/api/v1/cmdb/hosts/${row.id}/diagnose`, {}, { headers: authHeaders() })
     if (res.data?.code === 0) {
       const diag = res.data.data
-      const portsText = (diag.tcp_ports || []).map(p => `端口 ${p.port} (${p.protocol}): ${p.status === 'OPEN' ? '🟢 开放' : '🔴 关闭'}`).join('\n')
+      const portsText = (diag.tcp_ports || []).map(p => `端口 ${p.port} (${p.protocol}): ${p.status === 'OPEN' ? '[开放]' : '[关闭]'}`).join('\n')
       ElMessageBox.alert(
         `目标主机: ${diag.target_host} (${diag.target_ip})\nICMP Ping 状态: ${diag.ping_status} (${diag.ping_latency_ms}ms, 丢包率: ${diag.packet_loss})\n\n关键服务端口连通性:\n${portsText}`,
         '网络连通性深度诊断结果',

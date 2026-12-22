@@ -749,6 +749,110 @@ html[data-theme='dark'] .el-dialog {
   }
 }
 
+/* ═══════════════════════════════════════
+   Global Enterprise Unification & Zoom-Resilience Layer
+   Ensures all legacy & modern views share crisp Linear/Vercel typography,
+   clean sticky right action columns, hover-copy affordances, and zero overflow
+   at 13"/14" viewports or 110%-125% browser zoom.
+   ═══════════════════════════════════════ */
+.page-card .header,
+.page-header,
+.header-wrap {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.page-card .header .title,
+.page-header h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  color: var(--el-text-color-primary);
+}
+.page-card .header .desc,
+.page-header .page-desc {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--el-text-color-secondary);
+}
+.page-card .actions,
+.page-actions,
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.page-card .filters,
+.filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+/* Crisp Table Header, Hover & Sticky Right Action Column */
+.el-table th.el-table__cell {
+  background-color: #f8fafc !important;
+  color: #475569 !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.01em;
+}
+html[data-theme='dark'] .el-table th.el-table__cell {
+  background-color: rgba(15, 23, 42, 0.72) !important;
+  color: #94a3b8 !important;
+}
+.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
+  background-color: rgba(248, 250, 252, 0.55);
+}
+.el-table__body tr:hover > td.el-table__cell {
+  background-color: rgba(37, 99, 235, 0.035) !important;
+}
+.el-table .el-table-fixed-column--right {
+  background: var(--fixed-col-bg) !important;
+}
+.el-table .el-table-fixed-column--right.is-first-column::before {
+  box-shadow: inset -10px 0 12px -10px rgba(15, 23, 42, 0.14) !important;
+}
+
+/* Click-to-copy affordance for IPs, endpoints, IDs */
+.copy-endpoint,
+.copyable-cell {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  cursor: pointer;
+  border-bottom: 1px dashed transparent;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.copy-endpoint:hover,
+.copyable-cell:hover {
+  color: var(--brand-blue);
+  border-bottom-color: var(--brand-blue);
+}
+
+/* 13"/14" laptop & 110%-125% browser zoom compaction */
+@media (max-width: 1366px) {
+  .el-card__header {
+    padding: 14px 16px !important;
+  }
+  .el-card__body {
+    padding: 14px 16px !important;
+  }
+  .el-table .cell {
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+  }
+  .el-button--small:not(.is-circle):not(.is-link):not(.is-text) {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+}
+
 /* Responsive */
 @media (max-width: 768px) {
   .page-header { flex-direction: column !important; align-items: flex-start !important; gap: 12px !important; }

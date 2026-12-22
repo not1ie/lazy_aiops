@@ -19,12 +19,12 @@
       <template #title>
         <div style="display: flex; align-items: center; justify-content: space-between; width: 100%">
           <span>
-            🤖 <strong>当前活跃 LLM：</strong> {{ runtimeConfig.provider || '未接入' }} · <code>{{ runtimeConfig.model || '未选择模型' }}</code>
+            <strong>当前活跃 LLM：</strong> {{ runtimeConfig.provider || '未接入' }} · <code>{{ runtimeConfig.model || '未选择模型' }}</code>
             <el-tag size="small" :type="runtimeConfig.has_api_key ? 'success' : (runtimeConfig.provider === 'ollama' ? 'info' : 'warning')" style="margin-left: 8px">
               {{ runtimeConfig.has_api_key ? 'API Key 已连通' : (runtimeConfig.provider === 'ollama' ? 'Ollama 本地运行' : '未填入 API Key') }}
             </el-tag>
           </span>
-          <el-button size="small" type="primary" plain @click="activeTab = 'config'">⚙️ 接入 / 切换大模型</el-button>
+          <el-button size="small" type="primary" plain @click="activeTab = 'config'">接入 / 切换大模型</el-button>
         </div>
       </template>
     </el-alert>
@@ -503,7 +503,7 @@
               style="cursor: pointer"
               @click="applyPreset(p)"
             >
-              ⚡ {{ p.name }}
+              {{ p.name }}
             </el-tag>
           </div>
         </el-form-item>

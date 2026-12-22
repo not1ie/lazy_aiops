@@ -27,7 +27,7 @@
           </template>
         </el-input>
         <div class="quick-connect-tip" style="margin-top: 10px; font-size: 13px; color: var(--el-text-color-secondary);">
-          💡 支持标准 JMS 协议端口转发命令。连接后，您可以在终端交互式输入 JumpServer 密码/MFA以登录资产。
+          支持标准 JMS 协议端口转发命令。连接后，您可以在终端交互式输入 JumpServer 密码/MFA以登录资产。
         </div>
       </div>
     </el-card>

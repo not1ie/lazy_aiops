@@ -1345,7 +1345,7 @@ const saveEditingFile = async () => {
     }, { headers: authHeaders() })
 
     if (res.data?.code === 0) {
-      ElMessage.success('🎉 文件已成功保存至远程服务器！')
+      ElMessage.success('文件已成功保存至远程服务器')
     } else {
       ElMessage.error(res.data?.message || '保存失败')
     }

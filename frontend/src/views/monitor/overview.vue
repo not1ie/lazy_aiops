@@ -124,7 +124,7 @@
       </div>
 
       <div v-if="inspectionReport.recommendations?.length" class="dialog-recom-box">
-        <div class="recom-title">💡 SRE 专家处置与优化建议:</div>
+        <div class="recom-title">SRE 专家处置与优化建议:</div>
         <ul>
           <li v-for="(rec, idx) in inspectionReport.recommendations" :key="idx">{{ rec }}</li>
         </ul>

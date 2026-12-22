@@ -54,7 +54,7 @@
               </el-select>
             </div>
             <div v-if="filteredAlerts.length === 0 && !loading" class="empty-cta">
-              <el-empty description="暂无活跃告警 🎉" :image-size="50">
+              <el-empty description="暂无活跃告警" :image-size="50">
                 <el-button type="primary" size="small" @click="go('/alert/rules')">管理告警规则</el-button>
               </el-empty>
             </div>

@@ -19,7 +19,7 @@
         clearable
         @keyup.enter="handleDiagnose"
       >
-        <template #prepend>🔍 故障诊断</template>
+        <template #prepend>故障诊断</template>
         <template #append>
           <el-button :loading="diagnosing" @click="handleDiagnose" type="primary">开始诊断</el-button>
         </template>
@@ -63,7 +63,7 @@
       <ul class="preflight-reasons">
         <li v-for="r in preflightResult.reasons" :key="r">{{ r }}</li>
       </ul>
-      <div v-if="preflightResult.suggestion" class="preflight-suggestion">💡 {{ preflightResult.suggestion }}</div>
+      <div v-if="preflightResult.suggestion" class="preflight-suggestion">建议：{{ preflightResult.suggestion }}</div>
     </el-alert>
 
     <!-- Runbook Result -->

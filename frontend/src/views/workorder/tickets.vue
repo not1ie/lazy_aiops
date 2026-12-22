@@ -41,7 +41,7 @@
     <el-card shadow="never" style="margin-bottom: 16px;">
       <template #header>
         <div style="display: flex; justify-content: space-between; align-items: center;">
-          <span style="font-weight: 600;">⚡ 运维自助服务目录 (Self-Service Catalog)</span>
+          <span style="font-weight: 600;">运维自助服务目录 (Self-Service Catalog)</span>
           <el-tag type="info" size="small">审批通过自动触发编排交付</el-tag>
         </div>
       </template>
