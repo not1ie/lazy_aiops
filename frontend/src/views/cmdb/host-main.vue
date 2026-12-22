@@ -2391,7 +2391,7 @@ onMounted(async () => {
   await syncStatuses(true)
   if (route.query?.terminal) {
     const tid = String(route.query.terminal)
-    const matched = (hosts.value || []).find((h) => String(h.id) === tid)
+    const matched = (globalHostList.value || []).find((h) => String(h.id) === tid)
     if (matched) openWebTerminal(matched)
   }
   nextTick(() => {
