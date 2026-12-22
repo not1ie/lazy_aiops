@@ -533,18 +533,33 @@
               </div>
             </div>
 
-            <!-- 4 项核心财务指标 -->
-            <div class="billing-kpi-grid">
+            <!-- 4 项核心财务指标（Apple Card 财务数字排版 + 首次加载骨架屏） -->
+            <div v-if="loadingBilling && !(billingData.accounts || []).length" class="billing-kpi-grid">
+              <div v-for="i in 4" :key="i" class="billing-kpi-card">
+                <div class="apple-shimmer" style="height: 14px; width: 45%; margin-bottom: 12px;"></div>
+                <div class="apple-shimmer" style="height: 28px; width: 75%; margin-bottom: 10px;"></div>
+                <div class="apple-shimmer" style="height: 12px; width: 60%;"></div>
+              </div>
+            </div>
+            <div v-else class="billing-kpi-grid">
               <div class="billing-kpi-card">
                 <div class="bk-label">云账号总可用余额</div>
-                <div class="bk-value">¥ {{ formatMoney(billingData.total_balance) }}</div>
+                <div class="bk-value apple-money">
+                  <span class="am-cur">¥</span>
+                  <span class="am-int">{{ splitMoney(billingData.total_balance).int }}</span>
+                  <span class="am-dec">{{ splitMoney(billingData.total_balance).dec }}</span>
+                </div>
                 <div class="bk-sub">
                   按月均消费预计可用 <strong>{{ formatRunway(billingData.total_runway_months) }}</strong>
                 </div>
               </div>
               <div class="billing-kpi-card">
                 <div class="bk-label">当前账期消费 ({{ billingData.current_cycle || '-' }})</div>
-                <div class="bk-value is-blue">¥ {{ formatMoney(billingData.current_month_total) }}</div>
+                <div class="bk-value is-blue apple-money">
+                  <span class="am-cur">¥</span>
+                  <span class="am-int">{{ splitMoney(billingData.current_month_total).int }}</span>
+                  <span class="am-dec">{{ splitMoney(billingData.current_month_total).dec }}</span>
+                </div>
                 <div class="bk-sub">
                   环比上月
                   <span :class="(billingData.mom_pct || 0) > 0 ? 'mom-up' : 'mom-down'">
@@ -555,12 +570,20 @@
               </div>
               <div class="billing-kpi-card">
                 <div class="bk-label">近 6 个月月均消费</div>
-                <div class="bk-value">¥ {{ formatMoney(billingData.avg_monthly_spend) }}</div>
+                <div class="bk-value apple-money">
+                  <span class="am-cur">¥</span>
+                  <span class="am-int">{{ splitMoney(billingData.avg_monthly_spend).int }}</span>
+                  <span class="am-dec">{{ splitMoney(billingData.avg_monthly_spend).dec }}</span>
+                </div>
                 <div class="bk-sub">官方月度账单滚动均值</div>
               </div>
               <div class="billing-kpi-card">
                 <div class="bk-label">未来 30 天续费预算预估</div>
-                <div class="bk-value is-amber">¥ {{ formatMoney(billingData.renewal_30d_estimate) }}</div>
+                <div class="bk-value is-amber apple-money">
+                  <span class="am-cur">¥</span>
+                  <span class="am-int">{{ splitMoney(billingData.renewal_30d_estimate).int }}</span>
+                  <span class="am-dec">{{ splitMoney(billingData.renewal_30d_estimate).dec }}</span>
+                </div>
                 <div class="bk-sub">涉及临期 / 已过期资产 {{ billingData.expiring_30_total || 0 }} 项</div>
               </div>
             </div>
@@ -3445,6 +3468,13 @@ const formatRunway = (months) => {
   return `${m.toFixed(1)} 个月`
 }
 
+const splitMoney = (v) => {
+  const formatted = formatMoney(v)
+  const dotIdx = formatted.lastIndexOf('.')
+  if (dotIdx === -1) return { int: formatted, dec: '' }
+  return { int: formatted.slice(0, dotIdx), dec: formatted.slice(dotIdx) }
+}
+
 const openAccountBillingDrawer = (row) => {
   activeBillingAccount.value = row
   accountBillingDrawerVisible.value = true
@@ -3461,29 +3491,42 @@ const renderBillingCharts = () => {
     billingTrendChart.setOption({
       tooltip: {
         trigger: 'axis',
+        backgroundColor: 'rgba(255, 255, 255, 0.92)',
+        borderColor: 'rgba(0, 0, 0, 0.06)',
+        borderWidth: 1,
+        padding: [10, 14],
+        textStyle: { color: '#1d1d1f', fontSize: 12.5 },
+        extraCssText: 'backdrop-filter: blur(14px); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.08);',
         formatter: (params) => {
           const p = params?.[0]
-          return p ? `${p.name}<br/>月度消费: <strong>¥ ${formatMoney(p.value)}</strong>` : ''
+          return p ? `<div style="color:#86868b;font-size:11px;margin-bottom:2px;">${p.name}</div><div style="font-weight:600;font-variant-numeric:tabular-nums;">¥ ${formatMoney(p.value)}</div>` : ''
         }
       },
       grid: { left: 56, right: 20, top: 20, bottom: 28 },
       xAxis: {
         type: 'category',
         data: trend.map((t) => t.cycle),
-        axisLine: { lineStyle: { color: '#e2e8f0' } },
-        axisLabel: { color: '#64748b', fontSize: 11 }
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { color: '#86868b', fontSize: 11 }
       },
       yAxis: {
         type: 'value',
-        splitLine: { lineStyle: { color: '#f1f5f9' } },
-        axisLabel: { color: '#64748b', fontSize: 11, formatter: (v) => `¥${v}` }
+        splitLine: { lineStyle: { color: 'rgba(0, 0, 0, 0.05)', type: 'dashed' } },
+        axisLabel: { color: '#86868b', fontSize: 11, formatter: (v) => `¥${v}` }
       },
       series: [
         {
           name: '月度消费',
           type: 'bar',
-          barMaxWidth: 28,
-          itemStyle: { color: '#2563eb', borderRadius: [6, 6, 0, 0] },
+          barMaxWidth: 26,
+          itemStyle: {
+            borderRadius: [8, 8, 0, 0],
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: '#0071e3' },
+              { offset: 1, color: '#60a5fa' }
+            ])
+          },
           data: trend.map((t) => t.amount)
         },
         {
@@ -3491,8 +3534,8 @@ const renderBillingCharts = () => {
           type: 'line',
           smooth: true,
           symbolSize: 6,
-          lineStyle: { color: '#0ea5e9', width: 2 },
-          itemStyle: { color: '#0ea5e9' },
+          lineStyle: { color: '#5856d6', width: 2 },
+          itemStyle: { color: '#5856d6' },
           data: trend.map((t) => t.amount)
         }
       ]
@@ -3504,11 +3547,17 @@ const renderBillingCharts = () => {
     if (!billingProductChart) {
       billingProductChart = echarts.init(billingProductChartRef.value)
     }
-    const palette = ['#2563eb', '#0ea5e9', '#10b981', '#f59e0b', '#6366f1', '#ec4899', '#14b8a6', '#64748b']
+    const palette = ['#0071e3', '#5856d6', '#34c759', '#ff9500', '#00c7be', '#af52de', '#ff3b30', '#8e8e93']
     billingProductChart.setOption({
       tooltip: {
         trigger: 'item',
-        formatter: (p) => `${p.name}<br/>¥ ${formatMoney(p.value)} (${p.percent}%)`
+        backgroundColor: 'rgba(255, 255, 255, 0.92)',
+        borderColor: 'rgba(0, 0, 0, 0.06)',
+        borderWidth: 1,
+        padding: [10, 14],
+        textStyle: { color: '#1d1d1f', fontSize: 12.5 },
+        extraCssText: 'backdrop-filter: blur(14px); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.08);',
+        formatter: (p) => `<div style="color:#86868b;font-size:11px;margin-bottom:2px;">${p.name}</div><div style="font-weight:600;font-variant-numeric:tabular-nums;">¥ ${formatMoney(p.value)} (${p.percent}%)</div>`
       },
       legend: {
         type: 'scroll',
@@ -4441,14 +4490,15 @@ onUnmounted(() => {
 .apr-top .mono-num { flex-shrink: 0; white-space: nowrap; }
 .apr-pct { font-size: 11.5px; color: #64748b; font-weight: 400; }
 .billing-kpi-card {
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 12px;
-  padding: 14px 16px;
+  background: var(--surface-card);
+  border: 1px solid var(--glass-hairline);
+  border-radius: 14px;
+  padding: 16px 18px;
+  box-shadow: var(--shadow-xs);
 }
-.bk-label { font-size: 12px; color: #64748b; font-weight: 500; }
-.bk-value { font-size: 22px; font-weight: 600; color: #09090b; margin-top: 6px; font-variant-numeric: tabular-nums; }
-.bk-value.is-blue { color: #2563eb; }
+.bk-label { font-size: 12px; color: var(--el-text-color-secondary); font-weight: 500; }
+.bk-value { font-size: 26px; font-weight: 600; color: var(--el-text-color-primary); margin-top: 6px; font-variant-numeric: tabular-nums; letter-spacing: -0.025em; }
+.bk-value.is-blue { color: var(--apple-blue); }
 .bk-value.is-amber { color: #d97706; }
 .bk-sub { font-size: 11.5px; color: #94a3b8; margin-top: 4px; }
 .mom-up { color: #dc2626; font-weight: 600; }

@@ -385,20 +385,20 @@ const submitChangePassword = async () => {
   z-index: 10;
 }
 
-/* ── Floating Apple Liquid Glass Sidebar ── */
+/* ── macOS Finder / System Settings Translucent Sidebar ── */
 .aside {
-  margin: 12px 0 12px 12px;
-  border-radius: 22px !important;
+  margin: 0;
+  border-radius: 0 !important;
   background: var(--sidebar-bg) !important;
-  backdrop-filter: blur(26px) saturate(185%);
-  -webkit-backdrop-filter: blur(26px) saturate(185%);
-  box-shadow: var(--glass-specular), var(--shadow-md) !important;
-  border: 1px solid var(--glass-border) !important;
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: none !important;
+  border-right: 1px solid var(--glass-hairline) !important;
   display: flex;
   flex-direction: column;
   z-index: 100;
   overflow: hidden;
-  padding: 16px 0 14px 0;
+  padding: 14px 0 14px 0;
   transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 html[data-theme='dark'] .aside {
@@ -485,53 +485,58 @@ html[data-theme='dark'] .logo-brand-title {
 }
 
 .sider-menu :deep(.el-menu-item) {
-  height: 40px !important;
-  line-height: 40px !important;
-  margin: 3px 12px !important;
-  border-radius: 999px !important;
+  height: 36px !important;
+  line-height: 36px !important;
+  margin: 2px 10px !important;
+  border-radius: 10px !important;
   color: var(--sidebar-text-muted) !important;
   font-size: 13px !important;
   font-weight: 500 !important;
   background: transparent !important;
   box-shadow: none !important;
-  transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  transition: background-color 0.16s ease, color 0.16s ease !important;
 }
 
 .sider-menu :deep(.el-menu-item:hover) {
   color: var(--sidebar-text) !important;
-  background: rgba(10, 122, 255, 0.07) !important;
-  transform: translateX(2px);
+  background: rgba(0, 0, 0, 0.04) !important;
+}
+html[data-theme='dark'] .sider-menu :deep(.el-menu-item:hover) {
+  background: rgba(255, 255, 255, 0.06) !important;
 }
 
-/* Apple Glacier Sapphire Liquid Glass Active Capsule */
+/* macOS Neutral Translucent Active Pill */
 .sider-menu :deep(.el-menu-item.is-active) {
-  background: linear-gradient(135deg, rgba(10, 122, 255, 0.13) 0%, rgba(79, 70, 229, 0.09) 100%) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 4px 14px rgba(10, 122, 255, 0.12) !important;
-  color: #0a7aff !important;
-  font-weight: 700 !important;
+  background: rgba(0, 0, 0, 0.068) !important;
+  box-shadow: none !important;
+  color: #1d1d1f !important;
+  font-weight: 600 !important;
   border-left: none !important;
-  border-radius: 999px !important;
+  border-radius: 10px !important;
 }
 html[data-theme='dark'] .sider-menu :deep(.el-menu-item.is-active) {
-  background: linear-gradient(135deg, rgba(10, 122, 255, 0.22) 0%, rgba(79, 70, 229, 0.18) 100%) !important;
-  color: #60a5fa !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 4px 16px rgba(10, 122, 255, 0.22) !important;
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
 }
 
 .sider-menu :deep(.el-sub-menu__title) {
-  height: 40px !important;
-  line-height: 40px !important;
-  margin: 3px 12px !important;
-  border-radius: 999px !important;
+  height: 36px !important;
+  line-height: 36px !important;
+  margin: 2px 10px !important;
+  border-radius: 10px !important;
   color: var(--sidebar-text-muted) !important;
   font-size: 13px !important;
   font-weight: 500 !important;
-  transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  transition: background-color 0.16s ease, color 0.16s ease !important;
 }
 
 .sider-menu :deep(.el-sub-menu__title:hover) {
   color: var(--sidebar-text) !important;
-  background: rgba(10, 122, 255, 0.065) !important;
+  background: rgba(0, 0, 0, 0.04) !important;
+}
+html[data-theme='dark'] .sider-menu :deep(.el-sub-menu__title:hover) {
+  background: rgba(255, 255, 255, 0.06) !important;
 }
 
 .sider-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
@@ -606,15 +611,15 @@ html[data-theme='dark'] .sider-menu :deep(.el-menu-item.is-active) {
 }
 .sidebar-create-btn {
   width: 100% !important;
-  height: 40px !important;
-  border-radius: 999px !important;
-  background: linear-gradient(135deg, #0a7aff 0%, #2563eb 55%, #4f46e5 100%) !important;
+  height: 38px !important;
+  border-radius: 10px !important;
+  background: var(--apple-blue) !important;
   color: #ffffff !important;
   font-size: 13px !important;
-  font-weight: 700 !important;
-  border: 1px solid rgba(37, 99, 235, 0.3) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 6px 18px rgba(10, 122, 255, 0.3) !important;
-  transition: all 0.24s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+  font-weight: 600 !important;
+  border: 1px solid rgba(0, 113, 227, 0.16) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 2px 8px rgba(0, 113, 227, 0.2) !important;
+  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 .sidebar-create-btn.is-icon-only {
   width: 40px !important;
@@ -632,18 +637,23 @@ html[data-theme='dark'] .sider-menu :deep(.el-menu-item.is-active) {
   overflow: hidden;
 }
 
-/* ── Header Toolbar ── */
+/* ── macOS Translucent Sticky Header Toolbar ── */
 .header {
-  height: 64px;
+  height: 58px;
   padding: 0 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: transparent !important;
-  border-bottom: none !important;
+  background: rgba(245, 245, 247, 0.74) !important;
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-bottom: 1px solid var(--glass-hairline) !important;
   box-shadow: none !important;
   flex-shrink: 0;
-  z-index: 10;
+  z-index: 20;
+}
+html[data-theme='dark'] .header {
+  background: rgba(0, 0, 0, 0.72) !important;
 }
 
 .header-left {
@@ -670,12 +680,12 @@ html[data-theme='dark'] .sider-menu :deep(.el-menu-item.is-active) {
 }
 
 .page-title-label {
-  font-size: 18px;
-  font-weight: 700;
-  color: #0f172a;
-  font-family: 'Outfit', sans-serif;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--el-text-color-primary);
+  font-family: var(--font-display);
 }
-html[data-theme='dark'] .page-title-label { color: #f8fafc; }
 
 .header-right {
   display: flex;

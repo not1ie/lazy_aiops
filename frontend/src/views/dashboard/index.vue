@@ -89,7 +89,11 @@
         <div class="oq-metrics">
           <div class="oq-metric">
             <span class="oq-m-label">总可用余额</span>
-            <span class="oq-m-val">¥ {{ Number(billingQuick.total_balance || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
+            <span class="oq-m-val apple-money">
+              <span class="am-cur">¥</span>
+              <span class="am-int">{{ splitQuickMoney(billingQuick.total_balance).int }}</span>
+              <span class="am-dec">{{ splitQuickMoney(billingQuick.total_balance).dec }}</span>
+            </span>
           </div>
           <div class="oq-metric">
             <span class="oq-m-label">预计可用</span>
@@ -99,7 +103,11 @@
           </div>
           <div class="oq-metric">
             <span class="oq-m-label">本月消费 ({{ billingQuick.current_cycle || '-' }})</span>
-            <span class="oq-m-val is-blue">¥ {{ Number(billingQuick.total_current_spend || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
+            <span class="oq-m-val is-blue apple-money">
+              <span class="am-cur">¥</span>
+              <span class="am-int">{{ splitQuickMoney(billingQuick.total_current_spend).int }}</span>
+              <span class="am-dec">{{ splitQuickMoney(billingQuick.total_current_spend).dec }}</span>
+            </span>
           </div>
         </div>
       </div>
@@ -446,6 +454,11 @@ const cloudExpiry = ref({
 const expiryNotifyVisible = ref(false)
 const expiryNotifyLoading = ref(false)
 const billingQuick = ref({ loaded: false, total_balance: 0, total_runway_months: 0, total_current_spend: 0, current_cycle: '' })
+const splitQuickMoney = (v) => {
+  const s = Number(v || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const idx = s.lastIndexOf('.')
+  return idx === -1 ? { int: s, dec: '' } : { int: s.slice(0, idx), dec: s.slice(idx) }
+}
 const sshHostCount = ref(0)
 const riskySshHosts = ref([])
 
@@ -1446,8 +1459,8 @@ html[data-theme='dark'] .trust-right {
 }
 .oq-metric { display: flex; flex-direction: column; gap: 3px; }
 .oq-m-label { font-size: 11.5px; color: #64748b; }
-.oq-m-val { font-size: 16px; font-weight: 600; color: #09090b; font-variant-numeric: tabular-nums; }
-.oq-m-val.is-blue { color: #2563eb; }
+.oq-m-val { font-size: 20px; font-weight: 600; color: var(--el-text-color-primary); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.oq-m-val.is-blue { color: var(--apple-blue); }
 .oq-m-val.is-ok { color: #059669; }
 .oq-m-val.is-danger { color: #dc2626; }
 .oq-risk-list { display: flex; flex-direction: column; gap: 6px; }
