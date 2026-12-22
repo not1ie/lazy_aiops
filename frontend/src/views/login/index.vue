@@ -1,27 +1,20 @@
 <template>
-  <div class="login-container">
+  <div class="login-container" @mousemove="handlePointerMove">
     <div class="backdrop-glow glow-a"></div>
     <div class="backdrop-glow glow-b"></div>
     <div class="backdrop-glow glow-c"></div>
     <div class="backdrop-glow glow-d"></div>
+    <div class="backdrop-aurora-ribbon"></div>
+    <canvas ref="bgCanvasRef" class="dynamic-bg-canvas" aria-hidden="true"></canvas>
     <div class="backdrop-grid"></div>
+    <div
+      class="pointer-spotlight"
+      :style="{
+        '--mx': `${pointerPos.x}%`,
+        '--my': `${pointerPos.y}%`
+      }"
+    ></div>
     <div class="backdrop-vignette"></div>
-
-    <div class="particle-layer">
-      <span
-        v-for="p in particles"
-        :key="p.id"
-        class="particle-dot"
-        :style="{
-          left: `${p.left}%`,
-          top: `${p.top}%`,
-          width: `${p.size}px`,
-          height: `${p.size}px`,
-          animationDelay: `${p.delay}s`,
-          animationDuration: `${p.duration}s`
-        }"
-      />
-    </div>
 
     <div class="login-topbar">
       <button class="theme-switch" type="button" @click="toggleTheme">
@@ -33,36 +26,6 @@
     <div class="login-shell">
       <el-card class="login-card">
         <div class="login-header">
-          <div class="brand-emblem">
-            <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" class="brand-emblem-svg">
-              <rect width="36" height="36" rx="11" fill="url(#login-brand-grad)" />
-              <path d="M12.5 11V24H24" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
-              <circle cx="22.8" cy="14" r="3.2" fill="#93C5FD" />
-              <defs>
-                <linearGradient id="login-brand-grad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-                  <stop stop-color="#3B82F6" />
-                  <stop offset="1" stop-color="#4F46E5" />
-                </linearGradient>
-              </defs>
-            </svg>
-          </div>
-          <svg class="login-hello-script" viewBox="0 0 210 52" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-            <defs>
-              <linearGradient id="login-hello-grad" x1="0" y1="8" x2="210" y2="44" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#2563EB" />
-                <stop offset="55%" stop-color="#4F46E5" />
-                <stop offset="100%" stop-color="#06B6D4" />
-              </linearGradient>
-            </defs>
-            <path
-              class="login-hello-path"
-              d="M14 40 C22 24, 30 6, 25 4 C20 2, 16 25, 14 42 C17 30, 27 22, 34 23 C39 24, 37 37, 43 39 C49 41, 61 35, 67 27 C72 20, 68 16, 62 19 C55 23, 54 36, 63 39 C72 42, 87 29, 96 8 C99 2, 93 1, 89 8 C84 19, 81 36, 88 39 C95 43, 111 29, 120 8 C123 2, 117 1, 113 8 C108 19, 105 36, 113 39 C121 43, 133 32, 141 24 C149 16, 163 17, 165 27 C167 37, 157 44, 147 41 C138 38, 137 26, 146 20 C156 14, 171 26, 184 21"
-              stroke="url(#login-hello-grad)"
-              stroke-width="3.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
           <div class="brand-name">LazyOps</div>
           <p>统一接入多云资产、堡垒机、自动化与智能诊断</p>
         </div>
@@ -143,7 +106,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import axios from 'axios'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -164,7 +127,21 @@ const pendingToken = ref('')
 const pendingUserID = ref('')
 const loginPassword = ref('')
 const loginError = ref('')
-const particles = ref([])
+const bgCanvasRef = ref(null)
+const pointerPos = reactive({ x: 50, y: 45 })
+let animFrameId = null
+let resizeHandler = null
+let mouseX = -9999
+let mouseY = -9999
+
+const handlePointerMove = (e) => {
+  const w = window.innerWidth || 1
+  const h = window.innerHeight || 1
+  pointerPos.x = Math.round((e.clientX / w) * 100)
+  pointerPos.y = Math.round((e.clientY / h) * 100)
+  mouseX = e.clientX
+  mouseY = e.clientY
+}
 
 const form = reactive({
   username: '',
@@ -202,14 +179,88 @@ const changePwdRules = {
   ]
 }
 
-const createParticles = () => Array.from({ length: 18 }).map((_, index) => ({
-  id: index + 1,
-  left: Math.random() * 100,
-  top: Math.random() * 100,
-  size: 1 + Math.random() * 2,
-  delay: Math.random() * 6,
-  duration: 16 + Math.random() * 24
-}))
+const initDynamicBackground = () => {
+  const canvas = bgCanvasRef.value
+  if (!canvas) return
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+
+  let width = window.innerWidth
+  let height = window.innerHeight
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+
+  const setupSize = () => {
+    width = window.innerWidth
+    height = window.innerHeight
+    canvas.width = Math.floor(width * dpr)
+    canvas.height = Math.floor(height * dpr)
+    canvas.style.width = `${width}px`
+    canvas.style.height = `${height}px`
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  }
+  setupSize()
+  resizeHandler = setupSize
+  window.addEventListener('resize', resizeHandler)
+
+  const nodeCount = Math.min(54, Math.max(28, Math.floor((width * height) / 28000)))
+  const nodes = Array.from({ length: nodeCount }, () => ({
+    x: Math.random() * width,
+    y: Math.random() * height,
+    vx: (Math.random() - 0.5) * 0.42,
+    vy: (Math.random() - 0.5) * 0.42,
+    r: 1.4 + Math.random() * 1.8
+  }))
+
+  const render = () => {
+    ctx.clearRect(0, 0, width, height)
+    const dark = isDark.value
+    const dotColor = dark ? 'rgba(147, 197, 253, 0.55)' : 'rgba(37, 99, 235, 0.34)'
+    const linkRGB = dark ? '96, 165, 250' : '59, 130, 246'
+    const maxDist = 148
+
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i]
+      n.x += n.vx
+      n.y += n.vy
+      if (n.x < -20) n.x = width + 20
+      if (n.x > width + 20) n.x = -20
+      if (n.y < -20) n.y = height + 20
+      if (n.y > height + 20) n.y = -20
+
+      // Gentle cursor interaction
+      const dxm = n.x - mouseX
+      const dym = n.y - mouseY
+      const distM = Math.hypot(dxm, dym)
+      if (distM > 1 && distM < 160) {
+        const push = (160 - distM) / 160 * 0.35
+        n.x += (dxm / distM) * push
+        n.y += (dym / distM) * push
+      }
+
+      ctx.beginPath()
+      ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2)
+      ctx.fillStyle = dotColor
+      ctx.fill()
+
+      for (let j = i + 1; j < nodes.length; j++) {
+        const m = nodes[j]
+        const dist = Math.hypot(n.x - m.x, n.y - m.y)
+        if (dist < maxDist) {
+          const alpha = (1 - dist / maxDist) * (dark ? 0.24 : 0.16)
+          ctx.beginPath()
+          ctx.moveTo(n.x, n.y)
+          ctx.lineTo(m.x, m.y)
+          ctx.strokeStyle = `rgba(${linkRGB}, ${alpha.toFixed(3)})`
+          ctx.lineWidth = 1
+          ctx.stroke()
+        }
+      }
+    }
+    animFrameId = window.requestAnimationFrame(render)
+  }
+  animFrameId = window.requestAnimationFrame(render)
+}
 
 const setLoginSession = (payload) => {
   localStorage.setItem('token', payload.token)
@@ -341,8 +392,19 @@ const handleLogin = async () => {
 
 
 onMounted(() => {
-  particles.value = createParticles()
+  initDynamicBackground()
   usernameRef.value?.focus?.()
+})
+
+onUnmounted(() => {
+  if (animFrameId) {
+    window.cancelAnimationFrame(animFrameId)
+    animFrameId = null
+  }
+  if (resizeHandler) {
+    window.removeEventListener('resize', resizeHandler)
+    resizeHandler = null
+  }
 })
 </script>
 
@@ -374,15 +436,88 @@ onMounted(() => {
 .backdrop-glow {
   position: absolute;
   border-radius: 999px;
-  filter: blur(92px);
-  opacity: 0.62;
+  filter: blur(88px);
+  opacity: 0.68;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.glow-a {
+  width: 520px;
+  height: 520px;
+  left: -90px;
+  top: -60px;
+  background: rgba(96, 165, 250, 0.44);
+  animation: auroraDriftA 18s ease-in-out infinite alternate;
+}
+.glow-b {
+  width: 420px;
+  height: 420px;
+  right: 4%;
+  top: 6%;
+  background: rgba(129, 140, 248, 0.34);
+  animation: auroraDriftB 22s ease-in-out infinite alternate;
+}
+.glow-c {
+  width: 380px;
+  height: 380px;
+  left: 12%;
+  bottom: -100px;
+  background: rgba(56, 189, 248, 0.3);
+  animation: auroraDriftC 20s ease-in-out infinite alternate;
+}
+.glow-d {
+  width: 460px;
+  height: 460px;
+  right: 10%;
+  bottom: -130px;
+  background: rgba(167, 139, 250, 0.28);
+  animation: auroraDriftD 24s ease-in-out infinite alternate;
+}
+
+.backdrop-aurora-ribbon {
+  position: absolute;
+  inset: -25%;
+  pointer-events: none;
+  background: conic-gradient(
+    from 120deg at 50% 50%,
+    rgba(37, 99, 235, 0.08) 0deg,
+    rgba(79, 70, 229, 0.1) 90deg,
+    rgba(6, 182, 212, 0.08) 180deg,
+    rgba(147, 197, 253, 0.07) 270deg,
+    rgba(37, 99, 235, 0.08) 360deg
+  );
+  filter: blur(64px);
+  animation: auroraSpin 34s linear infinite;
+}
+
+.dynamic-bg-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   pointer-events: none;
 }
 
-.glow-a { width: 440px; height: 440px; left: -70px; top: -40px; background: rgba(120, 176, 255, 0.42); }
-.glow-b { width: 340px; height: 340px; right: 8%; top: 8%; background: rgba(255, 206, 158, 0.32); }
-.glow-c { width: 300px; height: 300px; left: 14%; bottom: -80px; background: rgba(162, 199, 255, 0.28); }
-.glow-d { width: 400px; height: 400px; right: 14%; bottom: -130px; background: rgba(123, 168, 245, 0.24); }
+.pointer-spotlight {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(
+    520px circle at var(--mx, 50%) var(--my, 45%),
+    rgba(59, 130, 246, 0.11),
+    transparent 65%
+  );
+  transition: background 0.12s ease-out;
+}
+
+:global(html[data-theme='dark'] .pointer-spotlight) {
+  background: radial-gradient(
+    560px circle at var(--mx, 50%) var(--my, 45%),
+    rgba(56, 189, 248, 0.14),
+    transparent 68%
+  );
+}
 
 .backdrop-grid {
   position: absolute;
@@ -547,14 +682,21 @@ onMounted(() => {
 }
 
 .brand-name {
-  color: #111827;
-  font-size: 38px;
+  font-size: 40px;
   font-weight: 700;
   letter-spacing: -0.04em;
+  line-height: 1.1;
+  background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 58%, #4f46e5 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 :global(html[data-theme='dark'] .brand-name) {
-  color: #f8fafc;
+  background: linear-gradient(135deg, #ffffff 0%, #bfdbfe 60%, #818cf8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .login-header p {
@@ -658,9 +800,33 @@ onMounted(() => {
   color: #fbbf24;
 }
 
-@keyframes drift {
-  0%, 100% { transform: translate3d(0, 0, 0); opacity: 0.14; }
-  50% { transform: translate3d(0, -14px, 0); opacity: 0.42; }
+@keyframes auroraDriftA {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(64px, 38px, 0) scale(1.12); }
+  100% { transform: translate3d(24px, 82px, 0) scale(0.96); }
+}
+
+@keyframes auroraDriftB {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-58px, 44px, 0) scale(1.1); }
+  100% { transform: translate3d(-24px, -30px, 0) scale(0.94); }
+}
+
+@keyframes auroraDriftC {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(52px, -48px, 0) scale(1.14); }
+  100% { transform: translate3d(-20px, -24px, 0) scale(0.95); }
+}
+
+@keyframes auroraDriftD {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-46px, -54px, 0) scale(1.1); }
+  100% { transform: translate3d(32px, -18px, 0) scale(0.96); }
+}
+
+@keyframes auroraSpin {
+  from { transform: rotate(0deg) scale(1.06); }
+  to { transform: rotate(360deg) scale(1.06); }
 }
 
 @media (max-width: 640px) {
