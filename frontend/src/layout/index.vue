@@ -91,6 +91,20 @@
               <span class="ai-trigger-kbd">⌥A</span>
             </button>
 
+            <!-- Theme Toggle Circle Button (next to Notification Bell) -->
+            <button
+              type="button"
+              class="theme-toggle-btn"
+              :title="isDark ? '切换至浅色模式' : '切换至深色模式'"
+              :aria-label="isDark ? '切换至浅色模式' : '切换至深色模式'"
+              @click="toggleTheme"
+            >
+              <el-icon class="theme-toggle-icon" :class="{ 'is-dark': isDark }">
+                <Sunny v-if="isDark" />
+                <Moon v-else />
+              </el-icon>
+            </button>
+
             <!-- Notification Icon Button -->
             <div class="notification-btn-box" @click="router.push('/alert/events')" title="查看告警通知">
               <el-icon><Bell /></el-icon>
@@ -103,7 +117,6 @@
               </div>
               <template #dropdown>
                 <el-dropdown-menu>
-                  <el-dropdown-item command="theme">切换深浅主题</el-dropdown-item>
                   <el-dropdown-item command="password">修改密码</el-dropdown-item>
                   <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
                 </el-dropdown-menu>
@@ -822,7 +835,8 @@ html[data-theme='dark'] .checkin-badge {
   box-shadow: 0 0 6px rgba(16, 185, 129, 0.7);
 }
 
-/* Notification Circle Button */
+/* Theme Toggle & Notification Circle Buttons */
+.theme-toggle-btn,
 .notification-btn-box {
   width: 34px;
   height: 34px;
@@ -835,10 +849,28 @@ html[data-theme='dark'] .checkin-badge {
   justify-content: center;
   position: relative;
   cursor: pointer;
+  padding: 0;
   color: var(--el-text-color-secondary);
   transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.notification-btn-box:hover { color: var(--el-text-color-primary); transform: translateY(-0.5px); }
+.theme-toggle-btn:hover,
+.notification-btn-box:hover {
+  color: var(--el-text-color-primary);
+  transform: translateY(-0.5px);
+}
+.theme-toggle-btn:active {
+  transform: scale(0.94);
+}
+.theme-toggle-icon {
+  font-size: 15px;
+  transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.2s ease;
+}
+.theme-toggle-btn:hover .theme-toggle-icon {
+  transform: rotate(18deg) scale(1.06);
+}
+.theme-toggle-icon.is-dark {
+  color: #fbbf24;
+}
 .notification-red-dot {
   position: absolute;
   top: 7px;
