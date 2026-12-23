@@ -427,7 +427,13 @@
                       @click="openInspectDrawer('slb', row)"
                     >后端</button>
                     <button
-                      v-if="canRenewResource(row)"
+                      v-if="canControlResource(row)"
+                      type="button"
+                      class="tbl-action is-renew"
+                      @click="openControlDialog(row)"
+                    >管理</button>
+                    <button
+                      v-else-if="canRenewResource(row)"
                       type="button"
                       class="tbl-action is-renew"
                       @click="openRenewDialog(row)"
@@ -1694,6 +1700,125 @@
         <el-button type="primary" :loading="notifySending" @click="sendNotifyNow">立即推送通知</el-button>
       </template>
     </el-dialog>
+    <!-- 实例状态与自动续费管理弹窗 -->
+    <el-dialog append-to-body v-model="controlDialogVisible" title="云实例状态与自动续费管理" width="560px">
+      <div v-if="controlTarget" class="renew-dialog-body" v-loading="controlLoading">
+        <div class="renew-asset-summary">
+          <div class="ras-top" style="justify-content: space-between;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <el-tag size="small" :type="categoryTagType(controlTarget.category || controlTarget.type)" effect="light">
+                {{ categoryLabel(controlTarget.category || controlTarget.type) }}
+              </el-tag>
+              <span class="ras-name">{{ controlTarget.name || controlTarget.resource_id }}</span>
+              <el-tag size="small" :type="statusTagType(controlState?.status || controlTarget.status)" effect="light">
+                {{ controlState?.status || controlTarget.status || '-' }}
+              </el-tag>
+            </div>
+            <el-button size="small" link type="primary" icon="Refresh" @click="fetchControlState">刷新状态</el-button>
+          </div>
+          <div class="ras-meta">
+            <span>实例 ID：<code>{{ controlTarget.resource_id }}</code></span>
+            <span>当前到期：<strong>{{ formatDate(controlState?.expired_at || controlTarget.expired_at) }}</strong></span>
+          </div>
+        </div>
+
+        <!-- 区块 1: 自动续费开关 -->
+        <div v-if="controlState?.supports_auto_renew" class="renew-quote-card">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+            <div>
+              <div style="font-size: 14px; font-weight: 600; color: var(--el-text-color-primary);">到期自动续费</div>
+              <div style="font-size: 12px; color: var(--el-text-color-secondary); margin-top: 2px;">
+                开启后阿里云将在到期前自动从账号余额扣款续费，避免意外停服
+              </div>
+            </div>
+            <el-switch v-model="controlForm.auto_renew_enabled" />
+          </div>
+
+          <div v-if="controlForm.auto_renew_enabled" class="renew-period-row" style="margin-bottom: 12px;">
+            <span class="renew-label">自动续费周期</span>
+            <el-radio-group v-model="controlForm.renew_duration" size="small">
+              <el-radio-button :value="1">1 个月</el-radio-button>
+              <el-radio-button :value="3">3 个月</el-radio-button>
+              <el-radio-button :value="6">6 个月</el-radio-button>
+              <el-radio-button :value="12">1 年</el-radio-button>
+            </el-radio-group>
+          </div>
+
+          <div v-if="controlState?.auto_renew_note" class="rqc-note" style="margin: 0 0 10px 0; border-top: none; padding-top: 0;">
+            {{ controlState.auto_renew_note }}
+          </div>
+
+          <div style="display: flex; justify-content: flex-end;">
+            <el-button type="primary" size="small" :loading="controlSavingAutoRenew" @click="saveAutoRenewConfig">
+              保存自动续费设置
+            </el-button>
+          </div>
+        </div>
+
+        <!-- 区块 2: 实例电源与运行状态控制 -->
+        <div v-if="controlState?.supports_start_stop || controlState?.supports_reboot" class="renew-quote-card">
+          <div style="font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); margin-bottom: 4px;">
+            实例运行状态控制
+          </div>
+          <div style="font-size: 12px; color: var(--el-text-color-secondary); margin-bottom: 12px;">
+            关机或重启属于高危操作，执行前将强制核验实例名称，防止误停生产业务
+          </div>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <el-button
+              v-if="controlState?.supports_start_stop"
+              type="success"
+              plain
+              size="small"
+              icon="VideoPlay"
+              :loading="controlPowerLoading === 'start'"
+              :disabled="String(controlState?.status || '').toLowerCase() === 'running'"
+              @click="triggerPowerAction('start')"
+            >
+              开机启动
+            </el-button>
+            <el-button
+              v-if="controlState?.supports_reboot"
+              type="warning"
+              plain
+              size="small"
+              icon="RefreshRight"
+              :loading="controlPowerLoading === 'reboot'"
+              @click="triggerPowerAction('reboot')"
+            >
+              重启实例
+            </el-button>
+            <el-button
+              v-if="controlState?.supports_start_stop"
+              type="danger"
+              plain
+              size="small"
+              icon="SwitchButton"
+              :loading="controlPowerLoading === 'stop'"
+              :disabled="String(controlState?.status || '').toLowerCase() === 'stopped'"
+              @click="triggerPowerAction('stop')"
+            >
+              停止实例
+            </el-button>
+          </div>
+        </div>
+      </div>
+
+      <template #footer>
+        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <el-button
+            v-if="canRenewResource(controlTarget)"
+            type="warning"
+            plain
+            @click="switchControlToRenew"
+          >
+            立即余额续费 →
+          </el-button>
+          <span v-else></span>
+          <el-button @click="controlDialogVisible = false">关闭</el-button>
+        </div>
+      </template>
+    </el-dialog>
+
     <!-- 阿里云资源在线续费弹窗（官方实时询价 + 余额核验 + 二次名称确认护栏） -->
     <el-dialog append-to-body v-model="renewDialogVisible" title="云资源在线续费（余额扣款）" width="580px" :close-on-click-modal="false">
       <div v-if="renewTarget" class="renew-dialog-body">
@@ -1943,6 +2068,132 @@ let billingTrendChart = null
 let billingProductChart = null
 const accountBillingDrawerVisible = ref(false)
 const activeBillingAccount = ref(null)
+
+// 实例状态与自动续费管理弹窗状态
+const controlDialogVisible = ref(false)
+const controlTarget = ref(null)
+const controlLoading = ref(false)
+const controlState = ref(null)
+const controlSavingAutoRenew = ref(false)
+const controlPowerLoading = ref('')
+const controlForm = reactive({
+  auto_renew_enabled: false,
+  renew_duration: 1
+})
+
+const canControlResource = (row) => {
+  if (!row) return false
+  const cat = String(row.category || row.type || '').toLowerCase()
+  const provider = String(row.provider || row.account?.provider || 'aliyun').toLowerCase()
+  return provider === 'aliyun' && ['ecs', 'rds', 'redis', 'slb'].includes(cat)
+}
+
+const openControlDialog = async (row) => {
+  controlTarget.value = row
+  controlState.value = null
+  controlForm.auto_renew_enabled = false
+  controlForm.renew_duration = 1
+  controlDialogVisible.value = true
+  await fetchControlState()
+}
+
+const fetchControlState = async () => {
+  if (!controlTarget.value?.id) return
+  controlLoading.value = true
+  try {
+    const res = await axios.get(`/api/v1/cmdb/cloud/resources/${controlTarget.value.id}/control-state`, {
+      headers: headers(),
+      timeout: 20000
+    })
+    if (res.data?.code === 0 && res.data.data) {
+      controlState.value = res.data.data
+      controlForm.auto_renew_enabled = Boolean(res.data.data.auto_renew_enabled)
+      controlForm.renew_duration = Number(res.data.data.renew_duration) || 1
+    }
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e, '获取实例控制状态失败'))
+  } finally {
+    controlLoading.value = false
+  }
+}
+
+const saveAutoRenewConfig = async () => {
+  if (!controlTarget.value?.id) return
+  controlSavingAutoRenew.value = true
+  try {
+    const res = await axios.post(
+      `/api/v1/cmdb/cloud/resources/${controlTarget.value.id}/auto-renew`,
+      {
+        enabled: controlForm.auto_renew_enabled,
+        duration: controlForm.renew_duration,
+        period_unit: 'Month'
+      },
+      { headers: headers(), timeout: 20000 }
+    )
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || '自动续费配置已更新')
+      await fetchControlState()
+    } else {
+      ElMessage.error(res.data?.message || '修改自动续费失败')
+    }
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e, '修改自动续费失败'))
+  } finally {
+    controlSavingAutoRenew.value = false
+  }
+}
+
+const triggerPowerAction = async (action) => {
+  if (!controlTarget.value?.id) return
+  const targetName = String(controlTarget.value.name || controlTarget.value.resource_id || '').trim()
+  const labelMap = { start: '开机启动', stop: '停止实例', reboot: '重启实例' }
+  let confirmName = ''
+  try {
+    if (action === 'stop' || action === 'reboot') {
+      const { value } = await ElMessageBox.prompt(
+        `高危操作护栏：即将对云实例执行「${labelMap[action]}」，请输入完整实例名称 "${targetName}" 以确认：`,
+        `${labelMap[action]}二次确认`,
+        {
+          type: 'warning',
+          confirmButtonText: `确认${labelMap[action]}`,
+          cancelButtonText: '取消',
+          inputPlaceholder: targetName,
+          inputValidator: (v) => (String(v || '').trim() === targetName ? true : `请输入 ${targetName}`)
+        }
+      )
+      confirmName = String(value || '').trim()
+    } else {
+      await ElMessageBox.confirm(`确认对云实例 ${targetName} 执行「开机启动」吗？`, '开机确认', { type: 'info' })
+    }
+  } catch {
+    return
+  }
+
+  controlPowerLoading.value = action
+  try {
+    const res = await axios.post(
+      `/api/v1/cmdb/cloud/resources/${controlTarget.value.id}/power`,
+      { action, force: false, confirm_name: confirmName },
+      { headers: headers(), timeout: 20000 }
+    )
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || '指令已下发')
+      await Promise.all([fetchControlState(), fetchResources(true)])
+    } else {
+      ElMessage.error(res.data?.message || '操作失败')
+    }
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e, '实例电源控制失败'))
+  } finally {
+    controlPowerLoading.value = ''
+  }
+}
+
+const switchControlToRenew = () => {
+  const row = controlTarget.value
+  controlDialogVisible.value = false
+  if (row) openRenewDialog(row)
+}
 
 // 在线续费弹窗状态（官方询价 + 余额核验 + 防误扣二次确认）
 const renewDialogVisible = ref(false)

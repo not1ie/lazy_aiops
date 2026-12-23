@@ -324,6 +324,9 @@ func (p *CMDBPlugin) RegisterRoutes(g *gin.RouterGroup) {
 		cloudResources.PATCH("/:id/renew-status", h.UpdateCloudResourceRenewStatus)
 		cloudResources.POST("/:id/renew-quote", h.QuoteCloudResourceRenewal)
 		cloudResources.POST("/:id/renew", h.RenewCloudResource)
+		cloudResources.GET("/:id/control-state", h.GetCloudResourceControlState)
+		cloudResources.POST("/:id/auto-renew", h.SetCloudResourceAutoRenew)
+		cloudResources.POST("/:id/power", h.ControlCloudResourcePower)
 		cloudResources.POST("/:id/reboot", h.RebootCloudResource)
 		cloudResources.DELETE("/:id", h.DeleteCloudResource)
 	}
