@@ -2836,6 +2836,21 @@ func (h *HostHandler) CreateCloudAccount(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
 		return
 	}
+	// 新增阿里云账号且未手填公司主体时，后台异步自动探测并回填
+	if strings.TrimSpace(account.Company) == "" && strings.EqualFold(account.Provider, "aliyun") {
+		createdID := account.ID
+		createdProvider := account.Provider
+		go func() {
+			var acc CloudAccount
+			if err := h.db.First(&acc, "id = ?", createdID).Error; err != nil || strings.TrimSpace(acc.Company) != "" {
+				return
+			}
+			ak, sk := h.resolveCloudCredentials(&acc)
+			if company, _, err := detectCloudAccountCompanyLive(createdProvider, ak, sk); err == nil && company != "" {
+				_ = h.db.Model(&CloudAccount{}).Where("id = ?", createdID).Update("company", company).Error
+			}
+		}()
+	}
 	account.AccessKey = ""
 	account.SecretKey = ""
 	c.JSON(http.StatusOK, gin.H{"code": 0, "data": account})
@@ -3008,10 +3023,17 @@ func (h *HostHandler) TestCloudAccount(c *gin.Context) {
 		return
 	}
 
-	_ = h.db.Model(&CloudAccount{}).Where("id = ?", id).Updates(map[string]interface{}{
+	acctUpdates := map[string]interface{}{
 		"status":        1,
 		"status_reason": "",
-	}).Error
+	}
+	if strings.TrimSpace(account.Company) == "" {
+		if company, source, err := detectCloudAccountCompanyLive(account.Provider, accessKey, secretKey); err == nil && company != "" {
+			acctUpdates["company"] = company
+			reason = fmt.Sprintf("%s（已自动识别公司主体：%s，来源：%s）", reason, company, source)
+		}
+	}
+	_ = h.db.Model(&CloudAccount{}).Where("id = ?", id).Updates(acctUpdates).Error
 	c.JSON(http.StatusOK, gin.H{"code": 0, "message": reason})
 }
 
@@ -3236,11 +3258,17 @@ func (h *HostHandler) syncSingleCloudAccount(account CloudAccount, scanAllRegion
 	if len(syncRes.Warnings) > 0 {
 		statusReason = strings.Join(syncRes.Warnings, "；")
 	}
-	_ = h.db.Model(&CloudAccount{}).Where("id = ?", account.ID).Updates(map[string]interface{}{
+	acctUpdates := map[string]interface{}{
 		"status":        1,
 		"status_reason": statusReason,
 		"last_sync_at":  &now,
-	}).Error
+	}
+	if strings.TrimSpace(account.Company) == "" {
+		if company, _, err := detectCloudAccountCompanyLive(account.Provider, accessKey, secretKey); err == nil && company != "" {
+			acctUpdates["company"] = company
+		}
+	}
+	_ = h.db.Model(&CloudAccount{}).Where("id = ?", account.ID).Updates(acctUpdates).Error
 
 	var parts []string
 	typeLabels := []struct {

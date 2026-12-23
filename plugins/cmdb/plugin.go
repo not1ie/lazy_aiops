@@ -284,9 +284,11 @@ func (p *CMDBPlugin) RegisterRoutes(g *gin.RouterGroup) {
 		cloudAccounts.GET("", h.ListCloudAccounts)
 		cloudAccounts.POST("", h.CreateCloudAccount)
 		cloudAccounts.POST("/batch-sync", h.BatchSyncCloudAccounts)
+		cloudAccounts.POST("/detect-companies", h.BatchDetectCloudAccountCompanies)
 		cloudAccounts.GET("/:id", h.GetCloudAccount)
 		cloudAccounts.POST("/:id/test", h.TestCloudAccount)
 		cloudAccounts.POST("/:id/sync", h.SyncCloudAccountResources)
+		cloudAccounts.POST("/:id/detect-company", h.DetectCloudAccountCompany)
 		cloudAccounts.PUT("/:id", h.UpdateCloudAccount)
 		cloudAccounts.DELETE("/:id", h.DeleteCloudAccount)
 	}

@@ -19,6 +19,15 @@
               {{ activeTab === 'accounts' && selectedAccounts.length > 0 ? `批量同步 (${selectedAccounts.length})` : '同步全部' }}
             </el-button>
             <el-button
+              v-if="activeTab === 'accounts'"
+              icon="OfficeBuilding"
+              :loading="detectingCompanies"
+              :disabled="accounts.length === 0"
+              @click="handleBatchDetectCompanies"
+            >
+              识别主体
+            </el-button>
+            <el-button
               v-if="activeTab === 'resources' && selectedECSResources.length > 0"
               type="success"
               plain
@@ -749,7 +758,14 @@
           <el-input v-model="accountForm.name" placeholder="如：生产环境-阿里云" />
         </el-form-item>
         <el-form-item label="公司主体">
-          <el-input v-model="accountForm.company" placeholder="如：某某科技有限公司（用于财务归属与多主体管理）" clearable />
+          <div style="display: flex; gap: 8px; width: 100%; align-items: center;">
+            <el-input v-model="accountForm.company" placeholder="如：某某科技有限公司（支持从阿里云自动获取）" clearable style="flex: 1" />
+            <el-button
+              v-if="isEdit && accountForm.provider === 'aliyun'"
+              :loading="detectingSingleCompany"
+              @click="handleDetectSingleCompany"
+            >自动获取</el-button>
+          </div>
         </el-form-item>
         <el-form-item label="云厂商" required>
           <el-select v-model="accountForm.provider" style="width: 100%">
@@ -2510,6 +2526,8 @@ const testSuccess = ref('')
 const syncResultVisible = ref(false)
 const syncResultData = ref(null)
 const batchSyncing = ref(false)
+const detectingCompanies = ref(false)
+const detectingSingleCompany = ref(false)
 const autoRefreshEnabled = ref(true)
 const lastRefreshedAt = ref('')
 let hotRefreshTimer = null
@@ -2845,6 +2863,63 @@ const handleBatchSync = async () => {
     ElMessage.error(getErrorMessage(err, '批量同步云资产异常'))
   } finally {
     batchSyncing.value = false
+  }
+}
+
+const handleBatchDetectCompanies = async () => {
+  const targetIds = selectedAccounts.value.length > 0
+    ? selectedAccounts.value.map(a => a.id)
+    : []
+  detectingCompanies.value = true
+  try {
+    const res = await axios.post(
+      '/api/v1/cmdb/cloud/accounts/detect-companies',
+      { account_ids: targetIds, overwrite: targetIds.length > 0 },
+      { headers: headers(), timeout: 60000 }
+    )
+    if (res.data?.code === 0) {
+      const data = res.data.data || {}
+      if (data.updated > 0) {
+        ElMessage.success(res.data.message || `已自动识别 ${data.updated} 个账号的公司主体`)
+      } else {
+        ElMessage.info(res.data.message || '未发现需要更新的公司主体')
+      }
+      await fetchAccounts(true)
+    } else {
+      ElMessage.error(res.data?.message || '自动识别公司主体失败')
+    }
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '自动识别公司主体失败'))
+  } finally {
+    detectingCompanies.value = false
+  }
+}
+
+const handleDetectSingleCompany = async () => {
+  if (!currentId.value) return
+  detectingSingleCompany.value = true
+  try {
+    const res = await axios.post(
+      `/api/v1/cmdb/cloud/accounts/${currentId.value}/detect-company`,
+      {},
+      { headers: headers(), timeout: 30000 }
+    )
+    if (res.data?.code === 0) {
+      const data = res.data.data || {}
+      if (data.detected && data.company) {
+        accountForm.company = data.company
+        ElMessage.success(res.data.message || `已自动获取：${data.company}`)
+        await fetchAccounts(true)
+      } else {
+        ElMessage.warning(data.reason || res.data.message || '未自动识别到公司主体，请手工填写')
+      }
+    } else {
+      ElMessage.error(res.data?.message || '自动获取公司主体失败')
+    }
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '自动获取公司主体失败'))
+  } finally {
+    detectingSingleCompany.value = false
   }
 }
 

@@ -795,6 +795,283 @@ func parseCNYNumber(raw string) float64 {
 	return math.Round(v*100) / 100
 }
 
+// detectAliyunAccountCompany 通过阿里云官方 OpenAPI 自动探测账号的公司主体名称
+// 优先级：1) BSS 发票抬头(QueryInvoicingCustomerList / ListInvoiceTitle) -> 2) 域名企业实名模板(QueryRegistrantProfiles) -> 3) RAM 账号别名(GetAccountAlias)
+func detectAliyunAccountCompany(ak, sk string) (company string, source string, err error) {
+	var errs []string
+
+	// 1. 优先查 BSS 发票抬头（企业实名认证对应的正式公司主体全称）
+	if body, _, e := callAliyunRPC("business.aliyuncs.com", "2017-12-14", "QueryInvoicingCustomerList", ak, sk, nil); e == nil {
+		var resp struct {
+			Success bool   `json:"Success"`
+			Message string `json:"Message"`
+			Data    struct {
+				CustomerInvoiceList struct {
+					CustomerInvoice []struct {
+						InvoiceTitle string `json:"InvoiceTitle"`
+						Status       int    `json:"Status"` // 2: 通过
+					} `json:"CustomerInvoice"`
+				} `json:"CustomerInvoiceList"`
+			} `json:"Data"`
+		}
+		if json.Unmarshal(body, &resp) == nil && resp.Success {
+			fallback := ""
+			for _, item := range resp.Data.CustomerInvoiceList.CustomerInvoice {
+				title := strings.TrimSpace(item.InvoiceTitle)
+				if title == "" {
+					continue
+				}
+				if item.Status == 2 {
+					return title, "阿里云发票抬头(BSS)", nil
+				}
+				if fallback == "" {
+					fallback = title
+				}
+			}
+			if fallback != "" {
+				return fallback, "阿里云发票抬头(BSS)", nil
+			}
+		} else if resp.Message != "" {
+			errs = append(errs, "BSS发票抬头: "+resp.Message)
+		}
+	} else {
+		errs = append(errs, "BSS发票抬头: "+e.Error())
+	}
+
+	// 1b. 兼容新版 BSS ListInvoiceTitle 接口
+	if body, _, e := callAliyunRPC("business.aliyuncs.com", "2017-12-14", "ListInvoiceTitle", ak, sk, nil); e == nil {
+		var resp struct {
+			Success bool `json:"Success"`
+			Data    []struct {
+				Title        string `json:"Title"`
+				InvoiceTitle string `json:"InvoiceTitle"`
+			} `json:"Data"`
+		}
+		if json.Unmarshal(body, &resp) == nil && resp.Success {
+			for _, item := range resp.Data {
+				title := firstNonEmpty(strings.TrimSpace(item.InvoiceTitle), strings.TrimSpace(item.Title))
+				if title != "" {
+					return title, "阿里云发票抬头(BSS)", nil
+				}
+			}
+		}
+	}
+
+	// 2. 查域名实名认证持有者模板（企业模板包含中文公司全称）
+	if body, _, e := callAliyunRPC("domain.aliyuncs.com", "2018-01-29", "QueryRegistrantProfiles", ak, sk, map[string]string{
+		"PageNum":               "1",
+		"PageSize":              "20",
+		"RegistrantProfileType": "common",
+	}); e == nil {
+		var resp struct {
+			RegistrantProfiles struct {
+				RegistrantProfile []struct {
+					DefaultRegistrantProfile bool   `json:"DefaultRegistrantProfile"`
+					RealNameStatus           string `json:"RealNameStatus"`
+					RegistrantType           string `json:"RegistrantType"` // 1:个人 2:企业
+					ZhRegistrantOrganization string `json:"ZhRegistrantOrganization"`
+					RegistrantOrganization   string `json:"RegistrantOrganization"`
+				} `json:"RegistrantProfile"`
+			} `json:"RegistrantProfiles"`
+		}
+		if json.Unmarshal(body, &resp) == nil {
+			best := ""
+			bestScore := -1
+			for _, p := range resp.RegistrantProfiles.RegistrantProfile {
+				org := firstNonEmpty(strings.TrimSpace(p.ZhRegistrantOrganization), strings.TrimSpace(p.RegistrantOrganization))
+				if org == "" {
+					continue
+				}
+				score := 0
+				if p.RegistrantType == "2" {
+					score += 4
+				}
+				if strings.EqualFold(p.RealNameStatus, "SUCCEED") {
+					score += 2
+				}
+				if p.DefaultRegistrantProfile {
+					score += 1
+				}
+				if score > bestScore {
+					bestScore = score
+					best = org
+				}
+			}
+			if best != "" {
+				return best, "阿里云域名企业实名模板", nil
+			}
+		}
+	} else {
+		errs = append(errs, "域名实名模板: "+e.Error())
+	}
+
+	// 3. 兜底查 RAM 账号别名
+	if body, _, e := callAliyunRPC("ram.aliyuncs.com", "2015-05-01", "GetAccountAlias", ak, sk, nil); e == nil {
+		var resp struct {
+			AccountAlias string `json:"AccountAlias"`
+		}
+		if json.Unmarshal(body, &resp) == nil {
+			alias := strings.TrimSpace(resp.AccountAlias)
+			alias = strings.TrimSuffix(alias, ".onaliyun.com")
+			if alias != "" {
+				isAllDigits := true
+				for _, r := range alias {
+					if r < '0' || r > '9' {
+						isAllDigits = false
+						break
+					}
+				}
+				if !isAllDigits {
+					return alias, "阿里云 RAM 账号别名", nil
+				}
+			}
+		}
+	} else {
+		errs = append(errs, "RAM账号别名: "+e.Error())
+	}
+
+	if len(errs) > 0 {
+		return "", "", fmt.Errorf("未自动识别到公司主体（%s）", strings.Join(errs, "；"))
+	}
+	return "", "", fmt.Errorf("未查询到已配置的企业发票抬头或域名实名主体，请手工填写")
+}
+
+func detectCloudAccountCompanyLive(provider, ak, sk string) (string, string, error) {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "aliyun", "ali":
+		if strings.TrimSpace(ak) == "" || strings.TrimSpace(sk) == "" {
+			return "", "", fmt.Errorf("未配置 AccessKey/SecretKey")
+		}
+		return detectAliyunAccountCompany(ak, sk)
+	default:
+		return "", "", fmt.Errorf("当前云厂商(%s)暂不支持自动获取公司主体，请手工填写", provider)
+	}
+}
+
+func (h *HostHandler) DetectCloudAccountCompany(c *gin.Context) {
+	id := c.Param("id")
+	var account CloudAccount
+	if err := h.db.First(&account, "id = ?", id).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"code": 404, "message": "云账号不存在"})
+		return
+	}
+	ak, sk := h.resolveCloudCredentials(&account)
+	company, source, err := detectCloudAccountCompanyLive(account.Provider, ak, sk)
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{
+			"code":    0,
+			"data":    gin.H{"detected": false, "company": account.Company, "source": "", "reason": err.Error()},
+			"message": err.Error(),
+		})
+		return
+	}
+	if err := h.db.Model(&CloudAccount{}).Where("id = ?", account.ID).Update("company", company).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "保存公司主体失败: " + err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"code":    0,
+		"data":    gin.H{"detected": true, "company": company, "source": source},
+		"message": fmt.Sprintf("已从 %s 自动识别公司主体：%s", source, company),
+	})
+}
+
+func (h *HostHandler) BatchDetectCloudAccountCompanies(c *gin.Context) {
+	var req struct {
+		AccountIDs []string `json:"account_ids"`
+		Overwrite  bool     `json:"overwrite"`
+	}
+	_ = c.ShouldBindJSON(&req)
+
+	var accounts []CloudAccount
+	q := h.db.Order("updated_at DESC")
+	if len(req.AccountIDs) > 0 {
+		q = q.Where("id IN ?", req.AccountIDs)
+	} else {
+		q = q.Where("status != 0")
+	}
+	if err := q.Find(&accounts).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "查询云账号失败: " + err.Error()})
+		return
+	}
+
+	type detectItem struct {
+		AccountID   string `json:"account_id"`
+		AccountName string `json:"account_name"`
+		Company     string `json:"company"`
+		Source      string `json:"source,omitempty"`
+		Updated     bool   `json:"updated"`
+		Skipped     bool   `json:"skipped,omitempty"`
+		Reason      string `json:"reason,omitempty"`
+	}
+
+	results := make([]detectItem, len(accounts))
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 4)
+
+	for i, acc := range accounts {
+		if !req.Overwrite && strings.TrimSpace(acc.Company) != "" {
+			results[i] = detectItem{
+				AccountID:   acc.ID,
+				AccountName: acc.Name,
+				Company:     acc.Company,
+				Skipped:     true,
+				Reason:      "已存在公司主体，已跳过",
+			}
+			continue
+		}
+		wg.Add(1)
+		go func(idx int, target CloudAccount) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			ak, sk := h.resolveCloudCredentials(&target)
+			company, source, err := detectCloudAccountCompanyLive(target.Provider, ak, sk)
+			if err != nil {
+				results[idx] = detectItem{
+					AccountID:   target.ID,
+					AccountName: target.Name,
+					Company:     target.Company,
+					Reason:      err.Error(),
+				}
+				return
+			}
+			_ = h.db.Model(&CloudAccount{}).Where("id = ?", target.ID).Update("company", company).Error
+			results[idx] = detectItem{
+				AccountID:   target.ID,
+				AccountName: target.Name,
+				Company:     company,
+				Source:      source,
+				Updated:     true,
+			}
+		}(i, acc)
+	}
+	wg.Wait()
+
+	updatedCnt, skippedCnt, failedCnt := 0, 0, 0
+	for _, r := range results {
+		if r.Updated {
+			updatedCnt++
+		} else if r.Skipped {
+			skippedCnt++
+		} else {
+			failedCnt++
+		}
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"data": gin.H{
+			"total":   len(accounts),
+			"updated": updatedCnt,
+			"skipped": skippedCnt,
+			"failed":  failedCnt,
+			"items":   results,
+		},
+		"message": fmt.Sprintf("公司主体识别完成：成功更新 %d 个，跳过 %d 个，未识别 %d 个", updatedCnt, skippedCnt, failedCnt),
+	})
+}
+
 func queryAliyunBSSBalance(ak, sk string) (avail, cash, credit float64, currency string, err error) {
 	body, _, err := callAliyunRPC("business.aliyuncs.com", "2017-12-14", "QueryAccountBalance", ak, sk, nil)
 	if err != nil {
