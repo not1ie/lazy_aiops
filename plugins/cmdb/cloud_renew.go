@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -435,4 +436,193 @@ func (h *HostHandler) ListCloudRenewalRecords(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"code": 0, "data": records})
+}
+
+// RefreshCloudResourceStatuses 轻量刷新已纳管云资源的实时状态、IP与到期时间（仅按已有地域原地更新，不重复新增资产、不覆盖备注）
+func (h *HostHandler) RefreshCloudResourceStatuses(c *gin.Context) {
+	var req struct {
+		AccountID string `json:"account_id"`
+		Category  string `json:"category"`
+	}
+	_ = c.ShouldBindJSON(&req)
+
+	q := h.db.Preload("Account").Model(&CloudResource{})
+	if strings.TrimSpace(req.AccountID) != "" {
+		q = q.Where("account_id = ?", strings.TrimSpace(req.AccountID))
+	}
+	if cat := strings.ToLower(strings.TrimSpace(req.Category)); cat != "" && cat != "all" {
+		q = q.Where("category = ? OR type = ?", cat, cat)
+	}
+	var existing []CloudResource
+	if err := q.Find(&existing).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
+		return
+	}
+	if len(existing) == 0 {
+		c.JSON(http.StatusOK, gin.H{"code": 0, "message": "暂无需要刷新状态的云资源", "data": gin.H{"checked": 0, "updated": 0}})
+		return
+	}
+
+	// 按账号汇总已有资源的地域与品类，只针对已存在地域极速拉取实时状态
+	type accScope struct {
+		account    CloudAccount
+		regions    map[string]map[string]bool // region -> set of categories
+		hasDomain  bool
+		hasSSL     bool
+		existingBy map[string]*CloudResource // resource_id -> existing row
+	}
+	scopes := map[string]*accScope{}
+	for i := range existing {
+		r := &existing[i]
+		if r.Account == nil || strings.ToLower(firstNonEmpty(r.Provider, r.Account.Provider)) != "aliyun" {
+			continue
+		}
+		sc, ok := scopes[r.AccountID]
+		if !ok {
+			sc = &accScope{
+				account:    *r.Account,
+				regions:    map[string]map[string]bool{},
+				existingBy: map[string]*CloudResource{},
+			}
+			scopes[r.AccountID] = sc
+		}
+		sc.existingBy[r.ResourceID] = r
+		cat := strings.ToLower(firstNonEmpty(r.Category, r.Type))
+		switch cat {
+		case "domain":
+			sc.hasDomain = true
+		case "ssl":
+			sc.hasSSL = true
+		case "ecs", "rds", "redis", "slb":
+			reg := firstNonEmpty(strings.TrimSpace(r.Region), strings.TrimSpace(r.Account.Region), "cn-hangzhou")
+			if strings.EqualFold(reg, "all") {
+				reg = "cn-hangzhou"
+			}
+			if sc.regions[reg] == nil {
+				sc.regions[reg] = map[string]bool{}
+			}
+			sc.regions[reg][cat] = true
+		}
+	}
+
+	var mu sync.Mutex
+	checked := 0
+	updated := 0
+	now := time.Now()
+
+	applyFresh := func(sc *accScope, fresh []CloudResource) {
+		for _, item := range fresh {
+			old, ok := sc.existingBy[item.ResourceID]
+			if !ok {
+				continue // 只原地刷新已有资产状态，不重复新增
+			}
+			updates := map[string]interface{}{
+				"synced_at": &now,
+			}
+			changed := false
+			if item.Status != "" && item.Status != old.Status {
+				updates["status"] = item.Status
+				changed = true
+			}
+			if item.ExpiredAt != nil && (old.ExpiredAt == nil || !item.ExpiredAt.Equal(*old.ExpiredAt)) {
+				updates["expired_at"] = item.ExpiredAt
+				changed = true
+			}
+			if item.PublicIP != "" && item.PublicIP != old.PublicIP {
+				updates["public_ip"] = item.PublicIP
+				changed = true
+			}
+			if item.PrivateIP != "" && item.PrivateIP != old.PrivateIP {
+				updates["private_ip"] = item.PrivateIP
+				changed = true
+			}
+			if item.IP != "" && item.IP != old.IP {
+				updates["ip"] = item.IP
+				changed = true
+			}
+			if item.ChargeType != "" && item.ChargeType != old.ChargeType {
+				updates["charge_type"] = item.ChargeType
+				changed = true
+			}
+			if err := h.db.Model(&CloudResource{}).Where("id = ?", old.ID).Updates(updates).Error; err == nil {
+				mu.Lock()
+				checked++
+				if changed {
+					updated++
+				}
+				mu.Unlock()
+			}
+		}
+	}
+
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 8)
+	for _, sc := range scopes {
+		acc := sc.account
+		ak := strings.TrimSpace(acc.AccessKey)
+		sk := strings.TrimSpace(acc.SecretKey)
+		if dec, err := DecryptCredentialField(h.secretKey, "secret_key", sk); err == nil && dec != "" {
+			sk = dec
+		}
+		if ak == "" || sk == "" {
+			continue
+		}
+		if sc.hasDomain {
+			wg.Add(1)
+			go func(scope *accScope, a CloudAccount, key, sec string) {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				if items, _ := scanAliyunDomains(a, key, sec); len(items) > 0 {
+					applyFresh(scope, items)
+				}
+			}(sc, acc, ak, sk)
+		}
+		if sc.hasSSL {
+			wg.Add(1)
+			go func(scope *accScope, a CloudAccount, key, sec string) {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				if items, _ := scanAliyunSSLCertificates(a, key, sec); len(items) > 0 {
+					applyFresh(scope, items)
+				}
+			}(sc, acc, ak, sk)
+		}
+		for reg, cats := range sc.regions {
+			for cat := range cats {
+				wg.Add(1)
+				go func(scope *accScope, a CloudAccount, key, sec, regionID, category string) {
+					defer wg.Done()
+					sem <- struct{}{}
+					defer func() { <-sem }()
+					var items []CloudResource
+					switch category {
+					case "ecs":
+						items, _ = scanAliyunECS(a, key, sec, regionID)
+					case "rds":
+						items, _ = scanAliyunRDS(a, key, sec, regionID)
+					case "redis":
+						items, _ = scanAliyunRedis(a, key, sec, regionID)
+					case "slb":
+						items, _ = scanAliyunSLB(a, key, sec, regionID)
+					}
+					if len(items) > 0 {
+						applyFresh(scope, items)
+					}
+				}(sc, acc, ak, sk, reg, cat)
+			}
+		}
+	}
+	wg.Wait()
+
+	msg := fmt.Sprintf("状态刷新完成：校验 %d 项资源，更新 %d 项最新状态/到期时间", checked, updated)
+	if updated == 0 {
+		msg = fmt.Sprintf("状态已最新：已实时校验 %d 项云资源，无状态变化", checked)
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"code":    0,
+		"message": msg,
+		"data":    gin.H{"checked": checked, "updated": updated},
+	})
 }

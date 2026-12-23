@@ -48,8 +48,8 @@
             >
               删除 ({{ activeSelectedCount }})
             </el-button>
-            <el-tooltip content="刷新当前列表" placement="top">
-              <el-button circle icon="RefreshRight" @click="refreshActive" />
+            <el-tooltip :content="activeTab === 'billing' ? '刷新实时账单与余额' : activeTab === 'accounts' ? '刷新云账号列表' : '刷新云端最新状态与到期时间'" placement="top">
+              <el-button circle icon="RefreshRight" :loading="refreshingStatus" @click="refreshActive" />
             </el-tooltip>
           </div>
         </div>
@@ -2600,11 +2600,38 @@ const goToSyncedResources = () => {
   fetchResources()
 }
 
-const refreshActive = () => {
+const refreshingStatus = ref(false)
+const refreshActive = async () => {
   if (activeTab.value === 'accounts') {
-    fetchAccounts()
-  } else {
-    fetchResources()
+    await fetchAccounts()
+    return
+  }
+  if (activeTab.value === 'billing') {
+    await fetchBillingAnalysis(true)
+    return
+  }
+  refreshingStatus.value = true
+  try {
+    const res = await axios.post(
+      '/api/v1/cmdb/cloud/resources/refresh-status',
+      {
+        account_id: resourceFilters.account_id || '',
+        category: resourceFilters.category === 'all' ? '' : (resourceFilters.category || '')
+      },
+      { headers: headers(), timeout: 30000 }
+    )
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || '云资源状态已刷新')
+    }
+    await fetchResources(true)
+    if (activeTab.value === 'projects') {
+      await fetchProjects()
+    }
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e, '刷新云资源状态失败'))
+    await fetchResources(true)
+  } finally {
+    refreshingStatus.value = false
   }
 }
 
