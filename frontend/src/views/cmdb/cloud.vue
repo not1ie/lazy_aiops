@@ -388,16 +388,18 @@
                 </template>
               </el-table-column>
 
-              <el-table-column label="所属账号" min-width="138" show-overflow-tooltip>
+              <el-table-column label="所属账号" width="236">
                 <template #default="{ row }">
-                  <div class="spec-main">{{ row.account?.name || '-' }}</div>
+                  <el-tooltip :content="row.account?.name || '-'" placement="top" :show-after="250" :disabled="!row.account?.name">
+                    <div class="spec-main account-name-ellipsis">{{ row.account?.name || '-' }}</div>
+                  </el-tooltip>
                   <div v-if="row.provider || row.account?.provider" class="spec-sub">
                     {{ providerMap[row.provider || row.account?.provider] || row.provider || row.account?.provider }}
                   </div>
                 </template>
               </el-table-column>
 
-              <el-table-column label="操作" width="206" fixed="right" align="center" class-name="action-col-cell">
+              <el-table-column label="操作" width="232" fixed="right" align="center" class-name="action-col-cell">
                 <template #default="{ row }">
                   <div class="row-actions">
                     <button
@@ -4085,10 +4087,15 @@ onUnmounted(() => {
   gap: 4px;
   white-space: nowrap;
 }
+.account-name-ellipsis {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 :deep(.action-col-cell .cell) {
-  padding: 0 4px !important;
-  overflow: visible !important;
-  text-overflow: clip !important;
+  padding: 0 8px !important;
 }
 .tbl-action {
   appearance: none;
