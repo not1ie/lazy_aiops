@@ -3071,6 +3071,16 @@ func sameCloudTimePtr(a, b *time.Time) bool {
 	return a.Unix() == b.Unix()
 }
 
+func sameBoolPtr(a, b *bool) bool {
+	if a == nil && b == nil {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	return *a == *b
+}
+
 func cloudResourceChanged(existing CloudResource, incoming CloudResource) bool {
 	return existing.Provider != incoming.Provider ||
 		existing.Name != incoming.Name ||
@@ -3086,6 +3096,8 @@ func cloudResourceChanged(existing CloudResource, incoming CloudResource) bool {
 		existing.Spec != incoming.Spec ||
 		existing.OSOrEngine != incoming.OSOrEngine ||
 		existing.ChargeType != incoming.ChargeType ||
+		!sameBoolPtr(existing.AutoRenew, incoming.AutoRenew) ||
+		existing.AutoRenewPeriod != incoming.AutoRenewPeriod ||
 		existing.Tags != incoming.Tags ||
 		existing.Extra != incoming.Extra ||
 		!sameCloudTimePtr(existing.ExpiredAt, incoming.ExpiredAt) ||
@@ -3174,6 +3186,18 @@ func (h *HostHandler) syncSingleCloudAccount(account CloudAccount, scanAllRegion
 		countsByType[item.Category]++
 	}
 
+	// 1b. 阿里云账号顺带批量拉取包年包月实例的自动续费状态
+	if strings.EqualFold(provider, "aliyun") || strings.EqualFold(provider, "ali") {
+		autoRenewMap := fetchAliyunAutoRenewMap(accessKey, secretKey, deduped)
+		for i := range deduped {
+			if meta, ok := autoRenewMap[deduped[i].ResourceID]; ok {
+				en := meta.Enabled
+				deduped[i].AutoRenew = &en
+				deduped[i].AutoRenewPeriod = meta.Period
+			}
+		}
+	}
+
 	createdCount := 0
 	updatedCount := 0
 	unchangedCount := 0
@@ -3215,9 +3239,11 @@ func (h *HostHandler) syncSingleCloudAccount(account CloudAccount, scanAllRegion
 					"endpoint":     item.Endpoint,
 					"status":       item.Status,
 					"spec":         item.Spec,
-					"os_or_engine": item.OSOrEngine,
-					"charge_type":  item.ChargeType,
-					"created_time": item.CreatedTime,
+					"os_or_engine":      item.OSOrEngine,
+					"charge_type":       item.ChargeType,
+					"auto_renew":        item.AutoRenew,
+					"auto_renew_period": item.AutoRenewPeriod,
+					"created_time":      item.CreatedTime,
 					"expired_at":   item.ExpiredAt,
 					"synced_at":    &now,
 					"tags":         item.Tags,

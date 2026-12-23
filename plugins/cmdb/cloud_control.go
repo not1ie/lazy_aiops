@@ -145,6 +145,18 @@ func (h *HostHandler) GetCloudResourceControlState(c *gin.Context) {
 		}
 	}
 
+	if autoRenewLoaded {
+		en := autoRenewEnabled
+		upd := map[string]interface{}{
+			"auto_renew":        &en,
+			"auto_renew_period": renewDuration,
+		}
+		if !en {
+			upd["auto_renew_period"] = 0
+		}
+		_ = h.db.Model(&CloudResource{}).Where("id = ?", res.ID).Updates(upd).Error
+	}
+
 	c.JSON(http.StatusOK, gin.H{
 		"code": 0,
 		"data": gin.H{
@@ -276,6 +288,16 @@ func (h *HostHandler) SetCloudResourceAutoRenew(c *gin.Context) {
 		return
 	}
 
+	en := req.Enabled
+	period := req.Duration
+	if !en {
+		period = 0
+	}
+	_ = h.db.Model(&CloudResource{}).Where("id = ?", res.ID).Updates(map[string]interface{}{
+		"auto_renew":        &en,
+		"auto_renew_period": period,
+	}).Error
+
 	actionText := "关闭自动续费"
 	if req.Enabled {
 		actionText = fmt.Sprintf("开启自动续费（每 %d 个月）", req.Duration)
@@ -403,4 +425,127 @@ func (h *HostHandler) ControlCloudResourcePower(c *gin.Context) {
 		"message": fmt.Sprintf("已向 %s 下发%s指令（预计 15–30 秒生效，可点右上角刷新状态）", firstNonEmpty(res.Name, res.ResourceID), labelMap[action]),
 		"data":    gin.H{"status": nextStatus, "action": action},
 	})
+}
+
+type aliyunAutoRenewMeta struct {
+	Enabled bool
+	Period  int
+}
+
+// fetchAliyunAutoRenewMap 批量获取阿里云账号下实例的自动续费状态（优先 BSS QueryAvailableInstances 一次性拉取全品类，缺失的 ECS 按地域批量补齐）
+func fetchAliyunAutoRenewMap(ak, sk string, resources []CloudResource) map[string]aliyunAutoRenewMeta {
+	result := make(map[string]aliyunAutoRenewMeta)
+	if strings.TrimSpace(ak) == "" || strings.TrimSpace(sk) == "" {
+		return result
+	}
+
+	// 1. 优先通过 BSS QueryAvailableInstances 分页批量拉取所有包年包月实例（覆盖 ECS/RDS/Redis/SLB/Domain 等）
+	for page := 1; page <= 10; page++ {
+		body, _, err := callAliyunRPC("business.aliyuncs.com", "2017-12-14", "QueryAvailableInstances", ak, sk, map[string]string{
+			"SubscriptionType": "Subscription",
+			"PageNum":          strconv.Itoa(page),
+			"PageSize":         "100",
+		})
+		if err != nil {
+			break
+		}
+		var resp struct {
+			Success bool `json:"Success"`
+			Data    struct {
+				TotalCount   int `json:"TotalCount"`
+				InstanceList []struct {
+					InstanceID          string `json:"InstanceID"`
+					RenewStatus         string `json:"RenewStatus"` // AutoRenewal, ManualRenewal, NotRenewal
+					RenewalDuration     int    `json:"RenewalDuration"`
+					RenewalDurationUnit string `json:"RenewalDurationUnit"`
+				} `json:"InstanceList"`
+			} `json:"Data"`
+		}
+		if json.Unmarshal(body, &resp) != nil || !resp.Success || len(resp.Data.InstanceList) == 0 {
+			break
+		}
+		for _, inst := range resp.Data.InstanceList {
+			id := strings.TrimSpace(inst.InstanceID)
+			if id == "" || strings.TrimSpace(inst.RenewStatus) == "" {
+				continue
+			}
+			enabled := strings.EqualFold(inst.RenewStatus, "AutoRenewal")
+			period := inst.RenewalDuration
+			if strings.EqualFold(inst.RenewalDurationUnit, "Y") && period > 0 {
+				period = period * 12
+			}
+			if !enabled {
+				period = 0
+			}
+			result[id] = aliyunAutoRenewMeta{Enabled: enabled, Period: period}
+		}
+		if page*100 >= resp.Data.TotalCount || len(resp.Data.InstanceList) < 100 {
+			break
+		}
+	}
+
+	// 2. 对未在 BSS 命中的 ECS 实例，按地域批量调用 DescribeInstanceAutoRenewAttribute 补齐（每次最多 100 个 ID）
+	ecsByRegion := make(map[string][]string)
+	for _, r := range resources {
+		cat := strings.ToLower(firstNonEmpty(r.Category, r.Type))
+		if cat != "ecs" {
+			continue
+		}
+		if _, ok := result[r.ResourceID]; ok {
+			continue
+		}
+		if strings.EqualFold(r.ChargeType, "PostPaid") {
+			continue
+		}
+		reg := firstNonEmpty(strings.TrimSpace(r.Region), "cn-hangzhou")
+		ecsByRegion[reg] = append(ecsByRegion[reg], r.ResourceID)
+	}
+	for reg, ids := range ecsByRegion {
+		endpoint := fmt.Sprintf("ecs.%s.aliyuncs.com", reg)
+		for start := 0; start < len(ids); start += 100 {
+			end := start + 100
+			if end > len(ids) {
+				end = len(ids)
+			}
+			batch := ids[start:end]
+			body, _, err := callAliyunRPC(endpoint, "2014-05-26", "DescribeInstanceAutoRenewAttribute", ak, sk, map[string]string{
+				"RegionId":   reg,
+				"InstanceId": strings.Join(batch, ","),
+			})
+			if err != nil {
+				continue
+			}
+			var parsed struct {
+				InstanceRenewAttributes struct {
+					InstanceRenewAttribute []struct {
+						InstanceId       string `json:"InstanceId"`
+						AutoRenewEnabled bool   `json:"AutoRenewEnabled"`
+						Duration         int    `json:"Duration"`
+						PeriodUnit       string `json:"PeriodUnit"`
+						RenewalStatus    string `json:"RenewalStatus"`
+					} `json:"InstanceRenewAttribute"`
+				} `json:"InstanceRenewAttributes"`
+			}
+			if json.Unmarshal(body, &parsed) != nil {
+				continue
+			}
+			for _, attr := range parsed.InstanceRenewAttributes.InstanceRenewAttribute {
+				id := strings.TrimSpace(attr.InstanceId)
+				if id == "" {
+					continue
+				}
+				enabled := attr.AutoRenewEnabled || strings.EqualFold(attr.RenewalStatus, "AutoRenewal")
+				period := attr.Duration
+				if strings.EqualFold(attr.PeriodUnit, "Year") && period > 0 {
+					period = period * 12
+				}
+				if !enabled {
+					period = 0
+				}
+				result[id] = aliyunAutoRenewMeta{Enabled: enabled, Period: period}
+			}
+		}
+	}
+
+	return result
 }

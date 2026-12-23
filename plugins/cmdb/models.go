@@ -180,8 +180,10 @@ type CloudResource struct {
 	Status       string        `gorm:"size:64" json:"status"`
 	Spec         string        `gorm:"size:256" json:"spec"`
 	OSOrEngine   string        `gorm:"size:128" json:"os_or_engine"`
-	ChargeType   string        `gorm:"size:32" json:"charge_type"` // PrePaid, PostPaid, Domain, etc.
-	CreatedTime  *time.Time    `json:"created_time,omitempty"`
+	ChargeType      string        `gorm:"size:32" json:"charge_type"` // PrePaid, PostPaid, Domain, etc.
+	AutoRenew       *bool         `json:"auto_renew,omitempty"`       // nil:未知 true:已开启自动续费 false:未开启/手动续费
+	AutoRenewPeriod int           `json:"auto_renew_period,omitempty"` // 自动续费周期（月）
+	CreatedTime     *time.Time    `json:"created_time,omitempty"`
 	ExpiredAt    *time.Time    `gorm:"index" json:"expired_at,omitempty"`
 	SyncedAt     *time.Time    `json:"synced_at,omitempty"`
 	Tags         string        `gorm:"size:512" json:"tags"`

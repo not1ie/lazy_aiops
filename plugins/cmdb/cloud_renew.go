@@ -623,14 +623,40 @@ func (h *HostHandler) RefreshCloudResourceStatuses(c *gin.Context) {
 	sem := make(chan struct{}, 8)
 	for _, sc := range scopes {
 		acc := sc.account
-		ak := strings.TrimSpace(acc.AccessKey)
-		sk := strings.TrimSpace(acc.SecretKey)
-		if dec, err := DecryptCredentialField(h.secretKey, "secret_key", sk); err == nil && dec != "" {
-			sk = dec
-		}
+		ak, sk := h.resolveCloudCredentials(&acc)
 		if ak == "" || sk == "" {
 			continue
 		}
+		// 并发批量刷新该账号下实例的自动续费状态
+		wg.Add(1)
+		go func(scope *accScope, key, sec string) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			list := make([]CloudResource, 0, len(scope.existingBy))
+			for _, r := range scope.existingBy {
+				list = append(list, *r)
+			}
+			arMap := fetchAliyunAutoRenewMap(key, sec, list)
+			for resID, meta := range arMap {
+				old, ok := scope.existingBy[resID]
+				if !ok {
+					continue
+				}
+				en := meta.Enabled
+				if old.AutoRenew != nil && *old.AutoRenew == en && old.AutoRenewPeriod == meta.Period {
+					continue
+				}
+				if err := h.db.Model(&CloudResource{}).Where("id = ?", old.ID).Updates(map[string]interface{}{
+					"auto_renew":        &en,
+					"auto_renew_period": meta.Period,
+				}).Error; err == nil {
+					mu.Lock()
+					updated++
+					mu.Unlock()
+				}
+			}
+		}(sc, ak, sk)
 		if sc.hasDomain {
 			wg.Add(1)
 			go func(scope *accScope, a CloudAccount, key, sec string) {

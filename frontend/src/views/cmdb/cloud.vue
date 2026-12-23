@@ -361,15 +361,31 @@
               </el-table-column>
 
               <!-- 过期时间与倒计时预警 -->
-              <el-table-column label="过期时间" width="124">
+              <el-table-column label="过期时间" width="144">
                 <template #default="{ row }">
                   <div v-if="row.expired_at" class="expire-cell">
                     <span class="expire-date">{{ formatDate(row.expired_at) }}</span>
-                    <span v-if="row.renew_status === 'renewed'" class="expire-pill exp-normal">已续费</span>
-                    <span v-else-if="row.renew_status === 'ignored'" class="expire-pill exp-none">已忽略</span>
-                    <span v-else class="expire-pill" :class="`exp-${row.expire_status || 'none'}`">
-                      {{ formatExpireBadge(row) }}
-                    </span>
+                    <div class="expire-badges">
+                      <span v-if="row.renew_status === 'renewed'" class="expire-pill exp-normal">已续费</span>
+                      <span v-else-if="row.renew_status === 'ignored'" class="expire-pill exp-none">已忽略</span>
+                      <span v-else class="expire-pill" :class="`exp-${row.expire_status || 'none'}`">
+                        {{ formatExpireBadge(row) }}
+                      </span>
+                      <el-tooltip
+                        v-if="row.auto_renew === true"
+                        :content="row.auto_renew_period ? `已开启自动续费（每 ${row.auto_renew_period} 个月）` : '已开启自动续费'"
+                        placement="top"
+                      >
+                        <span class="auto-renew-tag is-on">自动续费</span>
+                      </el-tooltip>
+                      <el-tooltip
+                        v-else-if="row.auto_renew === false"
+                        content="未开启自动续费（到期需手动续费）"
+                        placement="top"
+                      >
+                        <span class="auto-renew-tag is-off">手动续费</span>
+                      </el-tooltip>
+                    </div>
                   </div>
                   <span v-else class="expire-none nowrap">
                     {{ row.charge_type === 'PostPaid' ? '按量计费' : '长期有效' }}
@@ -4956,6 +4972,33 @@ onUnmounted(() => {
 
 .expire-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .expire-date { font-size: 12.5px; font-weight: 600; color: var(--el-text-color-primary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.expire-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.auto-renew-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.auto-renew-tag.is-on {
+  background: rgba(52, 199, 89, 0.14);
+  color: #1f8a3c;
+}
+.auto-renew-tag.is-off {
+  background: rgba(142, 142, 147, 0.14);
+  color: #6e6e73;
+}
+html.dark .auto-renew-tag.is-on {
+  background: rgba(48, 209, 88, 0.18);
+  color: #5ee380;
+}
+html.dark .auto-renew-tag.is-off {
+  background: rgba(142, 142, 147, 0.22);
+  color: #a1a1a6;
+}
 .expire-none { font-size: 12px; color: var(--el-text-color-secondary); }
 
 .remark-display {
