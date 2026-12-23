@@ -399,7 +399,7 @@
                 </template>
               </el-table-column>
 
-              <el-table-column label="操作" width="232" fixed="right" align="center" class-name="action-col-cell">
+              <el-table-column label="操作" width="276" fixed="right" align="center" class-name="action-col-cell">
                 <template #default="{ row }">
                   <div class="row-actions">
                     <button
@@ -426,6 +426,12 @@
                       class="tbl-action is-ssh"
                       @click="openInspectDrawer('slb', row)"
                     >后端</button>
+                    <button
+                      v-if="canRenewResource(row)"
+                      type="button"
+                      class="tbl-action is-renew"
+                      @click="openRenewDialog(row)"
+                    >续费</button>
                     <button type="button" class="tbl-action is-edit" @click="openEdit('resources', row)">编辑</button>
                     <button type="button" class="tbl-action is-del" @click="handleDelete('resources', row)">删除</button>
                   </div>
@@ -704,6 +710,17 @@
                 <el-table-column label="预估月续费" width="115" align="right">
                   <template #default="{ row }">
                     <span class="mono-num">¥ {{ formatMoney(row.estimated_monthly_cost) }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="96" align="center" fixed="right">
+                  <template #default="{ row }">
+                    <button
+                      v-if="canRenewResource(row)"
+                      type="button"
+                      class="tbl-action is-renew"
+                      @click="openRenewDialog(row)"
+                    >在线续费</button>
+                    <span v-else class="muted-cell">-</span>
                   </template>
                 </el-table-column>
               </el-table>
@@ -1677,6 +1694,124 @@
         <el-button type="primary" :loading="notifySending" @click="sendNotifyNow">立即推送通知</el-button>
       </template>
     </el-dialog>
+    <!-- 阿里云资源在线续费弹窗（官方实时询价 + 余额核验 + 二次名称确认护栏） -->
+    <el-dialog append-to-body v-model="renewDialogVisible" title="云资源在线续费（余额扣款）" width="580px" :close-on-click-modal="false">
+      <div v-if="renewTarget" class="renew-dialog-body">
+        <div class="renew-asset-summary">
+          <div class="ras-top">
+            <el-tag size="small" :type="categoryTagType(renewTarget.category || renewTarget.type)" effect="light">
+              {{ categoryLabel(renewTarget.category || renewTarget.type) }}
+            </el-tag>
+            <span class="ras-name">{{ renewTarget.name || renewTarget.resource_id }}</span>
+            <span class="ras-id">{{ renewTarget.resource_id }}</span>
+          </div>
+          <div class="ras-meta">
+            <span>所属账号：<strong>{{ renewQuote?.account_name || renewTarget.account?.name || renewTarget.account_name || '-' }}</strong></span>
+            <span>当前到期：<strong>{{ formatDate(renewTarget.expired_at) }}</strong></span>
+          </div>
+        </div>
+
+        <div class="renew-period-row">
+          <span class="renew-label">选择续费时长</span>
+          <el-radio-group v-model="renewPeriodKey" size="small" @change="fetchRenewQuote">
+            <template v-if="isDomainRenewTarget">
+              <el-radio-button value="1:Year">1 年</el-radio-button>
+              <el-radio-button value="2:Year">2 年</el-radio-button>
+              <el-radio-button value="3:Year">3 年</el-radio-button>
+            </template>
+            <template v-else>
+              <el-radio-button value="1:Month">1 个月</el-radio-button>
+              <el-radio-button value="3:Month">3 个月</el-radio-button>
+              <el-radio-button value="6:Month">6 个月</el-radio-button>
+              <el-radio-button value="12:Month">1 年</el-radio-button>
+            </template>
+          </el-radio-group>
+        </div>
+
+        <div v-if="renewQuoting" class="renew-quote-card">
+          <div class="apple-shimmer" style="height: 14px; width: 35%; margin-bottom: 12px;"></div>
+          <div class="apple-shimmer" style="height: 30px; width: 55%; margin-bottom: 10px;"></div>
+          <div class="apple-shimmer" style="height: 12px; width: 70%;"></div>
+        </div>
+        <div v-else-if="renewQuote" class="renew-quote-card">
+          <div class="rqc-grid">
+            <div class="rqc-item">
+              <div class="rqc-label">
+                本次应付金额
+                <el-tag size="small" :type="renewQuote.price_source === 'official' ? 'success' : 'info'" effect="plain" style="margin-left: 6px;">
+                  {{ renewQuote.price_source === 'official' ? '官方实时询价' : '估算参考' }}
+                </el-tag>
+              </div>
+              <div class="rqc-price apple-money">
+                <span class="am-cur">¥</span>
+                <span class="am-int">{{ splitMoney(renewQuote.trade_price).int }}</span>
+                <span class="am-dec">{{ splitMoney(renewQuote.trade_price).dec }}</span>
+                <span v-if="renewQuote.original_price > renewQuote.trade_price" class="rqc-orig">
+                  ¥{{ formatMoney(renewQuote.original_price) }}
+                </span>
+              </div>
+            </div>
+            <div class="rqc-item">
+              <div class="rqc-label">续费后预计到期</div>
+              <div class="rqc-date">{{ formatDate(renewQuote.new_expired_at) }}</div>
+              <div class="rqc-sub">
+                账号可用余额：
+                <strong>¥ {{ formatMoney(renewQuote.account_balance) }}</strong>
+                <el-tag size="small" :type="renewQuote.balance_sufficient ? 'success' : 'danger'" effect="light" style="margin-left: 4px;">
+                  {{ renewQuote.balance_sufficient ? '余额充足' : '余额不足' }}
+                </el-tag>
+              </div>
+            </div>
+          </div>
+          <div v-if="renewQuote.quote_note" class="rqc-note">{{ renewQuote.quote_note }}</div>
+        </div>
+
+        <el-alert
+          v-if="renewErrorMsg"
+          type="error"
+          :title="renewErrorMsg"
+          show-icon
+          :closable="false"
+        />
+
+        <div class="renew-confirm-box">
+          <div class="rcb-title">
+            防误扣确认：本操作将直接从阿里云账号可用余额扣款，请输入实例名称
+            <code>{{ renewExpectedConfirmName }}</code>
+            以解锁提交
+          </div>
+          <el-input
+            v-model="renewConfirmInput"
+            :placeholder="`请输入 ${renewExpectedConfirmName}`"
+            clearable
+          />
+        </div>
+      </div>
+      <template #footer>
+        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <a
+            :href="renewQuote?.console_renew_url || 'https://renew.console.aliyun.com/#/renew'"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="renew-console-link"
+          >
+            前往阿里云续费控制台 ↗
+          </a>
+          <div style="display: flex; gap: 8px;">
+            <el-button @click="renewDialogVisible = false">取消</el-button>
+            <el-button
+              type="primary"
+              :loading="renewSubmitting"
+              :disabled="renewQuoting || !renewCanSubmit"
+              @click="submitCloudRenew"
+            >
+              确认余额扣款续费
+            </el-button>
+          </div>
+        </div>
+      </template>
+    </el-dialog>
+
     <!-- 每日自动巡检与预警推送配置弹窗 -->
     <el-dialog append-to-body v-model="scheduleDialogVisible" title="云资产与账单每日自动巡检推送" width="600px">
       <el-form :model="scheduleForm" label-width="138px" v-loading="scheduleLoading">
@@ -1808,6 +1943,107 @@ let billingTrendChart = null
 let billingProductChart = null
 const accountBillingDrawerVisible = ref(false)
 const activeBillingAccount = ref(null)
+
+// 在线续费弹窗状态（官方询价 + 余额核验 + 防误扣二次确认）
+const renewDialogVisible = ref(false)
+const renewTarget = ref(null)
+const renewPeriodKey = ref('1:Month')
+const renewQuoting = ref(false)
+const renewQuote = ref(null)
+const renewConfirmInput = ref('')
+const renewSubmitting = ref(false)
+const renewErrorMsg = ref('')
+
+const isDomainRenewTarget = computed(() => {
+  const cat = String(renewTarget.value?.category || renewTarget.value?.type || '').toLowerCase()
+  return cat === 'domain'
+})
+
+const renewExpectedConfirmName = computed(() => {
+  return String(renewTarget.value?.name || renewTarget.value?.resource_id || '').trim()
+})
+
+const renewCanSubmit = computed(() => {
+  if (!renewTarget.value || !renewExpectedConfirmName.value) return false
+  if (renewQuote.value && renewQuote.value.balance_source === 'official' && !renewQuote.value.balance_sufficient) return false
+  return renewConfirmInput.value.trim() === renewExpectedConfirmName.value
+})
+
+const canRenewResource = (row) => {
+  if (!row) return false
+  const cat = String(row.category || row.type || '').toLowerCase()
+  if (!['ecs', 'rds', 'redis', 'slb', 'domain'].includes(cat)) return false
+  const provider = String(row.provider || row.account?.provider || 'aliyun').toLowerCase()
+  if (provider && provider !== 'aliyun') return false
+  if (String(row.charge_type || '').toLowerCase() === 'postpaid' && !row.expired_at) return false
+  return Boolean(row.expired_at || String(row.charge_type || '').toLowerCase() === 'prepaid' || cat === 'domain')
+}
+
+const openRenewDialog = async (row) => {
+  renewTarget.value = row
+  const cat = String(row.category || row.type || '').toLowerCase()
+  renewPeriodKey.value = cat === 'domain' ? '1:Year' : '1:Month'
+  renewConfirmInput.value = ''
+  renewErrorMsg.value = ''
+  renewQuote.value = null
+  renewDialogVisible.value = true
+  await fetchRenewQuote()
+}
+
+const fetchRenewQuote = async () => {
+  if (!renewTarget.value?.id) return
+  const [pStr, unit] = String(renewPeriodKey.value || '1:Month').split(':')
+  const period = Number(pStr) || 1
+  renewQuoting.value = true
+  renewErrorMsg.value = ''
+  try {
+    const res = await axios.post(
+      `/api/v1/cmdb/cloud/resources/${renewTarget.value.id}/renew-quote`,
+      { period, period_unit: unit || 'Month' },
+      { headers: headers(), timeout: 20000 }
+    )
+    if (res.data?.code === 0 && res.data.data) {
+      renewQuote.value = res.data.data
+    } else {
+      renewErrorMsg.value = res.data?.message || '获取官方续费报价失败'
+    }
+  } catch (e) {
+    renewErrorMsg.value = getErrorMessage(e, '获取官方续费报价失败')
+  } finally {
+    renewQuoting.value = false
+  }
+}
+
+const submitCloudRenew = async () => {
+  if (!renewTarget.value?.id || !renewCanSubmit.value) return
+  const [pStr, unit] = String(renewPeriodKey.value || '1:Month').split(':')
+  const period = Number(pStr) || 1
+  renewSubmitting.value = true
+  renewErrorMsg.value = ''
+  try {
+    const res = await axios.post(
+      `/api/v1/cmdb/cloud/resources/${renewTarget.value.id}/renew`,
+      {
+        period,
+        period_unit: unit || 'Month',
+        confirm_name: renewConfirmInput.value.trim(),
+        quoted_amount: renewQuote.value?.trade_price || 0
+      },
+      { headers: headers(), timeout: 30000 }
+    )
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || '续费成功')
+      renewDialogVisible.value = false
+      await Promise.all([fetchResources(true), activeTab.value === 'billing' ? fetchBillingAnalysis(true) : Promise.resolve()])
+    } else {
+      renewErrorMsg.value = res.data?.message || '续费失败'
+    }
+  } catch (e) {
+    renewErrorMsg.value = getErrorMessage(e, '续费失败')
+  } finally {
+    renewSubmitting.value = false
+  }
+}
 const dnsSnapshots = ref([])
 const scheduleDialogVisible = ref(false)
 const scheduleLoading = ref(false)
@@ -4128,6 +4364,135 @@ onUnmounted(() => {
 .tbl-action.is-edit { color: #0a7aff; }
 .tbl-action.is-edit:hover { background: rgba(10, 122, 255, 0.11); border-color: rgba(10, 122, 255, 0.22); }
 .tbl-action.is-del { color: #e11d48; }
+.tbl-action.is-renew { color: #b45309; background: rgba(245, 158, 11, 0.1); }
+.tbl-action.is-renew:hover { background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.28); }
+
+.renew-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.renew-asset-summary {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--page-bg);
+  border: 1px solid var(--glass-hairline);
+}
+.ras-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ras-name {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+.ras-id {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--el-text-color-secondary);
+}
+.ras-meta {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.renew-period-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.renew-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--el-text-color-primary);
+}
+.renew-quote-card {
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--surface-card);
+  border: 1px solid var(--glass-hairline);
+  box-shadow: var(--shadow-xs);
+}
+.rqc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.rqc-label {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  display: flex;
+  align-items: center;
+}
+.rqc-price {
+  font-size: 28px;
+  color: var(--apple-blue);
+  margin-top: 6px;
+}
+.rqc-orig {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+  text-decoration: line-through;
+  margin-left: 8px;
+  font-weight: 400;
+}
+.rqc-date {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+  font-family: var(--font-mono);
+  margin-top: 6px;
+}
+.rqc-sub {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  margin-top: 4px;
+}
+.rqc-note {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--glass-hairline);
+  font-size: 11.5px;
+  color: var(--el-text-color-secondary);
+}
+.renew-confirm-box {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(245, 158, 11, 0.06);
+  border: 1px solid rgba(245, 158, 11, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rcb-title {
+  font-size: 12.5px;
+  color: var(--el-text-color-regular);
+  line-height: 1.5;
+}
+.rcb-title code {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.06);
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+.renew-console-link {
+  font-size: 12.5px;
+  color: var(--apple-blue);
+  text-decoration: none;
+  font-weight: 500;
+}
+.renew-console-link:hover {
+  text-decoration: underline;
+}
 .tbl-action.is-del:hover { background: rgba(244, 63, 94, 0.11); border-color: rgba(244, 63, 94, 0.22); }
 
 .res-name { font-weight: 600; color: var(--el-text-color-primary); line-height: 1.4; }

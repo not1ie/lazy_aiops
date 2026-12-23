@@ -193,6 +193,7 @@ func (p *CMDBPlugin) Migrate() error {
 		&CloudResource{},
 		&CloudInspectionSchedule{},
 		&CloudDNSSnapshot{},
+		&CloudRenewalRecord{},
 	)
 }
 
@@ -297,6 +298,7 @@ func (p *CMDBPlugin) RegisterRoutes(g *gin.RouterGroup) {
 	g.POST("/cloud/inspection-schedule/run", h.RunCloudInspectionScheduleNow)
 	g.GET("/cloud/dns/snapshots", h.ListCloudDNSSnapshots)
 	g.POST("/cloud/dns/snapshots/:id/rollback", h.RollbackCloudDNSSnapshot)
+	g.GET("/cloud/renewal-records", h.ListCloudRenewalRecords)
 	g.GET("/cloud/projects", h.ListCloudProjects)
 	g.GET("/cloud/billing-analysis", h.GetCloudBillingAnalysis)
 
@@ -319,6 +321,8 @@ func (p *CMDBPlugin) RegisterRoutes(g *gin.RouterGroup) {
 		cloudResources.PUT("/:id", h.UpdateCloudResource)
 		cloudResources.PATCH("/:id/remark", h.UpdateCloudResourceRemark)
 		cloudResources.PATCH("/:id/renew-status", h.UpdateCloudResourceRenewStatus)
+		cloudResources.POST("/:id/renew-quote", h.QuoteCloudResourceRenewal)
+		cloudResources.POST("/:id/renew", h.RenewCloudResource)
 		cloudResources.POST("/:id/reboot", h.RebootCloudResource)
 		cloudResources.DELETE("/:id", h.DeleteCloudResource)
 	}

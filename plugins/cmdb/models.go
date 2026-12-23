@@ -222,3 +222,23 @@ type CloudDNSSnapshot struct {
 	Operator   string `gorm:"size:64" json:"operator"`
 	RolledBack bool   `gorm:"default:false" json:"rolled_back"`
 }
+
+// CloudRenewalRecord 云资源在线续费审计记录
+type CloudRenewalRecord struct {
+	BaseModel
+	AccountID       string     `gorm:"size:36;index" json:"account_id"`
+	AccountName     string     `gorm:"size:128" json:"account_name"`
+	ResourceID      string     `gorm:"size:36;index" json:"resource_id"`
+	CloudInstanceID string     `gorm:"size:128" json:"cloud_instance_id"`
+	ResourceName    string     `gorm:"size:256" json:"resource_name"`
+	Category        string     `gorm:"size:32" json:"category"`
+	Period          int        `json:"period"`
+	PeriodUnit      string     `gorm:"size:16" json:"period_unit"` // Month | Year
+	QuotedAmount    float64    `json:"quoted_amount"`
+	OrderID         string     `gorm:"size:128" json:"order_id"`
+	OldExpiredAt    *time.Time `json:"old_expired_at,omitempty"`
+	NewExpiredAt    *time.Time `json:"new_expired_at,omitempty"`
+	Status          string     `gorm:"size:32" json:"status"` // success | failed
+	Message         string     `gorm:"size:512" json:"message"`
+	Operator        string     `gorm:"size:64" json:"operator"`
+}

@@ -1,0 +1,438 @@
+package cmdb
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+)
+
+const aliyunRenewConsoleURL = "https://renew.console.aliyun.com/#/renew"
+const aliyunDomainConsoleURL = "https://dc.console.aliyun.com/next/index#/domain-list/all"
+
+func aliyunBSSProductCode(category string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(category)) {
+	case "ecs":
+		return "ecs", true
+	case "rds":
+		return "rds", true
+	case "redis":
+		return "redisa", true
+	case "slb":
+		return "slb", true
+	default:
+		return "", false
+	}
+}
+
+func computeProjectedExpiry(current *time.Time, period int, unit string) time.Time {
+	base := time.Now()
+	if current != nil && current.After(base) {
+		base = *current
+	}
+	if strings.EqualFold(unit, "Year") {
+		return base.AddDate(period, 0, 0)
+	}
+	return base.AddDate(0, period, 0)
+}
+
+func queryAliyunECSRenewalPrice(ak, sk, region, instanceID string, period int, unit string) (orig, discount, trade float64, currency string, err error) {
+	reg := firstNonEmpty(region, "cn-hangzhou")
+	endpoint := fmt.Sprintf("ecs.%s.aliyuncs.com", reg)
+	priceUnit := "Month"
+	if strings.EqualFold(unit, "Year") {
+		priceUnit = "Year"
+	}
+	body, _, err := callAliyunRPC(endpoint, "2014-05-26", "DescribeRenewalPrice", ak, sk, map[string]string{
+		"RegionId":     reg,
+		"ResourceId":   instanceID,
+		"ResourceType": "instance",
+		"Period":       strconv.Itoa(period),
+		"PriceUnit":    priceUnit,
+	})
+	if err != nil {
+		return 0, 0, 0, "CNY", err
+	}
+	var parsed struct {
+		PriceInfo struct {
+			Price struct {
+				OriginalPrice float64 `json:"OriginalPrice"`
+				DiscountPrice float64 `json:"DiscountPrice"`
+				TradePrice    float64 `json:"TradePrice"`
+				Currency      string  `json:"Currency"`
+			} `json:"Price"`
+		} `json:"PriceInfo"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return 0, 0, 0, "CNY", err
+	}
+	cur := firstNonEmpty(parsed.PriceInfo.Price.Currency, "CNY")
+	return parsed.PriceInfo.Price.OriginalPrice, parsed.PriceInfo.Price.DiscountPrice, parsed.PriceInfo.Price.TradePrice, cur, nil
+}
+
+func queryAliyunRDSRenewalPrice(ak, sk, region, instanceID string, period int, unit string) (orig, discount, trade float64, currency string, err error) {
+	reg := firstNonEmpty(region, "cn-hangzhou")
+	timeType := "Month"
+	if strings.EqualFold(unit, "Year") {
+		timeType = "Year"
+	}
+	body, _, err := callAliyunRPC("rds.aliyuncs.com", "2014-08-15", "DescribeRenewalPrice", ak, sk, map[string]string{
+		"RegionId":     reg,
+		"DBInstanceId": instanceID,
+		"PayType":      "Prepaid",
+		"OrderType":    "Renew",
+		"TimeType":     timeType,
+		"UsedTime":     strconv.Itoa(period),
+	})
+	if err != nil {
+		return 0, 0, 0, "CNY", err
+	}
+	var parsed struct {
+		PriceInfo struct {
+			OriginalPrice float64 `json:"OriginalPrice"`
+			DiscountPrice float64 `json:"DiscountPrice"`
+			TradePrice    float64 `json:"TradePrice"`
+			Currency      string  `json:"Currency"`
+		} `json:"PriceInfo"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return 0, 0, 0, "CNY", err
+	}
+	cur := firstNonEmpty(parsed.PriceInfo.Currency, "CNY")
+	return parsed.PriceInfo.OriginalPrice, parsed.PriceInfo.DiscountPrice, parsed.PriceInfo.TradePrice, cur, nil
+}
+
+// QuoteCloudResourceRenewal 实时查询阿里云资源续费官方报价、账号余额与预计新到期日
+func (h *HostHandler) QuoteCloudResourceRenewal(c *gin.Context) {
+	res, ak, sk, ok := h.loadCloudResourceWithAKSK(c)
+	if !ok {
+		return
+	}
+	var req struct {
+		Period     int    `json:"period"`
+		PeriodUnit string `json:"period_unit"` // Month | Year
+	}
+	_ = c.ShouldBindJSON(&req)
+
+	cat := strings.ToLower(firstNonEmpty(res.Category, res.Type))
+	if req.PeriodUnit == "" {
+		if cat == "domain" {
+			req.PeriodUnit = "Year"
+		} else {
+			req.PeriodUnit = "Month"
+		}
+	}
+	if req.Period <= 0 {
+		req.Period = 1
+	}
+
+	consoleURL := aliyunRenewConsoleURL
+	if cat == "domain" {
+		consoleURL = aliyunDomainConsoleURL
+	}
+
+	if strings.ToLower(firstNonEmpty(res.Provider, res.Account.Provider)) != "aliyun" {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "当前在线续费仅支持阿里云资源"})
+		return
+	}
+
+	supported := cat == "ecs" || cat == "rds" || cat == "redis" || cat == "slb" || cat == "domain"
+	if !supported {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": fmt.Sprintf("暂不支持 %s 品类在线续费，请前往云控制台操作", strings.ToUpper(cat))})
+		return
+	}
+
+	// 1. 实时查询阿里云账号可用余额
+	accountBalance := 0.0
+	balanceSource := "unavailable"
+	if avail, _, _, _, err := queryAliyunBSSBalance(ak, sk); err == nil {
+		accountBalance = math.Round(avail*100) / 100
+		balanceSource = "official"
+	}
+
+	// 2. 实时调用官方续费询价接口（ECS / RDS 精确官方询价，其他品类平滑降级估算）
+	var origPrice, discountPrice, tradePrice float64
+	currency := "CNY"
+	priceSource := "estimated"
+	quoteNote := ""
+
+	switch cat {
+	case "ecs":
+		if o, d, t, cur, err := queryAliyunECSRenewalPrice(ak, sk, res.Region, res.ResourceID, req.Period, req.PeriodUnit); err == nil && t >= 0 {
+			origPrice, discountPrice, tradePrice, currency = o, d, t, cur
+			priceSource = "official"
+		} else if err != nil {
+			quoteNote = "官方 ECS 询价未返回（已使用规格参考价）: " + err.Error()
+		}
+	case "rds":
+		if o, d, t, cur, err := queryAliyunRDSRenewalPrice(ak, sk, res.Region, res.ResourceID, req.Period, req.PeriodUnit); err == nil && t >= 0 {
+			origPrice, discountPrice, tradePrice, currency = o, d, t, cur
+			priceSource = "official"
+		} else if err != nil {
+			quoteNote = "官方 RDS 询价未返回（已使用规格参考价）: " + err.Error()
+		}
+	case "domain":
+		quoteNote = "域名续费按阿里云实时标价从账号余额扣款，具体以订单实扣为准"
+	default:
+		quoteNote = "该品类以阿里云 BSS 续费实际扣款为准，下方为月均参考估算"
+	}
+
+	if priceSource != "official" {
+		monthlyEst := estimateResourceMonthlyCost(res)
+		mult := float64(req.Period)
+		if strings.EqualFold(req.PeriodUnit, "Year") {
+			if cat == "domain" {
+				monthlyEst = 68
+			} else {
+				mult = float64(req.Period * 12)
+			}
+		}
+		tradePrice = math.Round(monthlyEst*mult*100) / 100
+		origPrice = tradePrice
+	}
+
+	newExp := computeProjectedExpiry(res.ExpiredAt, req.Period, req.PeriodUnit)
+	sufficient := balanceSource != "official" || accountBalance >= tradePrice
+
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"data": gin.H{
+			"resource_id":        res.ID,
+			"cloud_instance_id":  res.ResourceID,
+			"resource_name":      res.Name,
+			"category":           cat,
+			"account_name":       res.Account.Name,
+			"period":             req.Period,
+			"period_unit":        req.PeriodUnit,
+			"original_price":     math.Round(origPrice*100) / 100,
+			"discount_price":     math.Round(discountPrice*100) / 100,
+			"trade_price":        math.Round(tradePrice*100) / 100,
+			"currency":           currency,
+			"price_source":       priceSource, // official | estimated
+			"quote_note":         quoteNote,
+			"account_balance":    accountBalance,
+			"balance_source":     balanceSource,
+			"balance_sufficient": sufficient,
+			"old_expired_at":     res.ExpiredAt,
+			"new_expired_at":     newExp,
+			"console_renew_url":  consoleURL,
+		},
+	})
+}
+
+// RenewCloudResource 调用阿里云官方 BSS / Domain API 从账号可用余额直接续费（强制二次名称确认护栏）
+func (h *HostHandler) RenewCloudResource(c *gin.Context) {
+	res, ak, sk, ok := h.loadCloudResourceWithAKSK(c)
+	if !ok {
+		return
+	}
+	var req struct {
+		Period       int     `json:"period"`
+		PeriodUnit   string  `json:"period_unit"` // Month | Year
+		ConfirmName  string  `json:"confirm_name" binding:"required"`
+		QuotedAmount float64 `json:"quoted_amount"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "参数错误，请提供续费周期与二次确认实例名称"})
+		return
+	}
+
+	cat := strings.ToLower(firstNonEmpty(res.Category, res.Type))
+	consoleURL := aliyunRenewConsoleURL
+	if cat == "domain" {
+		consoleURL = aliyunDomainConsoleURL
+	}
+
+	// 1. 严格服务端防误扣二次确认护栏
+	confirm := strings.TrimSpace(req.ConfirmName)
+	expectedName := strings.TrimSpace(res.Name)
+	expectedID := strings.TrimSpace(res.ResourceID)
+	if confirm == "" || (confirm != expectedName && confirm != expectedID) {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"code":    400,
+			"message": fmt.Sprintf("防误扣确认失败：请输入完整实例名称「%s」后再执行续费", firstNonEmpty(expectedName, expectedID)),
+		})
+		return
+	}
+
+	if strings.ToLower(firstNonEmpty(res.Provider, res.Account.Provider)) != "aliyun" {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "当前仅支持阿里云资源在线续费"})
+		return
+	}
+
+	if req.Period <= 0 {
+		req.Period = 1
+	}
+	if req.PeriodUnit == "" {
+		if cat == "domain" {
+			req.PeriodUnit = "Year"
+		} else {
+			req.PeriodUnit = "Month"
+		}
+	}
+	if strings.EqualFold(req.PeriodUnit, "Year") && req.Period > 5 {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "单次续费年限不能超过 5 年"})
+		return
+	}
+	if !strings.EqualFold(req.PeriodUnit, "Year") && req.Period > 36 {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "单次续费月数不能超过 36 个月"})
+		return
+	}
+
+	operator := firstNonEmpty(c.GetString("username"), "admin")
+	oldExp := res.ExpiredAt
+	newExp := computeProjectedExpiry(oldExp, req.Period, req.PeriodUnit)
+
+	var orderID string
+	var apiErr error
+
+	if cat == "domain" {
+		if oldExp == nil {
+			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "该域名缺少当前到期时间，请先同步云账号资产后再续费"})
+			return
+		}
+		years := req.Period
+		if !strings.EqualFold(req.PeriodUnit, "Year") {
+			years = int(math.Max(1, math.Ceil(float64(req.Period)/12.0)))
+		}
+		body, _, err := callAliyunRPCPost("domain.aliyuncs.com", "2018-01-29", "SaveSingleTaskForCreatingOrderRenew", ak, sk, map[string]string{
+			"DomainName":            firstNonEmpty(res.Name, res.ResourceID),
+			"CurrentExpirationDate": strconv.FormatInt(oldExp.UnixMilli(), 10),
+			"SubscriptionDuration":  strconv.Itoa(years),
+		})
+		apiErr = err
+		if err == nil {
+			var parsed struct {
+				TaskNo string `json:"TaskNo"`
+			}
+			_ = json.Unmarshal(body, &parsed)
+			orderID = parsed.TaskNo
+		}
+	} else {
+		prodCode, supported := aliyunBSSProductCode(cat)
+		if !supported {
+			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": fmt.Sprintf("暂不支持 %s 品类在线续费", strings.ToUpper(cat))})
+			return
+		}
+		renewMonths := req.Period
+		if strings.EqualFold(req.PeriodUnit, "Year") {
+			renewMonths = req.Period * 12
+		}
+		params := map[string]string{
+			"InstanceId":  res.ResourceID,
+			"ProductCode": prodCode,
+			"RenewPeriod": strconv.Itoa(renewMonths),
+			"ClientToken": uuid.New().String(),
+		}
+		body, _, err := callAliyunRPCPost("business.aliyuncs.com", "2017-12-14", "RenewInstance", ak, sk, params)
+		if err != nil && cat == "redis" && strings.Contains(err.Error(), "ProductCode") {
+			params["ProductCode"] = "kvstore"
+			params["ClientToken"] = uuid.New().String()
+			body, _, err = callAliyunRPCPost("business.aliyuncs.com", "2017-12-14", "RenewInstance", ak, sk, params)
+		}
+		apiErr = err
+		if err == nil {
+			var parsed struct {
+				Success bool   `json:"Success"`
+				Code    string `json:"Code"`
+				Message string `json:"Message"`
+				Data    struct {
+					OrderId string `json:"OrderId"`
+				} `json:"Data"`
+			}
+			if jsonErr := json.Unmarshal(body, &parsed); jsonErr == nil {
+				if !parsed.Success && parsed.Code != "" && parsed.Code != "Success" {
+					apiErr = fmt.Errorf("%s: %s", parsed.Code, parsed.Message)
+				} else {
+					orderID = parsed.Data.OrderId
+				}
+			}
+		}
+	}
+
+	audit := CloudRenewalRecord{
+		AccountID:       res.AccountID,
+		AccountName:     res.Account.Name,
+		ResourceID:      res.ID,
+		CloudInstanceID: res.ResourceID,
+		ResourceName:    res.Name,
+		Category:        cat,
+		Period:          req.Period,
+		PeriodUnit:      req.PeriodUnit,
+		QuotedAmount:    req.QuotedAmount,
+		OrderID:         orderID,
+		OldExpiredAt:    oldExp,
+		NewExpiredAt:    &newExp,
+		Operator:        operator,
+	}
+
+	if apiErr != nil {
+		audit.Status = "failed"
+		audit.Message = apiErr.Error()
+		_ = h.db.Create(&audit).Error
+
+		if isPermissionError(apiErr) {
+			needPerm := "AliyunBSSFullAccess (bssopenapi:RenewInstance)"
+			if cat == "domain" {
+				needPerm = "AliyunDomainFullAccess (domain:SaveSingleTaskForCreatingOrderRenew)"
+			}
+			c.JSON(http.StatusForbidden, gin.H{
+				"code":    403,
+				"message": fmt.Sprintf("当前云账号 AK 缺少续费写权限，请在阿里云 RAM 授予 %s，或点击下方前往控制台续费", needPerm),
+				"data": gin.H{
+					"console_renew_url": consoleURL,
+					"required_policy":   needPerm,
+				},
+			})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{
+			"code":    400,
+			"message": "阿里云续费失败: " + apiErr.Error(),
+			"data":    gin.H{"console_renew_url": consoleURL},
+		})
+		return
+	}
+
+	// 续费成功：记录审计 + 更新本地过期时间与续费标记 + 清理账单缓存
+	audit.Status = "success"
+	audit.Message = fmt.Sprintf("续费成功，订单号 %s", firstNonEmpty(orderID, "-"))
+	_ = h.db.Create(&audit).Error
+
+	_ = h.db.Model(&CloudResource{}).Where("id = ?", res.ID).Updates(map[string]interface{}{
+		"expired_at":   &newExp,
+		"renew_status": "renewed",
+	}).Error
+
+	billingCacheMu.Lock()
+	for k := range billingCacheStore {
+		delete(billingCacheStore, k)
+	}
+	billingCacheMu.Unlock()
+
+	c.JSON(http.StatusOK, gin.H{
+		"code":    0,
+		"message": fmt.Sprintf("续费成功！订单号: %s，新到期日预计为 %s", firstNonEmpty(orderID, "-"), newExp.Format("2006-01-02")),
+		"data":    audit,
+	})
+}
+
+// ListCloudRenewalRecords 查询云资源在线续费审计记录
+func (h *HostHandler) ListCloudRenewalRecords(c *gin.Context) {
+	var records []CloudRenewalRecord
+	q := h.db.Model(&CloudRenewalRecord{}).Order("created_at DESC").Limit(50)
+	if resID := strings.TrimSpace(c.Query("resource_id")); resID != "" {
+		q = q.Where("resource_id = ?", resID)
+	}
+	if err := q.Find(&records).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"code": 0, "data": records})
+}
