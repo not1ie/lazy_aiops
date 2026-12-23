@@ -2812,6 +2812,7 @@ func (h *HostHandler) CreateCloudAccount(c *gin.Context) {
 		return
 	}
 	account.Name = strings.TrimSpace(account.Name)
+	account.Company = strings.TrimSpace(account.Company)
 	account.Provider = strings.ToLower(strings.TrimSpace(account.Provider))
 	account.Region = strings.TrimSpace(account.Region)
 	account.AccessKey = strings.TrimSpace(account.AccessKey)
@@ -2882,6 +2883,7 @@ func (h *HostHandler) UpdateCloudAccount(c *gin.Context) {
 	}
 	updates := map[string]interface{}{
 		"name":        strings.TrimSpace(req.Name),
+		"company":     strings.TrimSpace(req.Company),
 		"provider":    strings.ToLower(strings.TrimSpace(req.Provider)),
 		"auth_type":   req.AuthType,
 		"role_arn":    strings.TrimSpace(req.RoleARN),

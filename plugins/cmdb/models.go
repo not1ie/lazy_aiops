@@ -148,7 +148,8 @@ type DatabaseAsset struct {
 type CloudAccount struct {
 	BaseModel
 	Name         string     `gorm:"size:128" json:"name"`
-	Provider     string     `gorm:"size:32" json:"provider"` // tencent, baidu, aliyun, huawei, aws
+	Company      string     `gorm:"size:128;index" json:"company"` // 公司主体
+	Provider     string     `gorm:"size:32" json:"provider"`       // tencent, baidu, aliyun, huawei, aws
 	AuthType     string     `gorm:"size:32;default:ak_sk" json:"auth_type"`
 	AccessKey    string     `gorm:"size:256" json:"access_key,omitempty"`
 	SecretKey    string     `gorm:"size:256" json:"secret_key,omitempty"`

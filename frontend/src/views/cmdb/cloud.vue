@@ -67,6 +67,12 @@
                     <span class="account-name">{{ row.name }}</span>
                   </template>
                 </el-table-column>
+                <el-table-column prop="company" label="公司主体" min-width="180" show-overflow-tooltip>
+                  <template #default="{ row }">
+                    <span v-if="row.company" class="account-company">{{ row.company }}</span>
+                    <span v-else class="muted-cell">-</span>
+                  </template>
+                </el-table-column>
                 <el-table-column prop="provider" label="云厂商" width="108">
                   <template #default="{ row }">
                     <span class="soft-badge" :class="`badge-${providerTagType(row.provider)}`">
@@ -626,7 +632,7 @@
               <el-table-column label="云账号" min-width="200">
                 <template #default="{ row }">
                   <div class="spec-main">{{ row.account_name }}</div>
-                  <div class="spec-sub">{{ providerMap[row.provider] || row.provider }} · 资产 {{ row.resource_count }} 项</div>
+                  <div class="spec-sub"><span v-if="row.company">{{ row.company }} · </span>{{ providerMap[row.provider] || row.provider }} · 资产 {{ row.resource_count }} 项</div>
                 </template>
               </el-table-column>
               <el-table-column label="数据源" width="102" align="center">
@@ -741,6 +747,9 @@
       <el-form v-if="activeDialog === 'accounts'" :model="accountForm" label-width="110px">
         <el-form-item label="账号名称" required>
           <el-input v-model="accountForm.name" placeholder="如：生产环境-阿里云" />
+        </el-form-item>
+        <el-form-item label="公司主体">
+          <el-input v-model="accountForm.company" placeholder="如：某某科技有限公司（用于财务归属与多主体管理）" clearable />
         </el-form-item>
         <el-form-item label="云厂商" required>
           <el-select v-model="accountForm.provider" style="width: 100%">
@@ -2537,6 +2546,7 @@ const specColumnLabel = computed(() => {
 
 const accountForm = reactive({
   name: '',
+  company: '',
   provider: 'aliyun',
   auth_type: 'ak_sk',
   access_key: '',
@@ -2893,6 +2903,7 @@ const openCreate = (tab) => {
   if (tab === 'accounts') {
     Object.assign(accountForm, {
       name: '',
+      company: '',
       provider: 'aliyun',
       auth_type: 'ak_sk',
       access_key: '',
@@ -2934,7 +2945,7 @@ const openEdit = async (tab, row) => {
     try {
       const res = await axios.get(`/api/v1/cmdb/cloud/accounts/${row.id}`, { headers: headers() })
       if (res.data.code === 0) {
-        Object.assign(accountForm, { auth_type: 'ak_sk' }, res.data.data || {})
+        Object.assign(accountForm, { auth_type: 'ak_sk', company: '' }, res.data.data || {})
         dialogVisible.value = true
       }
     } catch (error) {
@@ -3225,6 +3236,7 @@ const parseSmartCloudAccounts = (rawText) => {
     const rawHeaders = splitCSVLine(firstLine, delim).map(h => h.toLowerCase().replace(/\s+/g, ' ').trim())
     const headerFieldMap = {
       name: 'name', 'account_name': 'name', '账号名称': 'name', '名称': 'name', '登录名称': 'name', 'user name': 'name', 'username': 'name', '用户名': 'name', 'ram用户名': 'name', '账号': 'name',
+      company: 'company', '公司主体': 'company', '公司': 'company', '主体': 'company', '归属公司': 'company', '企业名称': 'company', 'entity': 'company',
       provider: 'provider', '云厂商': 'provider', '厂商': 'provider', 'cloud': 'provider',
       access_key: 'access_key', accesskey: 'access_key', 'accesskey id': 'access_key', 'access key id': 'access_key', 'accesskeyid': 'access_key', ak: 'access_key', secretid: 'access_key', 'secret id': 'access_key', 'secret_id': 'access_key',
       secret_key: 'secret_key', secretkey: 'secret_key', 'accesskey secret': 'secret_key', 'access key secret': 'secret_key', 'accesskeysecret': 'secret_key', 'secret access key': 'secret_key', 'secretaccesskey': 'secret_key', sk: 'secret_key', 'secret key': 'secret_key',
@@ -3239,7 +3251,7 @@ const parseSmartCloudAccounts = (rawText) => {
     if (hasKnownHeader && !firstLineLooksLikeData) {
       for (const line of lines.slice(1)) {
         const parts = splitCSVLine(line, delim)
-        const obj = { name: '', provider: '', access_key: '', secret_key: '', region: importOptions.defaultRegion.trim(), status: 1, description: '' }
+        const obj = { name: '', company: '', provider: '', access_key: '', secret_key: '', region: importOptions.defaultRegion.trim(), status: 1, description: '' }
         mappedCols.forEach((field, idx) => {
           if (field && parts[idx] !== undefined && parts[idx] !== '') {
             obj[field] = parts[idx]

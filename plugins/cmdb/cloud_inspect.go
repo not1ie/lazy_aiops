@@ -728,6 +728,7 @@ type billingExpiringItem struct {
 type accountBillingItem struct {
 	AccountID           string                `json:"account_id"`
 	AccountName         string                `json:"account_name"`
+	Company             string                `json:"company"`
 	Provider            string                `json:"provider"`
 	ResourceCount       int                   `json:"resource_count"`
 	ByCategory          map[string]int        `json:"by_category"`
@@ -993,6 +994,7 @@ func (h *HostHandler) GetCloudBillingAnalysis(c *gin.Context) {
 			item := accountBillingItem{
 				AccountID:          acct.ID,
 				AccountName:        acct.Name,
+				Company:            acct.Company,
 				Provider:           acct.Provider,
 				ResourceCount:      len(acctRes),
 				ByCategory:         byCat,
