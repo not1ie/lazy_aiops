@@ -290,10 +290,86 @@ func (h *HostHandler) RenewCloudResource(c *gin.Context) {
 	oldExp := res.ExpiredAt
 	newExp := computeProjectedExpiry(oldExp, req.Period, req.PeriodUnit)
 
+	reg := firstNonEmpty(strings.TrimSpace(res.Region), strings.TrimSpace(res.Account.Region), "cn-hangzhou")
+	if strings.EqualFold(reg, "all") {
+		reg = "cn-hangzhou"
+	}
+
+	renewMonths := req.Period
+	if strings.EqualFold(req.PeriodUnit, "Year") {
+		renewMonths = req.Period * 12
+	}
+
 	var orderID string
 	var apiErr error
+	var requiredPerm string
 
-	if cat == "domain" {
+	switch cat {
+	case "ecs":
+		// 阿里云 ECS 必须调用原生 ecs.<region>.aliyuncs.com RenewInstance 接口
+		// ECS 官方约束：PeriodUnit=Month 支持 1/2/3/6，满 12 个月整数倍使用 PeriodUnit=Year
+		requiredPerm = "AliyunECSFullAccess (ecs:RenewInstance)"
+		ecsPeriod := renewMonths
+		ecsUnit := "Month"
+		if renewMonths%12 == 0 {
+			ecsPeriod = renewMonths / 12
+			ecsUnit = "Year"
+		}
+		endpoint := fmt.Sprintf("ecs.%s.aliyuncs.com", reg)
+		body, _, err := callAliyunRPCPost(endpoint, "2014-05-26", "RenewInstance", ak, sk, map[string]string{
+			"RegionId":    reg,
+			"InstanceId":  res.ResourceID,
+			"Period":      strconv.Itoa(ecsPeriod),
+			"PeriodUnit":  ecsUnit,
+			"ClientToken": uuid.New().String(),
+		})
+		apiErr = err
+		if err == nil {
+			var parsed struct {
+				OrderId string `json:"OrderId"`
+			}
+			_ = json.Unmarshal(body, &parsed)
+			orderID = parsed.OrderId
+		}
+
+	case "rds":
+		// 阿里云 RDS 原生续费接口 rds.aliyuncs.com RenewInstance
+		requiredPerm = "AliyunRDSFullAccess (rds:RenewInstance)"
+		body, _, err := callAliyunRPCPost("rds.aliyuncs.com", "2014-08-15", "RenewInstance", ak, sk, map[string]string{
+			"DBInstanceId": res.ResourceID,
+			"Period":       strconv.Itoa(renewMonths),
+			"AutoPay":      "True",
+			"ClientToken":  uuid.New().String(),
+		})
+		apiErr = err
+		if err == nil {
+			var parsed struct {
+				OrderId string `json:"OrderId"`
+			}
+			_ = json.Unmarshal(body, &parsed)
+			orderID = parsed.OrderId
+		}
+
+	case "redis":
+		// 阿里云 Redis 原生续费接口 r-kvstore.aliyuncs.com RenewInstance
+		requiredPerm = "AliyunKvstoreFullAccess (r-kvstore:RenewInstance)"
+		body, _, err := callAliyunRPCPost("r-kvstore.aliyuncs.com", "2015-01-01", "RenewInstance", ak, sk, map[string]string{
+			"InstanceId":  res.ResourceID,
+			"Period":      strconv.Itoa(renewMonths),
+			"AutoPay":     "true",
+			"ClientToken": uuid.New().String(),
+		})
+		apiErr = err
+		if err == nil {
+			var parsed struct {
+				OrderId string `json:"OrderId"`
+			}
+			_ = json.Unmarshal(body, &parsed)
+			orderID = parsed.OrderId
+		}
+
+	case "domain":
+		requiredPerm = "AliyunDomainFullAccess (domain:SaveSingleTaskForCreatingOrderRenew)"
 		if oldExp == nil {
 			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "该域名缺少当前到期时间，请先同步云账号资产后再续费"})
 			return
@@ -315,28 +391,15 @@ func (h *HostHandler) RenewCloudResource(c *gin.Context) {
 			_ = json.Unmarshal(body, &parsed)
 			orderID = parsed.TaskNo
 		}
-	} else {
-		prodCode, supported := aliyunBSSProductCode(cat)
-		if !supported {
-			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": fmt.Sprintf("暂不支持 %s 品类在线续费", strings.ToUpper(cat))})
-			return
-		}
-		renewMonths := req.Period
-		if strings.EqualFold(req.PeriodUnit, "Year") {
-			renewMonths = req.Period * 12
-		}
-		params := map[string]string{
+
+	case "slb":
+		requiredPerm = "AliyunBSSFullAccess (bssopenapi:RenewInstance)"
+		body, _, err := callAliyunRPCPost("business.aliyuncs.com", "2017-12-14", "RenewInstance", ak, sk, map[string]string{
 			"InstanceId":  res.ResourceID,
-			"ProductCode": prodCode,
+			"ProductCode": "slb",
 			"RenewPeriod": strconv.Itoa(renewMonths),
 			"ClientToken": uuid.New().String(),
-		}
-		body, _, err := callAliyunRPCPost("business.aliyuncs.com", "2017-12-14", "RenewInstance", ak, sk, params)
-		if err != nil && cat == "redis" && strings.Contains(err.Error(), "ProductCode") {
-			params["ProductCode"] = "kvstore"
-			params["ClientToken"] = uuid.New().String()
-			body, _, err = callAliyunRPCPost("business.aliyuncs.com", "2017-12-14", "RenewInstance", ak, sk, params)
-		}
+		})
 		apiErr = err
 		if err == nil {
 			var parsed struct {
@@ -355,6 +418,10 @@ func (h *HostHandler) RenewCloudResource(c *gin.Context) {
 				}
 			}
 		}
+
+	default:
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": fmt.Sprintf("暂不支持 %s 品类在线续费", strings.ToUpper(cat))})
+		return
 	}
 
 	audit := CloudRenewalRecord{
@@ -379,10 +446,7 @@ func (h *HostHandler) RenewCloudResource(c *gin.Context) {
 		_ = h.db.Create(&audit).Error
 
 		if isPermissionError(apiErr) {
-			needPerm := "AliyunBSSFullAccess (bssopenapi:RenewInstance)"
-			if cat == "domain" {
-				needPerm = "AliyunDomainFullAccess (domain:SaveSingleTaskForCreatingOrderRenew)"
-			}
+			needPerm := firstNonEmpty(requiredPerm, "AliyunBSSFullAccess")
 			c.JSON(http.StatusForbidden, gin.H{
 				"code":    403,
 				"message": fmt.Sprintf("当前云账号 AK 缺少续费写权限，请在阿里云 RAM 授予 %s，或点击下方前往控制台续费", needPerm),
