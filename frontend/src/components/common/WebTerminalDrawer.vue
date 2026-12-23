@@ -51,6 +51,23 @@
         <div class="header-right">
           <!-- 终端模式下的专用操作 -->
           <template v-if="activeMode === 'terminal'">
+            <el-tooltip :content="safeGuardEnabled ? '高危命令安全护栏已开启（点击切换）' : '高危命令安全护栏已关闭（点击开启）'" placement="bottom">
+              <el-button
+                size="small"
+                :type="safeGuardEnabled ? 'success' : 'info'"
+                plain
+                @click="safeGuardEnabled = !safeGuardEnabled"
+              >
+                {{ safeGuardEnabled ? '安全护栏: 开' : '安全护栏: 关' }}
+              </el-button>
+            </el-tooltip>
+
+            <el-tooltip content="查看并回放当前主机的历史终端操作录屏" placement="bottom">
+              <el-button size="small" plain @click="openReplayDialog">
+                审计回放
+              </el-button>
+            </el-tooltip>
+
             <el-tooltip content="常用运维快捷指令" placement="bottom">
               <el-button 
                 size="small" 
@@ -446,6 +463,68 @@
         </el-button>
       </template>
     </el-dialog>
+
+    <!-- 终端会话审计录屏回放弹窗 -->
+    <el-dialog
+      v-model="replayDialogVisible"
+      :title="`终端操作审计回放 · ${hostInfo?.name || hostInfo?.ip || ''}`"
+      width="860px"
+      append-to-body
+      @closed="stopReplayTimer"
+    >
+      <div style="display: flex; gap: 14px; min-height: 440px;">
+        <div style="width: 240px; flex-shrink: 0; border-right: 1px solid var(--el-border-color-lighter); padding-right: 12px; overflow-y: auto; max-height: 460px;">
+          <div style="font-size: 12px; font-weight: 600; color: var(--el-text-color-secondary); margin-bottom: 8px;">历史会话录像 ({{ replayRecords.length }})</div>
+          <div v-if="replayLoadingList" style="font-size: 12px; color: var(--el-text-color-secondary);">加载中...</div>
+          <div v-else-if="!replayRecords.length" style="font-size: 12px; color: var(--el-text-color-secondary);">暂无该主机的操作录像</div>
+          <div
+            v-for="rec in replayRecords"
+            :key="rec.id"
+            @click="loadReplayRecord(rec)"
+            :style="{
+              padding: '8px 10px',
+              borderRadius: '8px',
+              cursor: 'pointer',
+              marginBottom: '6px',
+              border: activeReplayRecord?.id === rec.id ? '1px solid var(--el-color-primary)' : '1px solid var(--el-border-color-lighter)',
+              background: activeReplayRecord?.id === rec.id ? 'rgba(0, 113, 227, 0.08)' : 'transparent'
+            }"
+          >
+            <div style="font-size: 12.5px; font-weight: 600;">{{ rec.operator || '未知操作人' }}</div>
+            <div style="font-size: 11px; color: var(--el-text-color-secondary); margin-top: 2px;">{{ String(rec.created_at || '').slice(0, 19).replace('T', ' ') }}</div>
+            <div style="font-size: 11px; color: var(--el-text-color-secondary);">时长 {{ rec.duration || 0 }}s</div>
+          </div>
+        </div>
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px;">
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <el-button size="small" type="primary" :disabled="!replayFrames.length" @click="toggleReplayPlay">
+              {{ replayPlaying ? '暂停' : '播放' }}
+            </el-button>
+            <el-button size="small" :disabled="!replayFrames.length" @click="seekReplayFrame(0)">重播</el-button>
+            <el-select v-model="replaySpeed" size="small" style="width: 82px;">
+              <el-option label="1x" :value="1" />
+              <el-option label="2x" :value="2" />
+              <el-option label="4x" :value="4" />
+            </el-select>
+            <span style="font-size: 12px; color: var(--el-text-color-secondary); margin-left: auto;">
+              帧 {{ replayIndex }} / {{ replayFrames.length }}
+            </span>
+          </div>
+          <el-slider
+            v-if="replayFrames.length > 0"
+            v-model="replayIndex"
+            :min="0"
+            :max="replayFrames.length"
+            :show-tooltip="false"
+            @input="seekReplayFrame"
+          />
+          <pre
+            ref="replayScreenRef"
+            style="flex: 1; margin: 0; padding: 12px; border-radius: 10px; background: #1c1c1e; color: #f5f5f7; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.5; overflow: auto; max-height: 360px; white-space: pre-wrap; word-break: break-all;"
+          >{{ replayScreenText || (replayLoadingDetail ? '正在加载录像帧...' : '请选择左侧会话记录开始回放') }}</pre>
+        </div>
+      </div>
+    </el-dialog>
   </el-drawer>
 </template>
 
@@ -795,11 +874,53 @@ const initTerminal = async () => {
     return true
   })
 
-  // 3. 用户输入发送
+  // 3. 用户输入发送（集成生产高危命令实时安全护栏）
   term.onData((data) => {
-    if (ws && ws.readyState === WebSocket.OPEN) {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return
+    if (!safeGuardEnabled.value) {
       ws.send(data)
+      return
     }
+    if (data === '\x03' || data === '\x15') {
+      cmdLineBuffer = ''
+      ws.send(data)
+      return
+    }
+    if (data === '\x7f' || data === '\b') {
+      cmdLineBuffer = cmdLineBuffer.slice(0, -1)
+      ws.send(data)
+      return
+    }
+    if (data === '\r' || data === '\n') {
+      const pendingCmd = cmdLineBuffer.trim()
+      cmdLineBuffer = ''
+      const dangerReason = detectTerminalDangerCommand(pendingCmd)
+      if (dangerReason) {
+        ElMessageBox.confirm(
+          `检测到高危生产指令：\n\n${pendingCmd}\n\n风险说明：${dangerReason}\n\n确认要在 ${hostInfoLabel()} 上执行该指令吗？`,
+          '高危命令安全护栏拦截',
+          {
+            confirmButtonText: '确认放行执行',
+            cancelButtonText: '取消并清空',
+            type: 'warning',
+            distinguishCancelAndClose: true
+          }
+        ).then(() => {
+          if (ws && ws.readyState === WebSocket.OPEN) ws.send(data)
+        }).catch(() => {
+          if (ws && ws.readyState === WebSocket.OPEN) ws.send('\x03')
+          term?.writeln('\r\n\x1b[32m[安全护栏] 已拦截并取消高危命令执行。\x1b[0m')
+        })
+        return
+      }
+      ws.send(data)
+      return
+    }
+    if (!data.startsWith('\x1b')) {
+      cmdLineBuffer += data
+      if (cmdLineBuffer.length > 512) cmdLineBuffer = cmdLineBuffer.slice(-512)
+    }
+    ws.send(data)
   })
 
   // 4. 自适应尺寸监听
@@ -828,6 +949,156 @@ const buildWsUrl = (sessionId) => {
   const token = localStorage.getItem('token') || ''
   const proto = window.location.protocol === 'https:' ? 'wss' : 'ws'
   return `${proto}://${window.location.host}/api/v1/terminal/ws/${sessionId}?token=${encodeURIComponent(token)}`
+}
+
+// 高危命令安全护栏与会话审计回放状态
+const safeGuardEnabled = ref(true)
+let cmdLineBuffer = ''
+
+const hostInfoLabel = () => props.hostInfo?.name || props.hostInfo?.ip || '当前主机'
+
+const TERMINAL_DANGER_RULES = [
+  { re: /\brm\s+-[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]*\s+(\/|\*|\/etc|\/usr|\/var|\/boot|\/root|\/home)\b/i, reason: '递归强制删除系统关键目录' },
+  { re: /\b(mkfs|fdisk|parted|wipefs)\b/i, reason: '磁盘格式化/分区破坏操作' },
+  { re: /\bdd\s+if=.*\bof=\/dev\//i, reason: '底层块设备覆盖写入' },
+  { re: /\b(shutdown|reboot|poweroff|halt|init\s+0|init\s+6)\b/i, reason: '可能导致生产服务器关机或重启' },
+  { re: /\biptables\s+(-F|--flush)\b/i, reason: '清空防火墙规则可能导致断网或暴露端口' },
+  { re: /\b(drop\s+database|drop\s+table|truncate\s+table)\b/i, reason: '数据库删库/删表/清表高危操作' },
+  { re: /\bchmod\s+-R\s+777\s+\//i, reason: '递归修改根目录权限极易破坏 SSH 与系统服务' },
+  { re: /:\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:/, reason: 'Fork 炸弹会导致主机瞬间宕机' }
+]
+
+const detectTerminalDangerCommand = (cmd) => {
+  if (!cmd) return ''
+  for (const rule of TERMINAL_DANGER_RULES) {
+    if (rule.re.test(cmd)) return rule.reason
+  }
+  return ''
+}
+
+const replayDialogVisible = ref(false)
+const replayLoadingList = ref(false)
+const replayLoadingDetail = ref(false)
+const replayRecords = ref([])
+const activeReplayRecord = ref(null)
+const replayFrames = ref([])
+const replayIndex = ref(0)
+const replayPlaying = ref(false)
+const replaySpeed = ref(2)
+const replayScreenText = ref('')
+const replayScreenRef = ref(null)
+let replayTimer = null
+
+const stripAnsi = (str) => String(str || '').replace(/\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07]*\x07|\r/g, '')
+
+const stopReplayTimer = () => {
+  replayPlaying.value = false
+  if (replayTimer) {
+    clearTimeout(replayTimer)
+    replayTimer = null
+  }
+}
+
+const renderReplayTo = (idx) => {
+  const target = Math.max(0, Math.min(idx, replayFrames.value.length))
+  replayIndex.value = target
+  let out = ''
+  for (let i = 0; i < target; i++) {
+    out += stripAnsi(replayFrames.value[i].content || '')
+  }
+  replayScreenText.value = out
+  nextTick(() => {
+    if (replayScreenRef.value) {
+      replayScreenRef.value.scrollTop = replayScreenRef.value.scrollHeight
+    }
+  })
+}
+
+const seekReplayFrame = (idx) => {
+  stopReplayTimer()
+  renderReplayTo(Number(idx) || 0)
+}
+
+const scheduleNextReplayFrame = () => {
+  if (!replayPlaying.value) return
+  if (replayIndex.value >= replayFrames.value.length) {
+    replayPlaying.value = false
+    return
+  }
+  const cur = replayFrames.value[replayIndex.value]
+  const prevTime = replayIndex.value > 0 ? (replayFrames.value[replayIndex.value - 1].time || 0) : 0
+  const rawDelay = Math.max(15, Math.min(1200, (cur.time || 0) - prevTime))
+  const delay = Math.max(10, Math.round(rawDelay / (replaySpeed.value || 1)))
+  replayTimer = setTimeout(() => {
+    renderReplayTo(replayIndex.value + 1)
+    scheduleNextReplayFrame()
+  }, delay)
+}
+
+const toggleReplayPlay = () => {
+  if (!replayFrames.value.length) return
+  if (replayPlaying.value) {
+    stopReplayTimer()
+    return
+  }
+  if (replayIndex.value >= replayFrames.value.length) {
+    renderReplayTo(0)
+  }
+  replayPlaying.value = true
+  scheduleNextReplayFrame()
+}
+
+const openReplayDialog = async () => {
+  replayDialogVisible.value = true
+  replayLoadingList.value = true
+  stopReplayTimer()
+  replayRecords.value = []
+  activeReplayRecord.value = null
+  replayFrames.value = []
+  replayScreenText.value = ''
+  try {
+    const token = localStorage.getItem('token') || ''
+    const hostParam = props.hostInfo?.ip || props.hostInfo?.host || ''
+    const res = await axios.get('/api/v1/terminal/records', {
+      headers: { Authorization: `Bearer ${token}` },
+      params: { host: hostParam, page: 1, page_size: 30 }
+    })
+    if (res.data?.code === 0) {
+      const list = Array.isArray(res.data.data) ? res.data.data : (res.data.data?.list || [])
+      replayRecords.value = list
+      if (list.length > 0) {
+        await loadReplayRecord(list[0])
+      }
+    }
+  } catch {
+    ElMessage.warning('加载终端审计录像失败')
+  } finally {
+    replayLoadingList.value = false
+  }
+}
+
+const loadReplayRecord = async (rec) => {
+  stopReplayTimer()
+  activeReplayRecord.value = rec
+  replayLoadingDetail.value = true
+  replayFrames.value = []
+  replayScreenText.value = ''
+  replayIndex.value = 0
+  try {
+    const token = localStorage.getItem('token') || ''
+    const res = await axios.get(`/api/v1/terminal/records/${rec.id}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+    if (res.data?.code === 0 && res.data.data?.data) {
+      const parsed = JSON.parse(res.data.data.data)
+      replayFrames.value = Array.isArray(parsed) ? parsed.filter(f => f && f.type !== 'input') : []
+      renderReplayTo(replayFrames.value.length)
+    }
+  } catch {
+    ElMessage.warning('解析录像内容失败')
+  } finally {
+    replayLoadingDetail.value = false
+  }
 }
 
 const connectWebSocket = (sessionId) => {

@@ -1440,6 +1440,49 @@ func (h *HostHandler) GetCloudBillingAnalysis(c *gin.Context) {
 		return di < dj
 	})
 
+	type companyBillingSummary struct {
+		Company            string  `json:"company"`
+		AccountCount       int     `json:"account_count"`
+		ResourceCount      int     `json:"resource_count"`
+		AvailableAmount    float64 `json:"available_amount"`
+		CurrentMonthSpend  float64 `json:"current_month_spend"`
+		LastMonthSpend     float64 `json:"last_month_spend"`
+		AvgMonthlySpend    float64 `json:"avg_monthly_spend"`
+		Renewal30dEstimate float64 `json:"renewal_30d_estimate"`
+		Expiring30Count    int     `json:"expiring_30_count"`
+		RunwayMonths       float64 `json:"runway_months"`
+	}
+	companyMap := make(map[string]*companyBillingSummary)
+	for _, it := range items {
+		compName := strings.TrimSpace(it.Company)
+		if compName == "" {
+			compName = "未归属公司主体"
+		}
+		cs, ok := companyMap[compName]
+		if !ok {
+			cs = &companyBillingSummary{Company: compName}
+			companyMap[compName] = cs
+		}
+		cs.AccountCount++
+		cs.ResourceCount += it.ResourceCount
+		cs.AvailableAmount = math.Round((cs.AvailableAmount+it.AvailableAmount)*100) / 100
+		cs.CurrentMonthSpend = math.Round((cs.CurrentMonthSpend+it.CurrentMonthSpend)*100) / 100
+		cs.LastMonthSpend = math.Round((cs.LastMonthSpend+it.LastMonthSpend)*100) / 100
+		cs.AvgMonthlySpend = math.Round((cs.AvgMonthlySpend+it.AvgMonthlySpend)*100) / 100
+		cs.Renewal30dEstimate = math.Round((cs.Renewal30dEstimate+it.Renewal30dEstimate)*100) / 100
+		cs.Expiring30Count += it.Expiring30Count + it.ExpiredCount
+	}
+	companies := make([]companyBillingSummary, 0, len(companyMap))
+	for _, cs := range companyMap {
+		if cs.AvgMonthlySpend > 0 && cs.AvailableAmount > 0 {
+			cs.RunwayMonths = math.Round((cs.AvailableAmount/cs.AvgMonthlySpend)*10) / 10
+		}
+		companies = append(companies, *cs)
+	}
+	sort.Slice(companies, func(i, j int) bool {
+		return companies[i].CurrentMonthSpend > companies[j].CurrentMonthSpend
+	})
+
 	payload := gin.H{
 		"current_cycle":          curCycle,
 		"last_cycle":             lastCycle,
@@ -1459,6 +1502,7 @@ func (h *HostHandler) GetCloudBillingAnalysis(c *gin.Context) {
 		"product_breakdown":      mergedProducts,
 		"product_breakdown_list": buildSortedProductShares(mergedProducts),
 		"expiring_items":         expiringList,
+		"companies":              companies,
 		"accounts":               items,
 	}
 

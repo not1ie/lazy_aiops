@@ -3509,6 +3509,19 @@ func (h *HostHandler) ListCloudResources(c *gin.Context) {
 	if accountID := strings.TrimSpace(c.Query("account_id")); accountID != "" {
 		baseQuery = baseQuery.Where("account_id = ?", accountID)
 	}
+	if company := strings.TrimSpace(c.Query("company")); company != "" {
+		var acctIDs []string
+		if company == "__unassigned__" || company == "未归属主体" {
+			_ = h.db.Model(&CloudAccount{}).Where("company = '' OR company IS NULL").Pluck("id", &acctIDs).Error
+		} else {
+			_ = h.db.Model(&CloudAccount{}).Where("company = ?", company).Pluck("id", &acctIDs).Error
+		}
+		if len(acctIDs) == 0 {
+			baseQuery = baseQuery.Where("1 = 0")
+		} else {
+			baseQuery = baseQuery.Where("account_id IN ?", acctIDs)
+		}
+	}
 	if project := strings.TrimSpace(c.Query("project")); project != "" {
 		if project == "__unassigned__" || project == "未归类项目" {
 			baseQuery = baseQuery.Where("(project = '' OR project IS NULL)")
@@ -3526,7 +3539,7 @@ func (h *HostHandler) ListCloudResources(c *gin.Context) {
 
 	// 计算当前账号/关键词下的全部分类统计与过期预警数（必须先 Session 克隆，避免 Select 污染 baseQuery）
 	var allForSummary []CloudResource
-	_ = baseQuery.Session(&gorm.Session{}).Select("id, type, category, expired_at, renew_status").Find(&allForSummary).Error
+	_ = baseQuery.Session(&gorm.Session{}).Select("id, type, category, expired_at, renew_status, auto_renew").Find(&allForSummary).Error
 	byCategory := map[string]int{
 		"ecs":    0,
 		"rds":    0,
@@ -3540,6 +3553,7 @@ func (h *HostHandler) ListCloudResources(c *gin.Context) {
 	expiredCount := 0
 	expiring7Count := 0
 	expiring30Count := 0
+	manualAlertCount := 0
 	for i := range allForSummary {
 		fillCloudResourceMeta(&allForSummary[i])
 		cat := allForSummary[i].Category
@@ -3550,14 +3564,24 @@ func (h *HostHandler) ListCloudResources(c *gin.Context) {
 		if allForSummary[i].RenewStatus == "renewed" || allForSummary[i].RenewStatus == "ignored" {
 			continue
 		}
+		isAuto := allForSummary[i].AutoRenew != nil && *allForSummary[i].AutoRenew
 		switch allForSummary[i].ExpireStatus {
 		case "expired":
 			expiredCount++
+			if !isAuto {
+				manualAlertCount++
+			}
 		case "expiring_7":
 			expiring7Count++
 			expiring30Count++
+			if !isAuto {
+				manualAlertCount++
+			}
 		case "expiring_30":
 			expiring30Count++
+			if !isAuto {
+				manualAlertCount++
+			}
 		}
 	}
 
@@ -3593,6 +3617,14 @@ func (h *HostHandler) ListCloudResources(c *gin.Context) {
 		query = query.Where("expired_at IS NOT NULL AND expired_at > ?", now.AddDate(0, 0, 30))
 	case "none":
 		query = query.Where("expired_at IS NULL")
+	}
+
+	// 过滤自动续费状态
+	switch strings.ToLower(strings.TrimSpace(c.Query("auto_renew"))) {
+	case "true", "on", "auto":
+		query = query.Where("auto_renew = ?", true)
+	case "false", "off", "manual":
+		query = query.Where("(auto_renew = ? OR auto_renew IS NULL)", false)
 	}
 
 	var total int64
@@ -3636,12 +3668,13 @@ func (h *HostHandler) ListCloudResources(c *gin.Context) {
 	}
 
 	summary := gin.H{
-		"total":             len(allForSummary),
-		"by_category":       byCategory,
-		"expired_count":     expiredCount,
-		"expiring_7_count":  expiring7Count,
-		"expiring_30_count": expiring30Count,
-		"alert_count":       expiredCount + expiring30Count,
+		"total":              len(allForSummary),
+		"by_category":        byCategory,
+		"expired_count":      expiredCount,
+		"expiring_7_count":   expiring7Count,
+		"expiring_30_count":  expiring30Count,
+		"alert_count":        expiredCount + expiring30Count,
+		"manual_alert_count": manualAlertCount,
 	}
 
 	if pageStr != "" && pageSizeStr != "" {

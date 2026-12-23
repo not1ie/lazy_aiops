@@ -251,8 +251,8 @@
               <template #default="{ row }">
                 <div class="op-row">
                   <el-button link size="small" type="primary" @click="openWebTerminal(row)">终端</el-button>
+                  <el-button link size="small" type="success" @click="openDiagnose(row)">诊断</el-button>
                   <el-button link size="small" @click="openDetail(row)">详情</el-button>
-                  <el-button link size="small" type="warning" @click="handleTest(row)">检测</el-button>
                   <el-button link size="small" type="primary" @click="handleEdit(row)">编辑</el-button>
                   <el-dropdown trigger="click" @command="(command) => handleRowCommand(row, command)">
                     <el-button link size="small">
@@ -261,7 +261,8 @@
                     <template #dropdown>
                       <el-dropdown-menu>
                         <el-dropdown-item command="terminal">Web 终端</el-dropdown-item>
-                        <el-dropdown-item command="diagnose">网络诊断</el-dropdown-item>
+                        <el-dropdown-item command="test">连通性检测</el-dropdown-item>
+                        <el-dropdown-item command="diagnose">SRE 深度诊断</el-dropdown-item>
                         <el-dropdown-item command="process">进程</el-dropdown-item>
                         <el-dropdown-item command="tcp">TCP</el-dropdown-item>
                         <el-dropdown-item command="monitor">监控</el-dropdown-item>
@@ -799,6 +800,93 @@
       v-model="terminalDrawerVisible"
       :host-info="activeTerminalHost"
     />
+
+    <!-- 1 秒 SRE 排障诊断抽屉 -->
+    <el-drawer
+      v-model="sreDrawerVisible"
+      :title="`SRE 实时排障 · ${sreTargetHost?.name || ''} (${sreTargetHost?.ip || ''})`"
+      size="760px"
+      destroy-on-close
+    >
+      <div v-loading="sreLoading" style="display: flex; flex-direction: column; gap: 14px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+          <span style="font-size: 12px; color: var(--el-text-color-secondary);">
+            采集时间：{{ sreSnapshot?.checked_at || '-' }}
+            <span v-if="sreSnapshot?.duration_ms"> · 耗时 {{ sreSnapshot.duration_ms }}ms</span>
+          </span>
+          <div style="display: flex; gap: 8px;">
+            <el-button size="small" type="primary" plain icon="Monitor" @click="sreTargetHost && openWebTerminal(sreTargetHost)">打开终端</el-button>
+            <el-button size="small" icon="Refresh" :loading="sreLoading" @click="sreTargetHost && fetchHostSRESnapshot(sreTargetHost)">重新采集</el-button>
+          </div>
+        </div>
+
+        <el-alert v-if="sreError" :title="sreError" type="error" show-icon :closable="false" />
+
+        <template v-if="sreSnapshot">
+          <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;">
+            <div style="padding: 12px; border-radius: 12px; background: var(--el-fill-color-light); border: 1px solid var(--el-border-color-lighter);">
+              <div style="font-size: 11.5px; color: var(--el-text-color-secondary);">内核版本</div>
+              <div style="font-size: 13px; font-weight: 600; margin-top: 4px; word-break: break-all;">{{ sreSnapshot.kernel || '-' }}</div>
+            </div>
+            <div style="padding: 12px; border-radius: 12px; background: var(--el-fill-color-light); border: 1px solid var(--el-border-color-lighter);">
+              <div style="font-size: 11.5px; color: var(--el-text-color-secondary);">内存使用</div>
+              <div style="font-size: 14px; font-weight: 600; margin-top: 4px;">
+                {{ sreSnapshot.mem_used_mb || '-' }} / {{ sreSnapshot.mem_total_mb || '-' }} MB
+              </div>
+            </div>
+            <div style="padding: 12px; border-radius: 12px; background: var(--el-fill-color-light); border: 1px solid var(--el-border-color-lighter);">
+              <div style="font-size: 11.5px; color: var(--el-text-color-secondary);">最高磁盘使用率</div>
+              <div style="font-size: 15px; font-weight: 700; margin-top: 4px;" :style="{ color: (sreSnapshot.max_disk_pct || 0) >= 85 ? '#ff3b30' : '#34c759' }">
+                {{ sreSnapshot.max_disk_pct || 0 }}%
+              </div>
+            </div>
+            <div style="padding: 12px; border-radius: 12px; background: var(--el-fill-color-light); border: 1px solid var(--el-border-color-lighter);">
+              <div style="font-size: 11.5px; color: var(--el-text-color-secondary);">僵尸进程</div>
+              <div style="font-size: 15px; font-weight: 700; margin-top: 4px;" :style="{ color: Number(sreSnapshot.zombie_count || 0) > 0 ? '#ff9500' : 'inherit' }">
+                {{ sreSnapshot.zombie_count || 0 }}
+              </div>
+            </div>
+          </div>
+
+          <div v-if="sreSnapshot.uptime" style="font-size: 12px; padding: 8px 12px; border-radius: 10px; background: var(--el-fill-color-lighter); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">
+            {{ sreSnapshot.uptime }}
+          </div>
+
+          <el-tabs v-model="sreActiveTab">
+            <el-tab-pane label="Top 进程" name="proc">
+              <div style="font-size: 12px; font-weight: 600; margin-bottom: 6px;">CPU 占用 Top 10</div>
+              <pre style="margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: #1c1c1e; color: #f5f5f7; font-size: 11.5px; overflow-x: auto; line-height: 1.5;">{{ sreSnapshot.top_cpu || '无输出' }}</pre>
+              <div style="font-size: 12px; font-weight: 600; margin-bottom: 6px;">内存占用 Top 10</div>
+              <pre style="margin: 0; padding: 10px 12px; border-radius: 10px; background: #1c1c1e; color: #f5f5f7; font-size: 11.5px; overflow-x: auto; line-height: 1.5;">{{ sreSnapshot.top_mem || '无输出' }}</pre>
+            </el-tab-pane>
+            <el-tab-pane label="磁盘与止血清理" name="disk">
+              <div style="display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap;">
+                <el-button size="small" type="warning" plain :loading="sreCleaning" @click="runHostQuickClean('clean_logs')">清理 7 天前归档日志</el-button>
+                <el-button size="small" type="warning" plain :loading="sreCleaning" @click="runHostQuickClean('clean_journal')">收缩 systemd 日志 (200M)</el-button>
+                <el-button size="small" type="primary" plain :loading="sreCleaning" @click="runHostQuickClean('clean_docker')">清理 Docker 悬空镜像/缓存</el-button>
+              </div>
+              <el-table :data="sreSnapshot.disks || []" size="small" border style="width: 100%">
+                <el-table-column prop="mount" label="挂载点" min-width="110" show-overflow-tooltip />
+                <el-table-column prop="filesystem" label="文件系统" min-width="130" show-overflow-tooltip />
+                <el-table-column prop="used" label="已用" width="76" />
+                <el-table-column prop="size" label="总量" width="76" />
+                <el-table-column label="使用率" width="150">
+                  <template #default="{ row }">
+                    <el-progress :percentage="row.use_percent" :status="row.use_percent >= 85 ? 'exception' : row.use_percent >= 70 ? 'warning' : 'success'" />
+                  </template>
+                </el-table-column>
+              </el-table>
+            </el-tab-pane>
+            <el-tab-pane label="监听端口" name="ports">
+              <pre style="margin: 0; padding: 10px 12px; border-radius: 10px; background: #1c1c1e; color: #f5f5f7; font-size: 11.5px; overflow-x: auto; line-height: 1.5;">{{ sreSnapshot.ports || '无监听端口数据' }}</pre>
+            </el-tab-pane>
+            <el-tab-pane label="最近错误日志" name="logs">
+              <pre style="margin: 0; padding: 10px 12px; border-radius: 10px; background: #1c1c1e; color: #f5f5f7; font-size: 11.5px; overflow-x: auto; max-height: 440px; line-height: 1.5;">{{ sreSnapshot.logs || '暂无系统错误日志' }}</pre>
+            </el-tab-pane>
+          </el-tabs>
+        </template>
+      </div>
+    </el-drawer>
   </el-card>
 </template>
 
@@ -2025,24 +2113,62 @@ const openMonitor = (row) => {
   })
 }
 
-const openDiagnose = async (row) => {
+const sreDrawerVisible = ref(false)
+const sreTargetHost = ref(null)
+const sreLoading = ref(false)
+const sreCleaning = ref(false)
+const sreError = ref('')
+const sreSnapshot = ref(null)
+const sreActiveTab = ref('proc')
+
+const fetchHostSRESnapshot = async (row) => {
+  sreLoading.value = true
+  sreError.value = ''
   try {
-    const res = await axios.post(`/api/v1/cmdb/hosts/${row.id}/diagnose`, {}, { headers: authHeaders() })
+    const res = await axios.post(`/api/v1/cmdb/hosts/${row.id}/sre-snapshot`, {}, { headers: authHeaders(), timeout: 30000 })
     if (res.data?.code === 0) {
-      const diag = res.data.data
-      const portsText = (diag.tcp_ports || []).map(p => `端口 ${p.port} (${p.protocol}): ${p.status === 'OPEN' ? '[开放]' : '[关闭]'}`).join('\n')
-      ElMessageBox.alert(
-        `目标主机: ${diag.target_host} (${diag.target_ip})\nICMP Ping 状态: ${diag.ping_status} (${diag.ping_latency_ms}ms, 丢包率: ${diag.packet_loss})\n\n关键服务端口连通性:\n${portsText}`,
-        '网络连通性深度诊断结果',
-        { confirmButtonText: '确定', type: 'success' }
-      )
+      sreSnapshot.value = res.data.data
+    } else {
+      sreError.value = res.data?.message || '采集主机诊断快照失败'
     }
   } catch (e) {
-    ElMessage.error(getErrorMessage(e, '诊断失败'))
+    sreError.value = getErrorMessage(e, '采集主机诊断快照失败')
+  } finally {
+    sreLoading.value = false
+  }
+}
+
+const openDiagnose = async (row) => {
+  sreTargetHost.value = row
+  sreSnapshot.value = null
+  sreActiveTab.value = 'proc'
+  sreDrawerVisible.value = true
+  await fetchHostSRESnapshot(row)
+}
+
+const runHostQuickClean = async (action) => {
+  if (!sreTargetHost.value) return
+  sreCleaning.value = true
+  try {
+    const res = await axios.post(`/api/v1/cmdb/hosts/${sreTargetHost.value.id}/quick-clean`, { action }, { headers: authHeaders(), timeout: 45000 })
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || '清理完成')
+      await fetchHostSRESnapshot(sreTargetHost.value)
+    } else {
+      ElMessage.error(res.data?.message || '清理失败')
+    }
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e, '清理执行失败'))
+  } finally {
+    sreCleaning.value = false
   }
 }
 
 const handleRowCommand = (row, command) => {
+  if (command === 'test') {
+    handleTest(row)
+    return
+  }
   if (command === 'diagnose') {
     openDiagnose(row)
     return

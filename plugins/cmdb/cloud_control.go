@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/gin-gonic/gin"
 )
@@ -548,4 +549,136 @@ func fetchAliyunAutoRenewMap(ak, sk string, resources []CloudResource) map[strin
 	}
 
 	return result
+}
+
+// BatchSetCloudResourceAutoRenew 批量开启/关闭选中云资源的自动续费
+func (h *HostHandler) BatchSetCloudResourceAutoRenew(c *gin.Context) {
+	var req struct {
+		ResourceIDs []string `json:"resource_ids" binding:"required"`
+		Enabled     bool     `json:"enabled"`
+		Duration    int      `json:"duration"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || len(req.ResourceIDs) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "请选择至少一个云资源"})
+		return
+	}
+	if req.Duration <= 0 {
+		req.Duration = 1
+	}
+
+	var list []CloudResource
+	if err := h.db.Preload("Account").Where("id IN ?", req.ResourceIDs).Find(&list).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
+		return
+	}
+
+	type batchItem struct {
+		ID      string `json:"id"`
+		Name    string `json:"name"`
+		Success bool   `json:"success"`
+		Message string `json:"message"`
+	}
+	results := make([]batchItem, len(list))
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 4)
+
+	for i, res := range list {
+		wg.Add(1)
+		go func(idx int, target CloudResource) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			item := batchItem{ID: target.ID, Name: firstNonEmpty(target.Name, target.ResourceID)}
+			if target.Account == nil || !strings.EqualFold(firstNonEmpty(target.Provider, target.Account.Provider), "aliyun") {
+				item.Message = "仅支持阿里云实例"
+				results[idx] = item
+				return
+			}
+			ak, sk := h.resolveCloudCredentials(target.Account)
+			if ak == "" || sk == "" {
+				item.Message = "云账号缺少密钥"
+				results[idx] = item
+				return
+			}
+			cat := strings.ToLower(firstNonEmpty(target.Category, target.Type))
+			reg := firstNonEmpty(strings.TrimSpace(target.Region), strings.TrimSpace(target.Account.Region), "cn-hangzhou")
+			var apiErr error
+			switch cat {
+			case "ecs":
+				params := map[string]string{
+					"RegionId":   reg,
+					"InstanceId": target.ResourceID,
+					"AutoRenew":  strconv.FormatBool(req.Enabled),
+				}
+				if req.Enabled {
+					params["RenewalStatus"] = "AutoRenewal"
+					params["Duration"] = strconv.Itoa(req.Duration)
+					params["PeriodUnit"] = "Month"
+				} else {
+					params["RenewalStatus"] = "Normal"
+				}
+				_, _, apiErr = callAliyunRPCPost(fmt.Sprintf("ecs.%s.aliyuncs.com", reg), "2014-05-26", "ModifyInstanceAutoRenewAttribute", ak, sk, params)
+			case "rds":
+				params := map[string]string{"RegionId": reg, "DBInstanceId": target.ResourceID}
+				if req.Enabled {
+					params["AutoRenew"] = "True"
+					params["Duration"] = strconv.Itoa(req.Duration)
+				} else {
+					params["AutoRenew"] = "False"
+				}
+				_, _, apiErr = callAliyunRPCPost("rds.aliyuncs.com", "2014-08-15", "ModifyInstanceAutoRenewalAttribute", ak, sk, params)
+			case "redis", "slb":
+				prodCode, _ := aliyunBSSProductCode(cat)
+				params := map[string]string{"InstanceIDs": target.ResourceID, "ProductCode": prodCode}
+				if req.Enabled {
+					params["RenewalStatus"] = "AutoRenewal"
+					params["RenewalPeriod"] = strconv.Itoa(req.Duration)
+					params["RenewalPeriodUnit"] = "M"
+				} else {
+					params["RenewalStatus"] = "ManualRenewal"
+				}
+				_, _, apiErr = callAliyunRPCPost("business.aliyuncs.com", "2017-12-14", "SetRenewal", ak, sk, params)
+			default:
+				item.Message = fmt.Sprintf("品类 %s 暂不支持", strings.ToUpper(cat))
+				results[idx] = item
+				return
+			}
+			if apiErr != nil {
+				item.Message = apiErr.Error()
+				results[idx] = item
+				return
+			}
+			en := req.Enabled
+			period := req.Duration
+			if !en {
+				period = 0
+			}
+			_ = h.db.Model(&CloudResource{}).Where("id = ?", target.ID).Updates(map[string]interface{}{
+				"auto_renew":        &en,
+				"auto_renew_period": period,
+			}).Error
+			item.Success = true
+			if req.Enabled {
+				item.Message = fmt.Sprintf("已开启自动续费（每%d月）", req.Duration)
+			} else {
+				item.Message = "已关闭自动续费"
+			}
+			results[idx] = item
+		}(i, res)
+	}
+	wg.Wait()
+
+	okCnt, failCnt := 0, 0
+	for _, r := range results {
+		if r.Success {
+			okCnt++
+		} else {
+			failCnt++
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"code":    0,
+		"message": fmt.Sprintf("批量自动续费操作完成：成功 %d 项，失败 %d 项", okCnt, failCnt),
+		"data":    gin.H{"success": okCnt, "failed": failCnt, "items": results},
+	})
 }

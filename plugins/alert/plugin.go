@@ -88,6 +88,7 @@ func (p *AlertPlugin) RegisterRoutes(g *gin.RouterGroup) {
 		alerts.GET("", h.ListAlerts)
 		alerts.GET("/:id", h.GetAlert)
 		alerts.POST("/:id/ack", h.AckAlert)
+		alerts.POST("/:id/silence", h.SilenceAlert)
 		alerts.POST("/:id/resolve", h.ResolveAlert)
 		alerts.POST("/:id/create-workorder", h.CreateWorkOrderFromAlert)
 		alerts.POST("/:id/analyze-ai", h.AnalyzeAlertWithAI)

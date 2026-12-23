@@ -59,13 +59,24 @@
         </template>
       </el-table-column>
       <el-table-column prop="fired_at" label="触发时间" min-width="170" />
-      <el-table-column label="操作" width="440" fixed="right">
+      <el-table-column label="操作" width="490" fixed="right">
         <template #default="scope">
           <el-button size="small" type="primary" plain icon="Cpu" @click="openAIModal(scope.row)">AI诊断</el-button>
-          <el-button size="small" type="warning" plain icon="MagicStick" @click="openRemediationModal(scope.row)">自愈</el-button>
-          <el-button size="small" @click="openDetail(scope.row)">详情</el-button>
-          <el-button size="small" plain @click="ack(scope.row)">确认</el-button>
+          <el-button size="small" type="warning" plain icon="MagicStick" @click="openRemediationModal(scope.row)">止血</el-button>
+          <el-button size="small" plain @click="ack(scope.row)">认领</el-button>
+          <el-dropdown trigger="click" style="margin: 0 6px;" @command="(hrs) => silenceAlert(scope.row, hrs)">
+            <el-button size="small" plain>静默</el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item :command="2">静默 2 小时</el-dropdown-item>
+                <el-dropdown-item :command="6">静默 6 小时</el-dropdown-item>
+                <el-dropdown-item :command="24">静默 24 小时</el-dropdown-item>
+                <el-dropdown-item :command="72">静默 72 小时</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
           <el-button size="small" type="success" plain @click="resolve(scope.row)">恢复</el-button>
+          <el-button size="small" @click="openDetail(scope.row)">详情</el-button>
           <el-button
             size="small"
             type="info"
@@ -128,6 +139,14 @@
         <el-button type="primary" size="small" icon="VideoPlay" :loading="triggeringRem" @click="triggerRemediation">
           立即执行自愈
         </el-button>
+      </div>
+
+      <!-- 一键止血快捷预案 -->
+      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--el-fill-color-light);">
+        <span style="font-size: 12px; font-weight: 600; color: var(--el-text-color-secondary);">快捷止血预案：</span>
+        <el-button size="small" plain @click="jumpToTargetHost(currentAlert)">定位目标主机</el-button>
+        <el-button size="small" type="warning" plain :loading="quickCleaning" @click="runAlertHostQuickClean('clean_logs')">清理 7 天前日志</el-button>
+        <el-button size="small" type="warning" plain :loading="quickCleaning" @click="runAlertHostQuickClean('clean_docker')">清理 Docker 悬空镜像</el-button>
       </div>
 
       <el-divider style="margin: 12px 0;" />
@@ -268,14 +287,72 @@ const runAIAnalysis = async () => {
 
 const ack = async (row) => {
   try {
-    await ElMessageBox.confirm('确认该告警？', '提示', { type: 'warning' })
+    await ElMessageBox.confirm('确认认领该告警？', '提示', { type: 'warning' })
     await axios.post(`/api/v1/alert/alerts/${row.id}/ack`, {}, { headers: authHeaders() })
-    ElMessage.success('已确认')
+    ElMessage.success('已认领')
     await fetchAlerts()
   } catch (err) {
     if (!isCancelError(err)) {
-      ElMessage.error(getErrorMessage(err, '确认告警失败'))
+      ElMessage.error(getErrorMessage(err, '认领告警失败'))
     }
+  }
+}
+
+const silenceAlert = async (row, hours) => {
+  try {
+    const res = await axios.post(`/api/v1/alert/alerts/${row.id}/silence`, { duration_hours: hours }, { headers: authHeaders() })
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || `已静默 ${hours} 小时`)
+      await fetchAlerts()
+    } else {
+      ElMessage.error(res.data?.message || '静默失败')
+    }
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '静默告警失败'))
+  }
+}
+
+const quickCleaning = ref(false)
+
+const extractTargetIP = (targetStr) => {
+  const m = String(targetStr || '').match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/)
+  return m ? m[0] : String(targetStr || '').trim()
+}
+
+const jumpToTargetHost = (row) => {
+  const kw = extractTargetIP(row?.target)
+  remediationVisible.value = false
+  router.push({ path: '/host', query: kw ? { keyword: kw } : {} })
+}
+
+const runAlertHostQuickClean = async (action) => {
+  const ip = extractTargetIP(currentAlert.value?.target)
+  if (!ip) {
+    ElMessage.warning('无法从告警目标解析主机地址')
+    return
+  }
+  quickCleaning.value = true
+  try {
+    const hostRes = await axios.get('/api/v1/cmdb/hosts', {
+      headers: authHeaders(),
+      params: { keyword: ip }
+    })
+    const hostList = Array.isArray(hostRes.data?.data) ? hostRes.data.data : (hostRes.data?.data?.list || [])
+    const matched = hostList.find(h => h.ip === ip || h.name === ip) || hostList[0]
+    if (!matched?.id) {
+      ElMessage.warning(`未在 CMDB 主机资产中匹配到 ${ip}，请先纳管该主机`)
+      return
+    }
+    const cleanRes = await axios.post(`/api/v1/cmdb/hosts/${matched.id}/quick-clean`, { action }, { headers: authHeaders(), timeout: 45000 })
+    if (cleanRes.data?.code === 0) {
+      ElMessage.success(cleanRes.data.message || '止血清理完成')
+    } else {
+      ElMessage.error(cleanRes.data?.message || '止血清理失败')
+    }
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '执行止血预案失败'))
+  } finally {
+    quickCleaning.value = false
   }
 }
 

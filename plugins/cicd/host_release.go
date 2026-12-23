@@ -581,13 +581,15 @@ func (h *CICDHandler) runSingleHostDeploy(release *CICDRelease, host *cmdb.Host,
 		"HOST_IP":      host.IP,
 	}
 
-	// 1. 自动版本备份
+	// 1. 自动版本备份（自动保留最近 5 份历史快照，避免撑爆磁盘）
 	if release.BackupEnabled && deployDir != "" {
-		appendLog("backup", fmt.Sprintf("开始备份现有目录 %s -> %s", deployDir, backupPath))
+		backupRoot := fmt.Sprintf("/tmp/lazyops-backups/%s", safePathSegment(release.Name))
+		appendLog("backup", fmt.Sprintf("开始备份现有目录 %s -> %s（自动保留最近 5 份）", deployDir, backupPath))
 		backupCmd := fmt.Sprintf(`set -e
 if [ -e '%s' ]; then
   mkdir -p '%s'
   cp -a '%s/.' '%s/' 2>/dev/null || cp -a '%s' '%s/'
+  ls -1dt '%s'/* 2>/dev/null | tail -n +6 | xargs -r rm -rf 2>/dev/null || true
   echo "BACKUP_DONE=%s"
 else
   mkdir -p '%s'
@@ -596,6 +598,7 @@ fi`,
 			escapeSingleQuote(deployDir), escapeSingleQuote(backupPath),
 			escapeSingleQuote(deployDir), escapeSingleQuote(backupPath),
 			escapeSingleQuote(deployDir), escapeSingleQuote(backupPath),
+			escapeSingleQuote(backupRoot),
 			escapeSingleQuote(backupPath), escapeSingleQuote(deployDir),
 		)
 		out, stderr, bErr := client.Execute(backupCmd)

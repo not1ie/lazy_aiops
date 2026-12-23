@@ -37,6 +37,15 @@
               纳管主机 ({{ selectedECSResources.length }})
             </el-button>
             <el-button
+              v-if="activeTab === 'resources' && selectedResources.length > 0"
+              type="primary"
+              plain
+              icon="Refresh"
+              @click="openBatchAutoRenewDialog"
+            >
+              批量自动续费 ({{ selectedResources.length }})
+            </el-button>
+            <el-button
               v-if="activeTab === 'resources'"
               type="warning"
               plain
@@ -237,7 +246,7 @@
             </div>
             <div
               class="stat-tile tile-alert"
-              :class="{ active: resourceFilters.expire_status === 'alert', 'has-alert': resourceSummary.alert_count > 0 }"
+              :class="{ active: resourceFilters.expire_status === 'alert' && !resourceFilters.auto_renew, 'has-alert': resourceSummary.alert_count > 0 }"
               @click="selectExpireAlertCard"
             >
               <div class="tile-top">
@@ -249,10 +258,28 @@
                 <span v-if="resourceSummary.expired_count > 0" class="tile-sub">已过期 {{ resourceSummary.expired_count }}</span>
               </div>
             </div>
+            <div
+              class="stat-tile tile-alert"
+              :class="{ active: resourceFilters.expire_status === 'alert' && resourceFilters.auto_renew === 'manual', 'has-alert': (resourceSummary.manual_alert_count || 0) > 0 }"
+              @click="selectManualAlertCard"
+            >
+              <div class="tile-top">
+                <span class="tile-dot dot-amber"></span>
+                <span class="tile-label">待人工续费</span>
+              </div>
+              <div class="tile-value text-danger">
+                {{ resourceSummary.manual_alert_count || 0 }}
+                <span class="tile-sub">未开自动续费</span>
+              </div>
+            </div>
           </div>
 
           <!-- 紧凑筛选工具栏（自适应缩放换行） -->
           <div class="filters">
+            <el-select v-model="resourceFilters.company" placeholder="全部公司主体" clearable class="filter-select-sm">
+              <el-option v-for="c in companyOptions" :key="c" :label="c" :value="c" />
+              <el-option label="未归属主体" value="__unassigned__" />
+            </el-select>
             <el-select v-model="resourceFilters.account_id" placeholder="全部云账号" clearable class="filter-select-account">
               <el-option v-for="acc in accounts" :key="acc.id" :label="`${acc.name} (${providerMap[acc.provider] || acc.provider})`" :value="acc.id" />
             </el-select>
@@ -267,6 +294,10 @@
               <el-option label="90天内到期" value="expiring_90" />
               <el-option label="正常 (>30天)" value="normal" />
               <el-option label="按量 / 无到期" value="none" />
+            </el-select>
+            <el-select v-model="resourceFilters.auto_renew" placeholder="续费方式" clearable class="filter-select-sm">
+              <el-option label="仅看手动续费" value="manual" />
+              <el-option label="已开自动续费" value="auto" />
             </el-select>
             <el-select v-model="resourceFilters.sort" placeholder="排序方式" class="filter-select-sm">
               <el-option label="预警优先" value="" />
@@ -310,7 +341,7 @@
                     {{ row.name }}
                   </div>
                   <div class="res-id">
-                    <span>{{ row.resource_id }}</span>
+                    <span class="copyable-text" title="点击复制实例 ID" @click.stop="copyQuickText(row.resource_id, '实例 ID')">{{ row.resource_id }}</span>
                     <span v-if="row.project" class="res-proj-chip">{{ row.project }}</span>
                   </div>
                 </template>
@@ -320,12 +351,18 @@
               <el-table-column :label="endpointColumnLabel" min-width="168" show-overflow-tooltip>
                 <template #default="{ row }">
                   <template v-if="(row.category || row.type) === 'ecs'">
-                    <div v-if="row.public_ip" class="ip-line"><span class="ip-badge pub">公</span>{{ row.public_ip }}</div>
-                    <div v-if="row.private_ip" class="ip-line"><span class="ip-badge priv">内</span>{{ row.private_ip }}</div>
+                    <div v-if="row.public_ip" class="ip-line copyable-text" title="点击复制公网 IP" @click.stop="copyQuickText(row.public_ip, '公网 IP')"><span class="ip-badge pub">公</span>{{ row.public_ip }}</div>
+                    <div v-if="row.private_ip" class="ip-line copyable-text" title="点击复制内网 IP" @click.stop="copyQuickText(row.private_ip, '内网 IP')"><span class="ip-badge priv">内</span>{{ row.private_ip }}</div>
                     <span v-if="!row.public_ip && !row.private_ip" class="muted-cell">{{ row.ip || '-' }}</span>
                   </template>
                   <template v-else>
-                    <span class="mono-text">{{ row.endpoint || row.ip || '-' }}</span>
+                    <span
+                      v-if="row.endpoint || row.ip"
+                      class="mono-text copyable-text"
+                      title="点击复制连接地址"
+                      @click.stop="copyQuickText(row.endpoint || row.ip, '访问端点')"
+                    >{{ row.endpoint || row.ip }}</span>
+                    <span v-else class="muted-cell">-</span>
                   </template>
                 </template>
               </el-table-column>
@@ -424,8 +461,8 @@
                   <el-tooltip :content="row.account?.name || '-'" placement="top" :show-after="250" :disabled="!row.account?.name">
                     <div class="spec-main account-name-ellipsis">{{ row.account?.name || '-' }}</div>
                   </el-tooltip>
-                  <div v-if="row.provider || row.account?.provider" class="spec-sub">
-                    {{ providerMap[row.provider || row.account?.provider] || row.provider || row.account?.provider }}
+                  <div v-if="row.account?.company || row.provider || row.account?.provider" class="spec-sub account-name-ellipsis">
+                    <span v-if="row.account?.company">{{ row.account.company }} · </span>{{ providerMap[row.provider || row.account?.provider] || row.provider || row.account?.provider }}
                   </div>
                 </template>
               </el-table-column>
@@ -651,6 +688,50 @@
               </div>
             </div>
 
+            <!-- 按公司主体汇总财务概览 -->
+            <template v-if="(billingData.companies || []).length > 0">
+              <div class="billing-section-title">按公司主体财务汇总</div>
+              <el-table :data="billingData.companies || []" stripe border style="width: 100%; margin-bottom: 18px;">
+                <el-table-column prop="company" label="公司主体" min-width="200" show-overflow-tooltip>
+                  <template #default="{ row }">
+                    <div class="spec-main">{{ row.company }}</div>
+                    <div class="spec-sub">{{ row.account_count }} 个账号 · {{ row.resource_count }} 项资产</div>
+                  </template>
+                </el-table-column>
+                <el-table-column label="总可用余额" width="142" align="right">
+                  <template #default="{ row }">
+                    <span class="mono-num">¥ {{ formatMoney(row.available_amount) }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="本月消费" width="136" align="right">
+                  <template #default="{ row }">
+                    <span class="mono-num">¥ {{ formatMoney(row.current_month_spend) }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="上月消费" width="136" align="right">
+                  <template #default="{ row }">
+                    <span class="mono-num muted-cell">¥ {{ formatMoney(row.last_month_spend) }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="30天续费预算" width="146" align="right">
+                  <template #default="{ row }">
+                    <span class="mono-num" :style="row.renewal_30d_estimate > 0 ? 'color:#d97706;font-weight:600;' : ''">¥ {{ formatMoney(row.renewal_30d_estimate) }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="临期资产" width="96" align="center">
+                  <template #default="{ row }">
+                    <el-tag v-if="row.expiring_30_count > 0" type="danger" size="small" effect="light">{{ row.expiring_30_count }} 项</el-tag>
+                    <span v-else class="muted-cell">0</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="预计可用" width="108" align="center">
+                  <template #default="{ row }">
+                    <span class="mono-num">{{ formatRunway(row.runway_months) }}</span>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </template>
+
             <!-- 分账号账单、余额与可用月数明细表 -->
             <div class="billing-section-title">分账号余额与月度账单明细</div>
             <el-table :data="billingData.accounts || []" stripe border style="width: 100%;">
@@ -768,6 +849,32 @@
     </el-card>
 
     <!-- 新增 / 编辑弹窗 -->
+    <el-dialog append-to-body v-model="batchAutoRenewVisible" title="批量设置自动续费" width="460px">
+      <el-form label-width="108px">
+        <el-form-item label="已选实例">
+          <span>{{ selectedResources.length }} 项（仅对阿里云包年包月 ECS/RDS/Redis/SLB 生效）</span>
+        </el-form-item>
+        <el-form-item label="自动续费开关">
+          <el-radio-group v-model="batchAutoRenewForm.enabled">
+            <el-radio :label="true">开启自动续费</el-radio>
+            <el-radio :label="false">关闭（改为手动续费）</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="batchAutoRenewForm.enabled" label="续费周期">
+          <el-select v-model="batchAutoRenewForm.duration" style="width: 180px">
+            <el-option label="每 1 个月" :value="1" />
+            <el-option label="每 3 个月" :value="3" />
+            <el-option label="每 6 个月" :value="6" />
+            <el-option label="每 12 个月" :value="12" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="batchAutoRenewVisible = false">取消</el-button>
+        <el-button type="primary" :loading="batchAutoRenewSaving" @click="submitBatchAutoRenew">确认执行</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog append-to-body v-model="dialogVisible" :title="dialogTitle" width="620px">
       <el-form v-if="activeDialog === 'accounts'" :model="accountForm" label-width="110px">
         <el-form-item label="账号名称" required>
@@ -2452,13 +2559,79 @@ const filteredDnsRecords = computed(() => {
 })
 
 const resourceFilters = reactive({
+  company: '',
   account_id: '',
   project: '',
   category: 'all',
   expire_status: '',
+  auto_renew: '',
   sort: '',
   keyword: ''
 })
+
+const companyOptions = computed(() => {
+  const set = new Set()
+  for (const a of accounts.value || []) {
+    if (a.company && a.company.trim()) set.add(a.company.trim())
+  }
+  return Array.from(set)
+})
+
+const batchAutoRenewVisible = ref(false)
+const batchAutoRenewSaving = ref(false)
+const batchAutoRenewForm = reactive({ enabled: true, duration: 1 })
+
+const copyQuickText = async (val, label = '内容') => {
+  const text = String(val || '').trim()
+  if (!text) return
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text)
+    } else {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      document.body.removeChild(ta)
+    }
+    ElMessage.success(`已复制${label}：${text}`)
+  } catch {
+    ElMessage.warning('复制失败，请手动复制')
+  }
+}
+
+const openBatchAutoRenewDialog = () => {
+  batchAutoRenewForm.enabled = true
+  batchAutoRenewForm.duration = 1
+  batchAutoRenewVisible.value = true
+}
+
+const submitBatchAutoRenew = async () => {
+  const ids = selectedResources.value.map(r => r.id)
+  if (!ids.length) return
+  batchAutoRenewSaving.value = true
+  try {
+    const res = await axios.post('/api/v1/cmdb/cloud/resources/batch-auto-renew', {
+      resource_ids: ids,
+      enabled: batchAutoRenewForm.enabled,
+      duration: batchAutoRenewForm.duration
+    }, { headers: headers(), timeout: 60000 })
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || '批量设置完成')
+      batchAutoRenewVisible.value = false
+      await fetchResources(true)
+    } else {
+      ElMessage.error(res.data?.message || '批量设置失败')
+    }
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '批量设置自动续费失败'))
+  } finally {
+    batchAutoRenewSaving.value = false
+  }
+}
 
 // Feature 1, 2, 3, 4 增强状态
 const projectList = ref([])
@@ -2704,21 +2877,37 @@ const selectCategoryCard = (cat) => {
 
 const selectExpireAlertCard = () => {
   resourceFilters.category = 'all'
+  resourceFilters.auto_renew = ''
   resourceFilters.expire_status = resourceFilters.expire_status === 'alert' ? '' : 'alert'
   if (resourceFilters.expire_status === 'alert') {
     resourceFilters.sort = 'expired_asc'
   }
 }
 
+const selectManualAlertCard = () => {
+  const isActive = resourceFilters.expire_status === 'alert' && resourceFilters.auto_renew === 'manual'
+  resourceFilters.category = 'all'
+  if (isActive) {
+    resourceFilters.expire_status = ''
+    resourceFilters.auto_renew = ''
+  } else {
+    resourceFilters.expire_status = 'alert'
+    resourceFilters.auto_renew = 'manual'
+    resourceFilters.sort = 'expired_asc'
+  }
+}
+
 const hasActiveResourceFilters = computed(() => (
-  Boolean(resourceFilters.account_id || resourceFilters.project || resourceFilters.expire_status || resourceFilters.keyword || resourceFilters.sort || resourceFilters.category !== 'all')
+  Boolean(resourceFilters.company || resourceFilters.account_id || resourceFilters.project || resourceFilters.expire_status || resourceFilters.auto_renew || resourceFilters.keyword || resourceFilters.sort || resourceFilters.category !== 'all')
 ))
 
 const resetResourceFilters = () => {
+  resourceFilters.company = ''
   resourceFilters.account_id = ''
   resourceFilters.project = ''
   resourceFilters.category = 'all'
   resourceFilters.expire_status = ''
+  resourceFilters.auto_renew = ''
   resourceFilters.sort = ''
   resourceFilters.keyword = ''
 }
@@ -2751,10 +2940,12 @@ const fetchResources = async (silent = false) => {
     const res = await axios.get('/api/v1/cmdb/cloud/resources', {
       headers: headers(),
       params: {
+        company: resourceFilters.company,
         account_id: resourceFilters.account_id,
         project: resourceFilters.project,
         category: resourceFilters.category === 'all' ? '' : resourceFilters.category,
         expire_status: resourceFilters.expire_status,
+        auto_renew: resourceFilters.auto_renew,
         sort: resourceFilters.sort,
         keyword: resourceFilters.keyword,
         page: currentPage.value,
@@ -2776,6 +2967,7 @@ const fetchResources = async (silent = false) => {
           resourceSummary.expiring_7_count = resData.summary.expiring_7_count || 0
           resourceSummary.expiring_30_count = resData.summary.expiring_30_count || 0
           resourceSummary.alert_count = resData.summary.alert_count || 0
+          resourceSummary.manual_alert_count = resData.summary.manual_alert_count || 0
         }
       } else {
         resources.value = Array.isArray(resData) ? resData : []
@@ -3661,10 +3853,15 @@ const submitImport = async () => {
 
 const exportCSV = () => {
   const headersArr = activeTab.value === 'accounts'
-    ? ['name', 'provider', 'region', 'status', 'last_sync_at', 'description']
-    : ['category', 'name', 'resource_id', 'region', 'zone', 'public_ip', 'private_ip', 'endpoint', 'spec', 'os_or_engine', 'status', 'charge_type', 'expired_at', 'expire_days', 'remark']
+    ? ['name', 'company', 'provider', 'region', 'status', 'last_sync_at', 'description']
+    : ['category', 'name', 'resource_id', 'company', 'account_name', 'region', 'zone', 'public_ip', 'private_ip', 'endpoint', 'spec', 'os_or_engine', 'status', 'charge_type', 'auto_renew', 'expired_at', 'expire_days', 'remark']
   const rows = (activeTab.value === 'accounts' ? accounts.value : resources.value)
-    .map(r => headersArr.map(k => r[k] ?? ''))
+    .map(r => headersArr.map(k => {
+      if (k === 'company' && activeTab.value !== 'accounts') return r.account?.company || ''
+      if (k === 'account_name') return r.account?.name || ''
+      if (k === 'auto_renew') return r.auto_renew === true ? '自动续费' : (r.auto_renew === false ? '手动续费' : '')
+      return r[k] ?? ''
+    }))
   const csv = [headersArr.join(','), ...rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))].join('\n')
   const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
   const url = URL.createObjectURL(blob)
@@ -4970,6 +5167,15 @@ onUnmounted(() => {
 .time-text { font-size: 12.5px; color: var(--el-text-color-secondary); font-variant-numeric: tabular-nums; }
 .warn-hint { color: #d97706; font-size: 12.5px; }
 
+.copyable-text {
+  cursor: pointer;
+  border-radius: 4px;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+.copyable-text:hover {
+  color: var(--el-color-primary);
+  background: rgba(0, 113, 227, 0.08);
+}
 .expire-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .expire-date { font-size: 12.5px; font-weight: 600; color: var(--el-text-color-primary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .expire-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }

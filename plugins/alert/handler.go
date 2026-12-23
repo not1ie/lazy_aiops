@@ -228,6 +228,66 @@ func (h *AlertHandler) AckAlert(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"code": 0, "message": "确认成功"})
 }
 
+// SilenceAlert 一键静默指定告警（自动创建活跃 AlertSilence 并将告警标记为已抑制）
+func (h *AlertHandler) SilenceAlert(c *gin.Context) {
+	id := c.Param("id")
+	var alert Alert
+	if err := h.db.First(&alert, "id = ?", id).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"code": 404, "message": "告警不存在"})
+		return
+	}
+	var req struct {
+		DurationHours int    `json:"duration_hours"`
+		Comment       string `json:"comment"`
+	}
+	_ = c.ShouldBindJSON(&req)
+	if req.DurationHours <= 0 {
+		req.DurationHours = 2
+	}
+	if req.DurationHours > 720 {
+		req.DurationHours = 720
+	}
+
+	now := time.Now()
+	endsAt := now.Add(time.Duration(req.DurationHours) * time.Hour)
+	operator := strings.TrimSpace(c.GetString("username"))
+	if operator == "" {
+		operator = "admin"
+	}
+	matchers, _ := json.Marshal([]map[string]string{
+		{"name": "target", "value": alert.Target},
+		{"name": "rule_name", "value": alert.RuleName},
+	})
+	comment := strings.TrimSpace(req.Comment)
+	if comment == "" {
+		comment = fmt.Sprintf("从告警事件快捷静默 %d 小时", req.DurationHours)
+	}
+	silence := AlertSilence{
+		Name:      fmt.Sprintf("快捷静默: %s (%s)", alert.RuleName, alert.Target),
+		Matchers:  string(matchers),
+		StartsAt:  now,
+		EndsAt:    endsAt,
+		CreatedBy: operator,
+		Comment:   comment,
+		Status:    1,
+	}
+	if err := h.db.Create(&silence).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "创建静默规则失败: " + err.Error()})
+		return
+	}
+	reason := fmt.Sprintf("已由 %s 静默 %d 小时（至 %s）", operator, req.DurationHours, endsAt.Format("01-02 15:04"))
+	_ = h.db.Model(&alert).Updates(map[string]interface{}{
+		"status":        3,
+		"status_reason": reason,
+	}).Error
+
+	c.JSON(http.StatusOK, gin.H{
+		"code":    0,
+		"message": reason,
+		"data":    silence,
+	})
+}
+
 // ResolveAlert 解决告警
 func (h *AlertHandler) ResolveAlert(c *gin.Context) {
 	id := c.Param("id")
