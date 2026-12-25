@@ -368,10 +368,43 @@
               </el-table-column>
 
               <!-- 规格 / 引擎 / 存储类型 -->
-              <el-table-column :label="specColumnLabel" min-width="148" show-overflow-tooltip>
+              <el-table-column :label="specColumnLabel" min-width="196" show-overflow-tooltip>
                 <template #default="{ row }">
                   <div class="spec-main">{{ row.spec || '-' }}</div>
                   <div v-if="row.os_or_engine" class="spec-sub">{{ row.os_or_engine }}</div>
+                  <el-tooltip
+                    v-if="parseRDSStorage(row)"
+                    placement="top"
+                    :show-after="200"
+                  >
+                    <template #content>
+                      <div style="line-height: 1.65; font-size: 12px;">
+                        <div>购买容量：{{ formatStorageGB(parseRDSStorage(row).total) }}</div>
+                        <div>已使用：{{ formatStorageGB(parseRDSStorage(row).used) }}（{{ parseRDSStorage(row).pct }}%）</div>
+                        <div>剩余可用：{{ formatStorageGB(parseRDSStorage(row).free) }}</div>
+                        <div v-if="parseRDSStorage(row).data > 0 || parseRDSStorage(row).log > 0">
+                          明细：数据 {{ formatStorageGB(parseRDSStorage(row).data) }} / 日志 {{ formatStorageGB(parseRDSStorage(row).log) }}
+                        </div>
+                        <div v-if="parseRDSStorage(row).backup > 0">
+                          备份占用：{{ formatStorageGB(parseRDSStorage(row).backup) }}
+                        </div>
+                        <div v-if="parseRDSStorage(row).type">存储类型：{{ parseRDSStorage(row).type }}</div>
+                      </div>
+                    </template>
+                    <div class="rds-storage-box">
+                      <div class="rds-storage-text">
+                        <span>已用 {{ formatStorageGB(parseRDSStorage(row).used) }} / {{ formatStorageGB(parseRDSStorage(row).total) }}</span>
+                        <span class="rds-storage-free" :class="rdsStorageLevel(parseRDSStorage(row).pct)">剩 {{ formatStorageGB(parseRDSStorage(row).free) }}</span>
+                      </div>
+                      <div class="rds-storage-bar">
+                        <div
+                          class="rds-storage-fill"
+                          :class="rdsStorageLevel(parseRDSStorage(row).pct)"
+                          :style="{ width: `${Math.min(100, Math.max(2, parseRDSStorage(row).pct))}%` }"
+                        ></div>
+                      </div>
+                    </div>
+                  </el-tooltip>
                 </template>
               </el-table-column>
 
@@ -2799,6 +2832,45 @@ const providerTagType = (p) => {
 
 const categoryLabel = (cat) => categoryMap[String(cat || '').toLowerCase()] || String(cat || '其他').toUpperCase()
 
+const parseRDSStorage = (row) => {
+  if (!row || (row.category || row.type) !== 'rds' || !row.extra) return null
+  try {
+    const obj = typeof row.extra === 'string' ? JSON.parse(row.extra) : row.extra
+    const total = Number(obj?.storage_total_gb || 0)
+    if (!total || total <= 0) return null
+    const used = Number(obj?.storage_used_gb || 0)
+    const free = obj?.storage_free_gb !== undefined ? Number(obj.storage_free_gb) : Math.max(0, total - used)
+    const pct = obj?.storage_use_pct !== undefined ? Number(obj.storage_use_pct) : Math.min(100, Math.round((used / total) * 1000) / 10)
+    return {
+      total,
+      used,
+      free,
+      pct,
+      data: Number(obj?.data_size_gb || 0),
+      log: Number(obj?.log_size_gb || 0),
+      backup: Number(obj?.backup_size_gb || 0),
+      type: obj?.storage_type || ''
+    }
+  } catch {
+    return null
+  }
+}
+
+const formatStorageGB = (gb) => {
+  const n = Number(gb || 0)
+  if (n >= 1024) return `${(n / 1024).toFixed(2)}T`
+  if (n >= 100) return `${Math.round(n)}G`
+  if (n >= 10) return `${Number(n.toFixed(1))}G`
+  return `${Number(n.toFixed(2))}G`
+}
+
+const rdsStorageLevel = (pct) => {
+  const v = Number(pct || 0)
+  if (v >= 85) return 'is-danger'
+  if (v >= 70) return 'is-warn'
+  return 'is-ok'
+}
+
 const categoryTagType = (cat) => {
   switch (String(cat || '').toLowerCase()) {
     case 'ecs': return 'primary'
@@ -5162,6 +5234,17 @@ onUnmounted(() => {
 .mono-text { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; color: var(--el-text-color-regular); }
 .spec-main { font-size: 13px; color: var(--el-text-color-primary); line-height: 1.4; }
 .spec-sub { font-size: 11.5px; color: var(--el-text-color-secondary); margin-top: 2px; }
+.rds-storage-box { margin-top: 5px; display: flex; flex-direction: column; gap: 3px; max-width: 210px; }
+.rds-storage-text { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--el-text-color-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rds-storage-free { font-weight: 600; }
+.rds-storage-free.is-ok { color: #1f8a3c; }
+.rds-storage-free.is-warn { color: #d97706; }
+.rds-storage-free.is-danger { color: #ff3b30; }
+.rds-storage-bar { width: 100%; height: 4px; border-radius: 999px; background: rgba(142, 142, 147, 0.2); overflow: hidden; }
+.rds-storage-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+.rds-storage-fill.is-ok { background: #34c759; }
+.rds-storage-fill.is-warn { background: #ff9500; }
+.rds-storage-fill.is-danger { background: #ff3b30; }
 .muted-cell { font-size: 12.5px; color: var(--el-text-color-secondary); }
 .charge-text { font-size: 12.5px; color: var(--el-text-color-regular); }
 .time-text { font-size: 12.5px; color: var(--el-text-color-secondary); font-variant-numeric: tabular-nums; }

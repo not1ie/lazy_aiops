@@ -608,6 +608,14 @@ func (h *HostHandler) RefreshCloudResourceStatuses(c *gin.Context) {
 				updates["charge_type"] = item.ChargeType
 				changed = true
 			}
+			if item.Extra != "" && item.Extra != old.Extra {
+				updates["extra"] = item.Extra
+				changed = true
+			}
+			if item.Spec != "" && item.Spec != old.Spec {
+				updates["spec"] = item.Spec
+				changed = true
+			}
 			if err := h.db.Model(&CloudResource{}).Where("id = ?", old.ID).Updates(updates).Error; err == nil {
 				mu.Lock()
 				checked++

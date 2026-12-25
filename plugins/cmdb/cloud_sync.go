@@ -465,6 +465,98 @@ func scanAliyunRDS(account CloudAccount, accessKey, secretKey, region string) ([
 			break
 		}
 	}
+
+	// 并发补充每个 RDS 实例的购买容量（DescribeDBInstanceAttribute）与已用空间（DescribeResourceUsage）
+	if len(all) > 0 {
+		var wg sync.WaitGroup
+		sem := make(chan struct{}, 6)
+		for i := range all {
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				dbID := all[idx].ResourceID
+				extraMap := map[string]interface{}{}
+				var totalGB float64
+
+				// 1. 查询购买容量与存储类型
+				if attrBody, _, aErr := callAliyunRPC("rds.aliyuncs.com", "2014-08-15", "DescribeDBInstanceAttribute", accessKey, secretKey, map[string]string{
+					"DBInstanceId": dbID,
+				}); aErr == nil {
+					var attrResp struct {
+						Items struct {
+							DBInstanceAttribute []struct {
+								DBInstanceStorage     int    `json:"DBInstanceStorage"`
+								DBInstanceStorageType string `json:"DBInstanceStorageType"`
+								DBInstanceCPU         string `json:"DBInstanceCPU"`
+								DBInstanceMemory      int64  `json:"DBInstanceMemory"`
+							} `json:"DBInstanceAttribute"`
+						} `json:"Items"`
+					}
+					if json.Unmarshal(attrBody, &attrResp) == nil && len(attrResp.Items.DBInstanceAttribute) > 0 {
+						attr := attrResp.Items.DBInstanceAttribute[0]
+						if attr.DBInstanceStorage > 0 {
+							totalGB = float64(attr.DBInstanceStorage)
+							extraMap["storage_total_gb"] = totalGB
+						}
+						if attr.DBInstanceStorageType != "" {
+							extraMap["storage_type"] = attr.DBInstanceStorageType
+						}
+						if attr.DBInstanceCPU != "" {
+							extraMap["cpu"] = attr.DBInstanceCPU
+						}
+						if attr.DBInstanceMemory > 0 {
+							extraMap["memory_mb"] = attr.DBInstanceMemory
+						}
+					}
+				}
+
+				// 2. 查询已使用空间（DiskUsed/DataSize/LogSize/BackupSize 单位为 Byte）
+				if usageBody, _, uErr := callAliyunRPC("rds.aliyuncs.com", "2014-08-15", "DescribeResourceUsage", accessKey, secretKey, map[string]string{
+					"DBInstanceId": dbID,
+				}); uErr == nil {
+					var usageResp struct {
+						DiskUsed   int64 `json:"DiskUsed"`
+						DataSize   int64 `json:"DataSize"`
+						LogSize    int64 `json:"LogSize"`
+						BackupSize int64 `json:"BackupSize"`
+					}
+					if json.Unmarshal(usageBody, &usageResp) == nil {
+						const gb = 1024.0 * 1024.0 * 1024.0
+						usedGB := float64(usageResp.DiskUsed) / gb
+						dataGB := float64(usageResp.DataSize) / gb
+						logGB := float64(usageResp.LogSize) / gb
+						backupGB := float64(usageResp.BackupSize) / gb
+						extraMap["storage_used_gb"] = float64(int(usedGB*100+0.5)) / 100
+						extraMap["data_size_gb"] = float64(int(dataGB*100+0.5)) / 100
+						extraMap["log_size_gb"] = float64(int(logGB*100+0.5)) / 100
+						extraMap["backup_size_gb"] = float64(int(backupGB*100+0.5)) / 100
+						if totalGB > 0 {
+							freeGB := totalGB - usedGB
+							if freeGB < 0 {
+								freeGB = 0
+							}
+							pct := (usedGB / totalGB) * 100
+							if pct > 100 {
+								pct = 100
+							}
+							extraMap["storage_free_gb"] = float64(int(freeGB*100+0.5)) / 100
+							extraMap["storage_use_pct"] = float64(int(pct*10+0.5)) / 10
+						}
+					}
+				}
+
+				if len(extraMap) > 0 {
+					if b, mErr := json.Marshal(extraMap); mErr == nil {
+						all[idx].Extra = string(b)
+					}
+				}
+			}(i)
+		}
+		wg.Wait()
+	}
+
 	return all, nil
 }
 
