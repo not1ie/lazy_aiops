@@ -1,8 +1,12 @@
 package cmdb
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"path"
 	"regexp"
 	"strings"
 	"sync"
@@ -235,4 +239,124 @@ func (h *HostHandler) execSingleHost(host Host, command string, timeout time.Dur
 	}
 
 	return res
+}
+
+// BatchDistributeFile 批量分发文件到多台主机（支持权限设置与分发后置命令，单文件上限 15MB）
+func (h *HostHandler) BatchDistributeFile(c *gin.Context) {
+	fileHeader, err := c.FormFile("file")
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "请上传要分发的文件"})
+		return
+	}
+	if fileHeader.Size > 15*1024*1024 {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "批量分发单文件不能超过 15MB"})
+		return
+	}
+	remotePath := strings.TrimSpace(c.PostForm("remote_path"))
+	if remotePath == "" || !strings.HasPrefix(remotePath, "/") || strings.Contains(remotePath, "..") {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "请填写合法的远端绝对路径（如 /etc/nginx/conf.d/app.conf）"})
+		return
+	}
+	fileMode := strings.TrimSpace(c.PostForm("file_mode"))
+	if fileMode == "" {
+		fileMode = "0644"
+	}
+	if !regexp.MustCompile(`^[0-7]{3,4}$`).MatchString(fileMode) {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "文件权限格式不合法（示例：0644 / 0755）"})
+		return
+	}
+	postCmd := strings.TrimSpace(c.PostForm("post_command"))
+	if postCmd != "" {
+		if dangerous, reason := checkDangerousCommand(postCmd); dangerous {
+			c.JSON(http.StatusForbidden, gin.H{"code": 403, "message": "后置命令命中高危安全策略拦截: " + reason})
+			return
+		}
+	}
+
+	var hostIDs []string
+	rawHostIDs := strings.TrimSpace(c.PostForm("host_ids"))
+	if err := json.Unmarshal([]byte(rawHostIDs), &hostIDs); err != nil {
+		for _, p := range strings.Split(rawHostIDs, ",") {
+			if t := strings.TrimSpace(p); t != "" {
+				hostIDs = append(hostIDs, t)
+			}
+		}
+	}
+	if len(hostIDs) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "请选择至少一台目标主机"})
+		return
+	}
+
+	f, err := fileHeader.Open()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "读取上传文件失败"})
+		return
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, 15*1024*1024+1))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "读取上传文件内容失败"})
+		return
+	}
+	b64 := base64.StdEncoding.EncodeToString(data)
+
+	var hosts []Host
+	if err := h.db.Preload("Credential").Where("id IN ?", hostIDs).Find(&hosts).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "查询目标主机失败: " + err.Error()})
+		return
+	}
+
+	// 若目标路径以 / 结尾，自动拼上上传文件名
+	finalPath := remotePath
+	if strings.HasSuffix(finalPath, "/") {
+		finalPath = path.Join(finalPath, path.Base(fileHeader.Filename))
+	}
+	parentDir := path.Dir(finalPath)
+	escPath := escapeLogSingleQuote(finalPath)
+	escDir := escapeLogSingleQuote(parentDir)
+
+	var cmdBuilder strings.Builder
+	cmdBuilder.WriteString("set -e\n")
+	cmdBuilder.WriteString(fmt.Sprintf("mkdir -p '%s'\n", escDir))
+	cmdBuilder.WriteString(fmt.Sprintf("cat <<'__LAZYOPS_FILE_B64__' | base64 -d > '%s'\n%s\n__LAZYOPS_FILE_B64__\n", escPath, b64))
+	cmdBuilder.WriteString(fmt.Sprintf("chmod %s '%s'\n", fileMode, escPath))
+	cmdBuilder.WriteString(fmt.Sprintf("ls -lh '%s'\n", escPath))
+	if postCmd != "" {
+		cmdBuilder.WriteString("echo '--- 执行后置命令 ---'\n")
+		cmdBuilder.WriteString(postCmd + "\n")
+	}
+	fullScript := cmdBuilder.String()
+
+	results := make([]HostExecResult, len(hosts))
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 8)
+	for i, host := range hosts {
+		wg.Add(1)
+		go func(idx int, target Host) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			results[idx] = h.execSingleHost(target, fullScript, 60*time.Second)
+		}(i, host)
+	}
+	wg.Wait()
+
+	okCnt, failCnt := 0, 0
+	for _, r := range results {
+		if r.Status == "success" {
+			okCnt++
+		} else {
+			failCnt++
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"data": BatchExecResponse{
+			TotalCount:   len(hosts),
+			SuccessCount: okCnt,
+			FailedCount:  failCnt,
+			Results:      results,
+		},
+		"message": fmt.Sprintf("批量文件分发完成（%s -> %s）：成功 %d 台，失败 %d 台", fileHeader.Filename, finalPath, okCnt, failCnt),
+	})
 }

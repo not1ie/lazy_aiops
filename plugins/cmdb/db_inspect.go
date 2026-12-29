@@ -295,3 +295,67 @@ func (h *HostHandler) SyncDatabasesFromCloudRDS(c *gin.Context) {
 		"data":    gin.H{"created": created, "skipped": skipped, "total_cloud_rds": len(cloudRDS)},
 	})
 }
+
+// KillDatabaseProcess 一键 Kill MySQL/MariaDB 慢查询或锁表会话
+func (h *HostHandler) KillDatabaseProcess(c *gin.Context) {
+	id := c.Param("id")
+	var req struct {
+		ProcessID int64 `json:"process_id" binding:"required"`
+		QueryOnly bool  `json:"query_only"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || req.ProcessID <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "请提供合法的正整数会话 ID"})
+		return
+	}
+
+	var asset DatabaseAsset
+	if err := h.db.First(&asset, "id = ?", id).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"code": 404, "message": "数据库资产不存在"})
+		return
+	}
+	dbType := strings.ToLower(strings.TrimSpace(asset.Type))
+	if dbType != "" && dbType != "mysql" && dbType != "mariadb" {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "当前仅支持 MySQL / MariaDB Kill 会话"})
+		return
+	}
+
+	plainPass := ""
+	if strings.TrimSpace(asset.Password) != "" {
+		if p, err := security.Decrypt(h.secretKey, "cmdb.database.password", asset.Password); err == nil {
+			plainPass = p
+		} else {
+			plainPass = asset.Password
+		}
+	}
+	port := asset.Port
+	if port <= 0 {
+		port = 3306
+	}
+	dbName := strings.TrimSpace(asset.Database)
+	if dbName == "" {
+		dbName = "information_schema"
+	}
+	addr := net.JoinHostPort(strings.TrimSpace(asset.Host), strconv.Itoa(port))
+	dsn := fmt.Sprintf("%s:%s@tcp(%s)/%s?parseTime=true&loc=Local&timeout=5s&readTimeout=8s",
+		strings.TrimSpace(asset.Username), plainPass, addr, dbName)
+
+	targetDB, err := sql.Open("mysql", dsn)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "数据库驱动初始化失败: " + err.Error()})
+		return
+	}
+	defer targetDB.Close()
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
+	defer cancel()
+
+	stmt := fmt.Sprintf("KILL %d", req.ProcessID)
+	if req.QueryOnly {
+		stmt = fmt.Sprintf("KILL QUERY %d", req.ProcessID)
+	}
+	if _, err := targetDB.ExecContext(ctx, stmt); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": fmt.Sprintf("执行 %s 失败: %v", stmt, err)})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"code": 0, "message": fmt.Sprintf("已成功执行 %s 止血", stmt)})
+}

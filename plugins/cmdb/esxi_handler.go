@@ -579,3 +579,28 @@ func (h *HostHandler) CloneESXiVM(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"code": 0, "message": fmt.Sprintf("已克隆新虚拟机 %s", req.NewName)})
 }
+
+// CreateESXiVM 在指定 ESXi 宿主机上一键新建虚拟机
+func (h *HostHandler) CreateESXiVM(c *gin.Context) {
+	id := c.Param("id")
+	var req CreateESXiVMParams
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "请填写虚拟机名称和目标存储池"})
+		return
+	}
+	var host ESXiHost
+	if err := h.db.First(&host, "id = ?", id).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"code": 404, "message": "ESXi 宿主机不存在"})
+		return
+	}
+	vmRef, err := createESXiVM(host, h.decryptESXiPassword(host.Password), req)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"code":    0,
+		"message": fmt.Sprintf("虚拟机 %s 创建成功", req.Name),
+		"data":    gin.H{"moref": vmRef},
+	})
+}

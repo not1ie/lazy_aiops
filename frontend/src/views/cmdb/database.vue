@@ -275,7 +275,19 @@
               <el-table-column prop="db" label="库" width="110" show-overflow-tooltip />
               <el-table-column prop="command" label="命令" width="84" />
               <el-table-column prop="time" label="耗时(s)" width="76" align="right" />
-              <el-table-column prop="info" label="当前 SQL" min-width="220" show-overflow-tooltip />
+              <el-table-column prop="info" label="当前 SQL" min-width="200" show-overflow-tooltip />
+              <el-table-column label="止血" width="84" align="center" fixed="right">
+                <template #default="{ row }">
+                  <el-button
+                    v-if="row.id && row.command !== 'Binlog Dump'"
+                    link
+                    size="small"
+                    type="danger"
+                    @click="killDbProcess(row)"
+                  >Kill</el-button>
+                  <span v-else style="color: #909399;">-</span>
+                </template>
+              </el-table-column>
             </el-table>
           </el-tab-pane>
           <el-tab-pane :label="`表空间占用 Top 10 (${(dbInspectData.top_tables || []).length})`" name="tables">
@@ -362,7 +374,8 @@
           <div style="font-size: 12px; color: #909399;">
             支持全量多语句分析与点击【定位报错行】自动光标高亮定位。
           </div>
-          <div class="btn-group" style="display: flex; gap: 8px;">
+          <div class="btn-group" style="display: flex; gap: 10px; align-items: center;">
+            <el-switch v-model="sqlReadOnlyGuard" size="small" active-text="只读保护" />
             <el-button size="small" @click="sqlQuery = ''">清空</el-button>
             <el-button size="small" type="primary" icon="VideoPlay" :loading="sqlExecuting" @click="runSql">执行 SQL</el-button>
           </div>
@@ -634,12 +647,18 @@ const locateSqlError = (stmt) => {
   })
 }
 
+const sqlReadOnlyGuard = ref(true)
+
 const runSql = async () => {
   if (!sqlQuery.value || !sqlQuery.value.trim()) {
     ElMessage.warning('请输入要执行的 SQL 语句')
     return
   }
   if (!currentDb.value) return
+  if (sqlReadOnlyGuard.value && /\b(INSERT|UPDATE|DELETE|DROP|TRUNCATE|ALTER|CREATE|RENAME|GRANT|REVOKE|REPLACE)\b/i.test(sqlQuery.value)) {
+    ElMessage.warning('当前已开启「只读保护」，已拦截写/DDL 语句（仅允许 SELECT / SHOW / DESC / EXPLAIN）；如需变更请先关闭只读开关')
+    return
+  }
 
   sqlExecuting.value = true
   sqlBatchResult.value = null
@@ -849,6 +868,27 @@ const openDbInspect = async (row) => {
     dbInspectError.value = getErrorMessage(error, '数据库健康巡检失败')
   } finally {
     dbInspectLoading.value = false
+  }
+}
+
+const killDbProcess = async (proc) => {
+  if (!inspectDbRow.value?.id || !proc?.id) return
+  try {
+    await ElMessageBox.confirm(
+      `确认终止数据库会话 #${proc.id}（用户 ${proc.user || '-'}，耗时 ${proc.time || 0}s）吗？\nSQL：${String(proc.info || '-').slice(0, 120)}`,
+      '终止慢查询会话确认',
+      { type: 'warning', confirmButtonText: '确认 Kill', cancelButtonText: '取消' }
+    )
+    const res = await request.post(`/api/v1/cmdb/databases/${inspectDbRow.value.id}/kill-process`, {
+      process_id: Number(proc.id),
+      query_only: false
+    })
+    ElMessage.success(res?.message || `已终止会话 #${proc.id}`)
+    await openDbInspect(inspectDbRow.value)
+  } catch (err) {
+    if (!isCancelError(err)) {
+      ElMessage.error(getErrorMessage(err, '终止会话失败'))
+    }
   }
 }
 

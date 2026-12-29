@@ -28,6 +28,18 @@
         </template>
       </el-table-column>
       <el-table-column prop="username" label="用户名" min-width="140" />
+      <el-table-column label="关联主机" width="110" align="center">
+        <template #default="{ row }">
+          <el-tooltip
+            v-if="(row.host_count || 0) > 0"
+            :content="`关联主机：${(row.host_names || []).join('、')}${row.host_count > (row.host_names || []).length ? ' 等' : ''}`"
+            placement="top"
+          >
+            <el-tag type="primary" size="small" effect="light">{{ row.host_count }} 台</el-tag>
+          </el-tooltip>
+          <span v-else style="color: var(--el-text-color-secondary); font-size: 12px;">0 台</span>
+        </template>
+      </el-table-column>
       <el-table-column prop="access_key" label="AccessKey" min-width="160">
         <template #default="{ row }">
           {{ maskValue(row.access_key) }}

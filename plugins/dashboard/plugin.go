@@ -43,6 +43,7 @@ func (p *DashboardPlugin) Migrate() error { return nil }
 func (p *DashboardPlugin) RegisterRoutes(g *gin.RouterGroup) {
 	p.handler = NewDashboardHandler(p.core.DB, p.agentTimeout)
 	g.GET("/overview", p.handler.GetOverview)
+	g.GET("/sre-radar", p.handler.GetSRERadar)
 }
 
 func parseDashboardAgentTimeout(cfg map[string]interface{}) time.Duration {

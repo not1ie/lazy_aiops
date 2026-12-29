@@ -219,6 +219,7 @@ func (p *CMDBPlugin) RegisterRoutes(g *gin.RouterGroup) {
 		hosts.POST("/batch-delete", h.BatchDelete)
 		hosts.POST("/batch-update-group", h.BatchUpdateGroup)
 		hosts.POST("/batch-exec", h.BatchExec)
+		hosts.POST("/batch-distribute", h.BatchDistributeFile)
 		hosts.POST("/import", h.BatchImport)
 	}
 
@@ -276,6 +277,7 @@ func (p *CMDBPlugin) RegisterRoutes(g *gin.RouterGroup) {
 		databases.POST("/:id/test", h.TestDatabase)
 		databases.GET("/:id/inspect", h.InspectDatabase)
 		databases.POST("/:id/query", h.ExecuteDatabaseSQL)
+		databases.POST("/:id/kill-process", h.KillDatabaseProcess)
 		databases.POST("/sync-from-cloud", h.SyncDatabasesFromCloudRDS)
 		databases.POST("/:id/slowlog/toggle", h.ToggleSlowLog)
 		databases.GET("/:id/slowlog/analysis", h.GetSlowLogAnalysis)
@@ -356,6 +358,7 @@ func (p *CMDBPlugin) RegisterRoutes(g *gin.RouterGroup) {
 		esxi.POST("/hosts/:id/vms/:vmRef/snapshots/remove", h.RemoveESXiVMSnapshot)
 		esxi.POST("/hosts/:id/vms/:vmRef/console", h.GetESXiVMConsole)
 		esxi.GET("/hosts/:id/isos", h.ListESXiDatastoreISOs)
+		esxi.POST("/hosts/:id/vms", h.CreateESXiVM)
 		esxi.POST("/hosts/:id/vms/:vmRef/iso", h.MountESXiVMIso)
 		esxi.POST("/hosts/:id/vms/:vmRef/clone", h.CloneESXiVM)
 		esxi.POST("/adopt-vm", h.AdoptESXiVMToHost)

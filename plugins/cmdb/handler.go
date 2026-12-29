@@ -2295,15 +2295,32 @@ func (h *HostHandler) BatchDeleteGroup(c *gin.Context) {
 	})
 }
 
-// ListCredentials 凭据列表
+// ListCredentials 凭据列表（附带关联主机数量与名称预览，防误删生产凭据）
 func (h *HostHandler) ListCredentials(c *gin.Context) {
 	var creds []Credential
 	if err := h.db.Find(&creds).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
 		return
 	}
+	var hostRefs []struct {
+		CredentialID string
+		Name         string
+		IP           string
+	}
+	_ = h.db.Model(&Host{}).Select("credential_id, name, ip").Where("credential_id != ''").Find(&hostRefs).Error
+	hostCountMap := map[string]int{}
+	hostNamesMap := map[string][]string{}
+	for _, hr := range hostRefs {
+		hostCountMap[hr.CredentialID]++
+		if len(hostNamesMap[hr.CredentialID]) < 8 {
+			label := firstNonEmpty(strings.TrimSpace(hr.Name), strings.TrimSpace(hr.IP))
+			hostNamesMap[hr.CredentialID] = append(hostNamesMap[hr.CredentialID], label)
+		}
+	}
 	for i := range creds {
 		SanitizeCredentialFields(&creds[i])
+		creds[i].HostCount = hostCountMap[creds[i].ID]
+		creds[i].HostNames = hostNamesMap[creds[i].ID]
 	}
 	c.JSON(http.StatusOK, gin.H{"code": 0, "data": creds})
 }
@@ -2419,9 +2436,26 @@ func (h *HostHandler) UpdateCredential(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"code": 0, "message": "更新成功"})
 }
 
-// DeleteCredential 删除凭据
+// DeleteCredential 删除凭据（默认拦截仍被主机引用的生产凭据，防大面积失联）
 func (h *HostHandler) DeleteCredential(c *gin.Context) {
 	id := c.Param("id")
+	if c.Query("force") != "true" {
+		var boundHosts []Host
+		_ = h.db.Select("id, name, ip").Where("credential_id = ?", id).Limit(5).Find(&boundHosts).Error
+		if len(boundHosts) > 0 {
+			var totalBound int64
+			_ = h.db.Model(&Host{}).Where("credential_id = ?", id).Count(&totalBound).Error
+			names := make([]string, 0, len(boundHosts))
+			for _, bh := range boundHosts {
+				names = append(names, firstNonEmpty(bh.Name, bh.IP))
+			}
+			c.JSON(http.StatusBadRequest, gin.H{
+				"code":    400,
+				"message": fmt.Sprintf("该凭据正被 %d 台主机使用（%s 等），请先在主机管理更换凭据后再删除", totalBound, strings.Join(names, "、")),
+			})
+			return
+		}
+	}
 	if err := h.db.Delete(&Credential{}, "id = ?", id).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": err.Error()})
 		return

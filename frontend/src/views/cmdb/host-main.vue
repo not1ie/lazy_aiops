@@ -676,6 +676,7 @@
             <el-radio-group v-model="batchExecMode" size="small">
               <el-radio-button value="command">Shell 命令</el-radio-button>
               <el-radio-button value="script">分发并执行脚本</el-radio-button>
+              <el-radio-button value="file">批量分发文件</el-radio-button>
             </el-radio-group>
             <el-select v-model="batchExecTimeout" size="small" style="width: 100px;">
               <el-option label="30 秒超时" :value="30" />
@@ -702,7 +703,23 @@
           <el-input v-model="batchScriptPath" size="small" placeholder="/tmp/lazyops_batch.sh" style="max-width: 320px;" />
         </div>
 
-        <div class="exec-input-wrap">
+        <div v-if="batchExecMode === 'file'" style="display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 10px; background: var(--el-fill-color-light);">
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <input ref="batchFileInputRef" type="file" style="display: none;" @change="onBatchFileSelected" />
+            <el-button size="small" type="primary" plain icon="Upload" @click="batchFileInputRef?.click()">
+              {{ batchDistFile ? `已选文件：${batchDistFile.name}` : '选择本地文件 (≤15MB)' }}
+            </el-button>
+            <el-input v-model="batchDistPath" size="small" placeholder="远端绝对路径，如 /etc/nginx/ssl/cert.pem 或 /opt/app/" style="flex: 1; min-width: 240px;" />
+            <el-input v-model="batchDistMode" size="small" placeholder="权限 0644" style="width: 96px;" />
+          </div>
+          <el-input
+            v-model="batchDistPostCmd"
+            size="small"
+            placeholder="可选：分发完成后执行的校验/重载命令，如 nginx -t && nginx -s reload"
+          />
+        </div>
+
+        <div v-if="batchExecMode !== 'file'" class="exec-input-wrap">
           <el-input
             v-if="batchExecMode === 'command'"
             v-model="batchExecCommand"
@@ -789,10 +806,10 @@
           type="primary"
           icon="VideoPlay"
           :loading="batchExecRunning"
-          :disabled="(batchExecMode === 'command' ? !batchExecCommand.trim() : !batchScriptContent.trim()) || (isDangerousCommand && forceConfirmInput.trim() !== 'CONFIRM')"
+          :disabled="(batchExecMode === 'command' ? !batchExecCommand.trim() : batchExecMode === 'script' ? !batchScriptContent.trim() : (!batchDistFile || !batchDistPath.trim())) || (isDangerousCommand && forceConfirmInput.trim() !== 'CONFIRM')"
           @click="submitBatchExec"
         >
-          立即并发执行
+          {{ batchExecMode === 'file' ? '立即并发分发' : '立即并发执行' }}
         </el-button>
       </template>
     </el-dialog>
@@ -2117,7 +2134,50 @@ const openBatchExec = () => {
   batchExecVisible.value = true
 }
 
+const batchFileInputRef = ref(null)
+const batchDistFile = ref(null)
+const batchDistPath = ref('/tmp/')
+const batchDistMode = ref('0644')
+const batchDistPostCmd = ref('')
+
+const onBatchFileSelected = (e) => {
+  const f = e?.target?.files?.[0]
+  if (f) batchDistFile.value = f
+}
+
 const submitBatchExec = async () => {
+  if (batchExecMode.value === 'file') {
+    if (!batchDistFile.value || !batchDistPath.value.trim()) {
+      ElMessage.warning('请选择本地文件并填写远端路径')
+      return
+    }
+    batchExecRunning.value = true
+    try {
+      const fd = new FormData()
+      fd.append('file', batchDistFile.value)
+      fd.append('host_ids', JSON.stringify(selectedRows.value.map(r => r.id)))
+      fd.append('remote_path', batchDistPath.value.trim())
+      fd.append('file_mode', batchDistMode.value.trim() || '0644')
+      fd.append('post_command', batchDistPostCmd.value.trim())
+      const res = await axios.post('/api/v1/cmdb/hosts/batch-distribute', fd, {
+        headers: { ...authHeaders(), 'Content-Type': 'multipart/form-data' },
+        timeout: 120000
+      })
+      if (res.data?.code === 0) {
+        batchExecResults.value = res.data.data?.results || []
+        activeCollapseHosts.value = batchExecResults.value.map(r => r.host_id)
+        ElMessage.success(res.data.message || '批量文件分发完成')
+      } else {
+        ElMessage.error(res.data?.message || '批量文件分发失败')
+      }
+    } catch (err) {
+      ElMessage.error(getErrorMessage(err, '批量文件分发失败'))
+    } finally {
+      batchExecRunning.value = false
+    }
+    return
+  }
+
   const isScript = batchExecMode.value === 'script'
   if (isScript ? !batchScriptContent.value.trim() : !batchExecCommand.value.trim()) {
     ElMessage.warning(isScript ? '请输入要分发的脚本内容' : '请输入要执行的指令')

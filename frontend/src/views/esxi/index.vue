@@ -9,6 +9,7 @@
           </div>
           <div class="actions">
             <el-button type="primary" icon="Plus" @click="openHostDialog()">接入 ESXi</el-button>
+            <el-button type="success" plain icon="Monitor" :disabled="hosts.length === 0" @click="openCreateVMDialog">新建虚拟机</el-button>
             <el-button icon="Refresh" :loading="loading" @click="fetchOverview">刷新全量状态</el-button>
           </div>
         </div>
@@ -421,6 +422,69 @@
       <template #footer>
         <el-button @click="isoDialogVisible = false">关闭</el-button>
         <el-button v-if="isoMode === 'mount'" type="primary" :loading="isoSaving" :disabled="!selectedIsoPath" @click="submitMountIso(false)">立即挂载 ISO</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 一键新建虚拟机向导弹窗 -->
+    <el-dialog v-model="createVMVisible" title="新建虚拟机 (ESXi)" width="580px" append-to-body>
+      <el-form :model="createVMForm" label-width="108px">
+        <el-form-item label="目标宿主机" required>
+          <el-select v-model="createVMForm.host_id" placeholder="选择 ESXi 宿主机" style="width: 100%;" @change="onCreateVMHostChange">
+            <el-option v-for="h in hosts" :key="h.id" :label="`${h.name} (${h.host})`" :value="h.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="虚拟机名称" required>
+          <el-input v-model="createVMForm.name" placeholder="如：app-test-01" />
+        </el-form-item>
+        <el-form-item label="操作系统类型">
+          <el-select v-model="createVMForm.guest_id" style="width: 100%;">
+            <el-option label="CentOS 7 / 8 / Rocky (64-bit)" value="centos7_64Guest" />
+            <el-option label="Ubuntu Linux (64-bit)" value="ubuntu64Guest" />
+            <el-option label="Debian Linux (64-bit)" value="debian11_64Guest" />
+            <el-option label="Windows Server 2019/2022 (64-bit)" value="windows2019srvNext_64Guest" />
+            <el-option label="其他 Linux (64-bit)" value="otherLinux64Guest" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="计算规格">
+          <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <el-input-number v-model="createVMForm.num_cpu" :min="1" :max="64" controls-position="right" style="width: 110px;" />
+            <span style="font-size: 12px; color: var(--el-text-color-secondary);">vCPU</span>
+            <el-input-number v-model="createVMForm.memory_gb" :min="1" :max="512" controls-position="right" style="width: 110px;" />
+            <span style="font-size: 12px; color: var(--el-text-color-secondary);">GB 内存</span>
+            <el-input-number v-model="createVMForm.disk_gb" :min="10" :max="4096" controls-position="right" style="width: 110px;" />
+            <span style="font-size: 12px; color: var(--el-text-color-secondary);">GB 磁盘</span>
+          </div>
+        </el-form-item>
+        <el-form-item label="数据存储" required>
+          <el-select v-model="createVMForm.datastore" placeholder="选择存储池" style="width: 100%;">
+            <el-option
+              v-for="ds in hostDatastoresForCreate"
+              :key="ds.name"
+              :label="`${ds.name} (剩 ${formatStorage(ds.free_gb)} / 总 ${formatStorage(ds.capacity_gb)})`"
+              :value="ds.name"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="网络端口组">
+          <el-select v-model="createVMForm.network" placeholder="选择虚拟网络" clearable style="width: 100%;">
+            <el-option v-for="n in hostNetworksForCreate" :key="n.name" :label="n.name" :value="n.name" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="安装 ISO 镜像">
+          <el-select v-model="createVMForm.iso_path" placeholder="可选：挂载 ISO 装系统" clearable filterable allow-create :loading="isoLoading" style="width: 100%;">
+            <el-option v-for="iso in isoList" :key="iso.path" :label="`${iso.name} (${iso.size_mb} MB)`" :value="iso.path" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="启动选项">
+          <el-checkbox v-model="createVMForm.power_on">创建完成后立即开机</el-checkbox>
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="createVMForm.annotation" placeholder="用途或负责人说明" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="createVMVisible = false">取消</el-button>
+        <el-button type="primary" :loading="creatingVM" @click="submitCreateVM">立即创建</el-button>
       </template>
     </el-dialog>
   </div>
@@ -893,6 +957,86 @@ const submitMountIso = async (eject = false) => {
     ElMessage.error(getErrorMessage(err, '光驱操作失败'))
   } finally {
     isoSaving.value = false
+  }
+}
+
+// 一键新建虚拟机
+const createVMVisible = ref(false)
+const creatingVM = ref(false)
+const createVMForm = reactive({
+  host_id: '',
+  name: '',
+  guest_id: 'centos7_64Guest',
+  num_cpu: 2,
+  memory_gb: 4,
+  disk_gb: 40,
+  datastore: '',
+  network: '',
+  iso_path: '',
+  power_on: true,
+  annotation: ''
+})
+
+const hostDatastoresForCreate = computed(() => (datastores.value || []).filter(d => d.host_id === createVMForm.host_id))
+const hostNetworksForCreate = computed(() => (networks.value || []).filter(n => n.host_id === createVMForm.host_id))
+
+const onCreateVMHostChange = async (hid) => {
+  createVMForm.datastore = hostDatastoresForCreate.value[0]?.name || ''
+  createVMForm.network = hostNetworksForCreate.value[0]?.name || ''
+  createVMForm.iso_path = ''
+  if (hid) await fetchHostISOs(hid)
+}
+
+const openCreateVMDialog = async () => {
+  const firstOnline = hosts.value.find(h => h.status === 1) || hosts.value[0]
+  if (!firstOnline) return
+  Object.assign(createVMForm, {
+    host_id: firstOnline.id,
+    name: '',
+    guest_id: 'centos7_64Guest',
+    num_cpu: 2,
+    memory_gb: 4,
+    disk_gb: 40,
+    datastore: '',
+    network: '',
+    iso_path: '',
+    power_on: true,
+    annotation: ''
+  })
+  createVMVisible.value = true
+  await onCreateVMHostChange(firstOnline.id)
+}
+
+const submitCreateVM = async () => {
+  if (!createVMForm.host_id || !createVMForm.name.trim() || !createVMForm.datastore) {
+    ElMessage.warning('请填写虚拟机名称并选择宿主机与数据存储')
+    return
+  }
+  creatingVM.value = true
+  try {
+    const res = await axios.post(`/api/v1/cmdb/esxi/hosts/${createVMForm.host_id}/vms`, {
+      name: createVMForm.name.trim(),
+      datastore: createVMForm.datastore,
+      network: createVMForm.network,
+      guest_id: createVMForm.guest_id,
+      num_cpu: createVMForm.num_cpu,
+      memory_mb: createVMForm.memory_gb * 1024,
+      disk_gb: createVMForm.disk_gb,
+      iso_path: createVMForm.iso_path,
+      power_on: createVMForm.power_on,
+      annotation: createVMForm.annotation
+    }, { headers: headers(), timeout: 95000 })
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || '虚拟机创建成功')
+      createVMVisible.value = false
+      await fetchOverview()
+    } else {
+      ElMessage.error(res.data?.message || '创建虚拟机失败')
+    }
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '创建虚拟机失败'))
+  } finally {
+    creatingVM.value = false
   }
 }
 

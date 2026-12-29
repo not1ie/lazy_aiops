@@ -9,6 +9,7 @@
       <div class="greeting-right">
         <span class="live-clock"><span class="clock-dot"></span>{{ nowStr }}</span>
         <el-divider direction="vertical" />
+        <el-button size="small" plain icon="DocumentCopy" @click="copyMorningBriefing">复制今日晨报</el-button>
         <el-switch v-model="autoRefresh" size="small" active-text="实时刷新" class="refresh-switch" />
         <el-button class="refresh-btn" icon="Refresh" circle @click="fetchData" />
       </div>
@@ -24,6 +25,27 @@
       class="mb-4"
       style="border-radius: 12px; margin-bottom: 16px;"
     />
+
+    <!-- 今日 SRE 统一风险待办雷达 -->
+    <div v-if="sreRadar.items && sreRadar.items.length > 0" class="apple-card sre-radar-strip">
+      <div class="sre-radar-head">
+        <span class="sre-radar-title">今日 SRE 巡检待办</span>
+        <span class="sre-radar-sub">{{ sreRadar.total_risks > 0 ? `共 ${sreRadar.total_risks} 项待关注` : '全站核心指标健康' }}</span>
+      </div>
+      <div class="sre-radar-grid">
+        <div
+          v-for="it in sreRadar.items"
+          :key="it.key"
+          class="sre-radar-tile"
+          :class="it.count > 0 ? 'has-risk' : 'is-safe'"
+          :title="it.detail"
+          @click="go(it.path)"
+        >
+          <span class="sre-tile-label">{{ it.title }}</span>
+          <span class="sre-tile-val" :class="it.count > 0 ? 'text-danger' : 'text-ok'">{{ it.count }}</span>
+        </div>
+      </div>
+    </div>
 
     <!-- Cloud Asset Expiration Risk Radar (Feature 2) -->
     <div v-if="cloudExpiry.total_resources > 0" class="apple-card expiry-radar-card">
@@ -608,10 +630,42 @@ const updateClock = () => {
   nowStr.value = `${n.getFullYear()}/${n.getMonth()+1}/${n.getDate()} ${String(n.getHours()).padStart(2,'0')}:${String(n.getMinutes()).padStart(2,'0')}:${String(n.getSeconds()).padStart(2,'0')}`
 }
 
+const sreRadar = ref({ total_risks: 0, items: [], briefing_markdown: '' })
+
+const copyMorningBriefing = async () => {
+  const txt = sreRadar.value?.briefing_markdown || ''
+  if (!txt) {
+    ElMessage.info('正在汇总今日晨报，请稍后再试')
+    return
+  }
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(txt)
+    } else {
+      const ta = document.createElement('textarea')
+      ta.value = txt
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      document.body.removeChild(ta)
+    }
+    ElMessage.success('已复制今日 SRE 巡检晨报，可直接粘贴发送')
+  } catch {
+    ElMessage.warning('复制失败，请手动复制')
+  }
+}
+
 const fetchData = async () => {
   loading.value = true
   try {
     const h = { Authorization:'Bearer '+localStorage.getItem('token') }
+    axios.get('/api/v1/dashboard/sre-radar', { headers: h }).then(r => {
+      if (r.data?.code === 0 && r.data.data) {
+        sreRadar.value = r.data.data
+      }
+    }).catch(() => {})
     const res = await axios.get('/api/v1/dashboard/overview',{headers:h})
     const d = res.data?.data; if (!d) return
     if (d.summary) {
@@ -1477,6 +1531,49 @@ html[data-theme='dark'] .trust-right {
 .oq-risk-name { font-weight: 600; }
 .oq-risk-reason { font-family: var(--font-mono); font-size: 11.5px; }
 .oq-all-ok { font-size: 12.5px; color: #059669; padding-top: 6px; }
+.sre-radar-strip {
+  padding: 14px 18px;
+  margin-bottom: 16px;
+}
+.sre-radar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.sre-radar-title { font-size: 13.5px; font-weight: 600; color: var(--el-text-color-primary); }
+.sre-radar-sub { font-size: 12px; color: var(--el-text-color-secondary); }
+.sre-radar-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 1180px) {
+  .sre-radar-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.sre-radar-tile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--el-fill-color-lighter);
+  border: 1px solid var(--el-border-color-lighter);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.sre-radar-tile:hover {
+  border-color: var(--el-color-primary);
+  transform: translateY(-1px);
+}
+.sre-radar-tile.has-risk {
+  background: rgba(255, 59, 48, 0.06);
+  border-color: rgba(255, 59, 48, 0.22);
+}
+.sre-tile-label { font-size: 12px; color: var(--el-text-color-regular); }
+.sre-tile-val { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sre-tile-val.text-danger { color: #ff3b30; }
+.sre-tile-val.text-ok { color: #34c759; }
 @media (max-width: 960px) {
   .ops-quick-grid { grid-template-columns: 1fr; }
 }

@@ -22,6 +22,9 @@
         <el-button type="primary" icon="Refresh" :loading="batchSyncing" @click="batchSyncAllAccounts">
           一键拉取全部云账单
         </el-button>
+        <el-button type="success" plain @click="$router.push('/cmdb/cloud?tab=billing')">
+          实时 BSS 账单与主体汇总
+        </el-button>
         <el-button icon="Search" @click="reloadAll">查询</el-button>
         <el-button icon="RefreshRight" @click="reloadAll">刷新</el-button>
       </div>

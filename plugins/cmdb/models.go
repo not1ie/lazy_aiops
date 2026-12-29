@@ -120,8 +120,10 @@ type Credential struct {
 	PrivateKey string `gorm:"type:text" json:"private_key,omitempty"`
 	Passphrase string `gorm:"size:256" json:"passphrase,omitempty"`
 	AccessKey  string `gorm:"size:256" json:"access_key,omitempty"`
-	SecretKey  string `gorm:"size:256" json:"secret_key,omitempty"`
-	Notes      string `gorm:"size:512" json:"notes,omitempty"`
+	SecretKey  string   `gorm:"size:256" json:"secret_key,omitempty"`
+	Notes      string   `gorm:"size:512" json:"notes,omitempty"`
+	HostCount  int      `gorm:"-" json:"host_count"`
+	HostNames  []string `gorm:"-" json:"host_names,omitempty"`
 }
 
 // DatabaseAsset 数据库资产

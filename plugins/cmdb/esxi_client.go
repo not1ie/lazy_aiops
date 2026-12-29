@@ -12,6 +12,7 @@ import (
 
 	"github.com/lazyautoops/lazy-auto-ops/internal/core"
 	"github.com/vmware/govmomi"
+	"github.com/vmware/govmomi/find"
 	"github.com/vmware/govmomi/object"
 	"github.com/vmware/govmomi/view"
 	"github.com/vmware/govmomi/vim25/mo"
@@ -801,4 +802,198 @@ func cloneESXiVM(host ESXiHost, plainPwd, vmRef, newName string, powerOn bool) e
 		return err
 	}
 	return task.Wait(ctx)
+}
+
+type CreateESXiVMParams struct {
+	Name       string `json:"name" binding:"required"`
+	Datastore  string `json:"datastore" binding:"required"`
+	Network    string `json:"network"`
+	GuestID    string `json:"guest_id"`
+	NumCPU     int32  `json:"num_cpu"`
+	MemoryMB   int64  `json:"memory_mb"`
+	DiskGB     int64  `json:"disk_gb"`
+	ISOPath    string `json:"iso_path"`
+	PowerOn    bool   `json:"power_on"`
+	Annotation string `json:"annotation"`
+}
+
+func createESXiVM(host ESXiHost, plainPwd string, p CreateESXiVMParams) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	client, err := connectESXiClient(ctx, host, plainPwd)
+	if err != nil {
+		return "", err
+	}
+	defer func() {
+		logoutCtx, logoutCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer logoutCancel()
+		_ = client.Logout(logoutCtx)
+	}()
+
+	finder := find.NewFinder(client.Client, true)
+	dc, err := finder.DefaultDatacenter(ctx)
+	if err != nil {
+		return "", fmt.Errorf("未找到默认数据中心: %w", err)
+	}
+	finder.SetDatacenter(dc)
+
+	folders, err := dc.Folders(ctx)
+	if err != nil {
+		return "", err
+	}
+	pool, err := finder.DefaultResourcePool(ctx)
+	if err != nil {
+		return "", fmt.Errorf("未找到默认资源池: %w", err)
+	}
+
+	if p.NumCPU <= 0 {
+		p.NumCPU = 2
+	}
+	if p.MemoryMB <= 0 {
+		p.MemoryMB = 4096
+	}
+	if p.DiskGB <= 0 {
+		p.DiskGB = 40
+	}
+	guestID := strings.TrimSpace(p.GuestID)
+	if guestID == "" {
+		guestID = "centos7_64Guest"
+	}
+	dsBracket := fmt.Sprintf("[%s]", strings.TrimSpace(p.Datastore))
+
+	scsiKey := int32(-101)
+	scsi := &types.VirtualLsiLogicSASController{
+		VirtualSCSIController: types.VirtualSCSIController{
+			VirtualController: types.VirtualController{
+				VirtualDevice: types.VirtualDevice{Key: scsiKey},
+				BusNumber:     0,
+			},
+			SharedBus: types.VirtualSCSISharingNoSharing,
+		},
+	}
+	thin := true
+	disk := &types.VirtualDisk{
+		VirtualDevice: types.VirtualDevice{
+			Key:           -102,
+			ControllerKey: scsiKey,
+			UnitNumber:    types.NewInt32(0),
+			Backing: &types.VirtualDiskFlatVer2BackingInfo{
+				VirtualDeviceFileBackingInfo: types.VirtualDeviceFileBackingInfo{
+					FileName: dsBracket,
+				},
+				DiskMode:        string(types.VirtualDiskModePersistent),
+				ThinProvisioned: &thin,
+			},
+		},
+		CapacityInKB: p.DiskGB * 1024 * 1024,
+	}
+
+	deviceChanges := []types.BaseVirtualDeviceConfigSpec{
+		&types.VirtualDeviceConfigSpec{
+			Operation: types.VirtualDeviceConfigSpecOperationAdd,
+			Device:    scsi,
+		},
+		&types.VirtualDeviceConfigSpec{
+			Operation:     types.VirtualDeviceConfigSpecOperationAdd,
+			FileOperation: types.VirtualDeviceConfigSpecFileOperationCreate,
+			Device:        disk,
+		},
+	}
+
+	if netName := strings.TrimSpace(p.Network); netName != "" {
+		nic := &types.VirtualVmxnet3{
+			VirtualVmxnet: types.VirtualVmxnet{
+				VirtualEthernetCard: types.VirtualEthernetCard{
+					VirtualDevice: types.VirtualDevice{
+						Key: -103,
+						Backing: &types.VirtualEthernetCardNetworkBackingInfo{
+							VirtualDeviceDeviceBackingInfo: types.VirtualDeviceDeviceBackingInfo{
+								DeviceName: netName,
+							},
+						},
+						Connectable: &types.VirtualDeviceConnectInfo{
+							StartConnected:    true,
+							AllowGuestControl: true,
+							Connected:         true,
+						},
+					},
+					AddressType: "generated",
+				},
+			},
+		}
+		deviceChanges = append(deviceChanges, &types.VirtualDeviceConfigSpec{
+			Operation: types.VirtualDeviceConfigSpecOperationAdd,
+			Device:    nic,
+		})
+	}
+
+	ideKey := int32(200)
+	var cdBacking types.BaseVirtualDeviceBackingInfo = &types.VirtualCdromRemoteAtapiBackingInfo{
+		VirtualDeviceRemoteDeviceBackingInfo: types.VirtualDeviceRemoteDeviceBackingInfo{
+			DeviceName: "",
+		},
+	}
+	connectOnStart := false
+	if iso := strings.TrimSpace(p.ISOPath); iso != "" {
+		cdBacking = &types.VirtualCdromIsoBackingInfo{
+			VirtualDeviceFileBackingInfo: types.VirtualDeviceFileBackingInfo{
+				FileName: iso,
+			},
+		}
+		connectOnStart = true
+	}
+	cdrom := &types.VirtualCdrom{
+		VirtualDevice: types.VirtualDevice{
+			Key:           -104,
+			ControllerKey: ideKey,
+			UnitNumber:    types.NewInt32(0),
+			Backing:       cdBacking,
+			Connectable: &types.VirtualDeviceConnectInfo{
+				StartConnected:    connectOnStart,
+				AllowGuestControl: true,
+				Connected:         connectOnStart,
+			},
+		},
+	}
+	deviceChanges = append(deviceChanges, &types.VirtualDeviceConfigSpec{
+		Operation: types.VirtualDeviceConfigSpecOperationAdd,
+		Device:    cdrom,
+	})
+
+	spec := types.VirtualMachineConfigSpec{
+		Name:       strings.TrimSpace(p.Name),
+		GuestId:    guestID,
+		NumCPUs:    p.NumCPU,
+		MemoryMB:   p.MemoryMB,
+		Annotation: strings.TrimSpace(p.Annotation),
+		Files: &types.VirtualMachineFileInfo{
+			VmPathName: dsBracket,
+		},
+		DeviceChange: deviceChanges,
+	}
+
+	task, err := folders.VmFolder.CreateVM(ctx, spec, pool, nil)
+	if err != nil {
+		if isESXiLicenseRestrictedErr(err) {
+			return "", fmt.Errorf("当前 ESXi 为免费版许可证，禁止通过 API 创建虚拟机")
+		}
+		return "", fmt.Errorf("创建虚拟机失败: %w", err)
+	}
+	info, err := task.WaitForResult(ctx, nil)
+	if err != nil {
+		return "", fmt.Errorf("创建虚拟机任务失败: %w", err)
+	}
+
+	vmRefStr := ""
+	if ref, ok := info.Result.(types.ManagedObjectReference); ok {
+		vmRefStr = ref.Value
+		if p.PowerOn {
+			vm := object.NewVirtualMachine(client.Client, ref)
+			if pTask, pErr := vm.PowerOn(ctx); pErr == nil {
+				_ = pTask.Wait(ctx)
+			}
+		}
+	}
+	return vmRefStr, nil
 }
