@@ -3,6 +3,7 @@ package cmdb
 import (
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -217,6 +218,233 @@ func (h *HostHandler) QuickCleanHost(c *gin.Context) {
 			"action":      req.Action,
 			"output":      strings.TrimSpace(res.Stdout),
 			"duration_ms": res.DurationMs,
+		},
+	})
+}
+
+var (
+	safeLogPathRe      = regexp.MustCompile(`^/[a-zA-Z0-9._/@:+-]+$`)
+	safeDockerNameRe   = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
+	safeShellKeywordRe = regexp.MustCompile(`^[a-zA-Z0-9._:@/ -]{1,64}$`)
+)
+
+func escapeLogSingleQuote(s string) string {
+	return strings.ReplaceAll(s, `'`, `'\''`)
+}
+
+// ListHostLogSources 自动探测主机上可用的日志文件（系统日志 + 常见业务日志）与运行中的 Docker 容器
+func (h *HostHandler) ListHostLogSources(c *gin.Context) {
+	id := c.Param("id")
+	var host Host
+	if err := h.db.Preload("Credential").First(&host, "id = ?", id).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"code": 404, "message": "主机资产不存在"})
+		return
+	}
+
+	const sep = "===LAZY_LOG_SRC==="
+	script := `sh -c '
+echo "` + sep + `JOURNAL"
+if command -v journalctl >/dev/null 2>&1; then echo "1"; else echo "0"; fi
+echo "` + sep + `FILES"
+for f in /var/log/messages /var/log/syslog /var/log/secure /var/log/auth.log /var/log/nginx/error.log /var/log/nginx/access.log /var/log/cron /var/log/dmesg; do
+  if [ -r "$f" ] && [ -f "$f" ]; then echo "$f"; fi
+done
+find /var/log /opt /data /usr/local/nginx/logs /home -maxdepth 4 -type f -name "*.log" -mtime -3 2>/dev/null | head -n 25
+echo "` + sep + `CONTAINERS"
+if command -v docker >/dev/null 2>&1; then
+  docker ps --format "{{.Names}}|{{.Image}}|{{.Status}}" 2>/dev/null | head -n 30
+fi
+'`
+
+	res := h.execSingleHost(host, script, 15*time.Second)
+	if res.Status != "success" {
+		c.JSON(http.StatusBadGateway, gin.H{
+			"code":    502,
+			"message": "探测主机日志源失败: " + firstNonEmpty(res.Error, res.Stderr, "SSH 连接失败"),
+		})
+		return
+	}
+
+	sections := map[string]string{}
+	for _, p := range strings.Split(res.Stdout, sep) {
+		p = strings.TrimLeft(p, "\r\n")
+		if p == "" {
+			continue
+		}
+		idx := strings.IndexByte(p, '\n')
+		if idx < 0 {
+			continue
+		}
+		sections[strings.TrimSpace(p[:idx])] = strings.TrimSpace(p[idx+1:])
+	}
+
+	type logSourceItem struct {
+		Type  string `json:"type"`  // file | journal | docker
+		Value string `json:"value"` // path / unit / container name
+		Label string `json:"label"`
+		Group string `json:"group"`
+	}
+
+	var sources []logSourceItem
+	if strings.TrimSpace(sections["JOURNAL"]) == "1" {
+		sources = append(sources,
+			logSourceItem{Type: "journal", Value: "all", Label: "系统日志 (journalctl 全部)", Group: "系统日志"},
+			logSourceItem{Type: "journal", Value: "err", Label: "系统错误日志 (journalctl -p err)", Group: "系统日志"},
+		)
+	}
+
+	seenFiles := map[string]bool{}
+	for _, line := range strings.Split(sections["FILES"], "\n") {
+		f := strings.TrimSpace(line)
+		if f == "" || seenFiles[f] || !safeLogPathRe.MatchString(f) || strings.Contains(f, "..") {
+			continue
+		}
+		seenFiles[f] = true
+		grp := "应用日志文件"
+		if strings.HasPrefix(f, "/var/log/") && !strings.Contains(f, "nginx") {
+			grp = "系统日志"
+		}
+		sources = append(sources, logSourceItem{
+			Type:  "file",
+			Value: f,
+			Label: f,
+			Group: grp,
+		})
+	}
+
+	for _, line := range strings.Split(sections["CONTAINERS"], "\n") {
+		t := strings.TrimSpace(line)
+		if t == "" {
+			continue
+		}
+		parts := strings.SplitN(t, "|", 3)
+		name := strings.TrimSpace(parts[0])
+		if name == "" || !safeDockerNameRe.MatchString(name) {
+			continue
+		}
+		label := "容器: " + name
+		if len(parts) >= 2 && strings.TrimSpace(parts[1]) != "" {
+			label += " (" + strings.TrimSpace(parts[1]) + ")"
+		}
+		sources = append(sources, logSourceItem{
+			Type:  "docker",
+			Value: name,
+			Label: label,
+			Group: "Docker 容器日志",
+		})
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"data": gin.H{
+			"host_id":   host.ID,
+			"host_name": host.Name,
+			"host_ip":   host.IP,
+			"sources":   sources,
+		},
+	})
+}
+
+// FetchHostLogs 通过 SSH 实时读取主机系统日志、指定路径日志文件或 Docker 容器日志（支持行数、级别与关键词过滤）
+func (h *HostHandler) FetchHostLogs(c *gin.Context) {
+	id := c.Param("id")
+	var req struct {
+		SourceType string `json:"source_type"` // file | journal | docker
+		Target     string `json:"target"`
+		Lines      int    `json:"lines"`
+		Keyword    string `json:"keyword"`
+		Level      string `json:"level"` // "" | error | warn
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "参数错误"})
+		return
+	}
+	if req.Lines <= 0 {
+		req.Lines = 200
+	}
+	if req.Lines > 1000 {
+		req.Lines = 1000
+	}
+
+	var host Host
+	if err := h.db.Preload("Credential").First(&host, "id = ?", id).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"code": 404, "message": "主机资产不存在"})
+		return
+	}
+
+	srcType := strings.ToLower(strings.TrimSpace(req.SourceType))
+	target := strings.TrimSpace(req.Target)
+	var baseCmd string
+
+	switch srcType {
+	case "journal":
+		if target == "err" {
+			baseCmd = fmt.Sprintf("journalctl -p err -n %d --no-pager 2>&1", req.Lines)
+		} else {
+			baseCmd = fmt.Sprintf("journalctl -n %d --no-pager 2>&1", req.Lines)
+		}
+	case "docker":
+		if !safeDockerNameRe.MatchString(target) {
+			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "容器名称格式不合法"})
+			return
+		}
+		baseCmd = fmt.Sprintf("docker logs --tail %d --timestamps '%s' 2>&1", req.Lines, escapeLogSingleQuote(target))
+	default: // file
+		if target == "" {
+			target = "/var/log/messages"
+		}
+		if !safeLogPathRe.MatchString(target) || strings.Contains(target, "..") {
+			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "日志文件路径必须为合法绝对路径且不能包含特殊字符或 .."})
+			return
+		}
+		baseCmd = fmt.Sprintf("if [ -r '%s' ]; then tail -n %d '%s' 2>&1; else echo '[提示] 文件不存在或无读取权限: %s'; fi",
+			escapeLogSingleQuote(target), req.Lines, escapeLogSingleQuote(target), escapeLogSingleQuote(target))
+	}
+
+	// 可选日志级别与关键词过滤
+	cmd := baseCmd
+	switch strings.ToLower(strings.TrimSpace(req.Level)) {
+	case "error":
+		cmd = fmt.Sprintf("(%s) | grep -iE 'error|err|fatal|exception|panic|fail|crit' | tail -n %d", cmd, req.Lines)
+	case "warn":
+		cmd = fmt.Sprintf("(%s) | grep -iE 'warn|warning|error|err|fatal|exception|panic' | tail -n %d", cmd, req.Lines)
+	}
+	kw := strings.TrimSpace(req.Keyword)
+	if kw != "" {
+		if !safeShellKeywordRe.MatchString(kw) {
+			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "搜索关键词仅支持字母、数字、空格与常见符号（最多 64 字符）"})
+			return
+		}
+		cmd = fmt.Sprintf("(%s) | grep -iF -- '%s' | tail -n %d", cmd, escapeLogSingleQuote(kw), req.Lines)
+	}
+
+	fullCmd := fmt.Sprintf("sh -c '%s; true'", escapeLogSingleQuote(cmd))
+	res := h.execSingleHost(host, fullCmd, 20*time.Second)
+	if res.Status != "success" {
+		c.JSON(http.StatusBadGateway, gin.H{
+			"code":    502,
+			"message": "读取主机日志失败: " + firstNonEmpty(res.Error, res.Stderr, "SSH 连接失败"),
+		})
+		return
+	}
+
+	content := strings.TrimRight(res.Stdout, "\r\n")
+	lineCount := 0
+	if content != "" {
+		lineCount = strings.Count(content, "\n") + 1
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"data": gin.H{
+			"host_id":     host.ID,
+			"host_name":   host.Name,
+			"host_ip":     host.IP,
+			"source_type": srcType,
+			"target":      target,
+			"lines":       lineCount,
+			"content":     content,
+			"duration_ms": res.DurationMs,
+			"fetched_at":  time.Now().Format("15:04:05"),
 		},
 	})
 }

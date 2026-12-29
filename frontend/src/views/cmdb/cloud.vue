@@ -500,7 +500,7 @@
                 </template>
               </el-table-column>
 
-              <el-table-column label="操作" width="276" fixed="right" align="center" class-name="action-col-cell">
+              <el-table-column label="操作" width="308" fixed="right" align="center" class-name="action-col-cell">
                 <template #default="{ row }">
                   <div class="row-actions">
                     <button
@@ -515,6 +515,12 @@
                       class="tbl-action is-ssh"
                       @click="openCloudWebSSH(row)"
                     >直连</button>
+                    <button
+                      v-if="(row.category || row.type) === 'ecs'"
+                      type="button"
+                      class="tbl-action is-edit"
+                      @click="openECSLogDrawer(row)"
+                    >日志</button>
                     <button
                       v-if="(row.category || row.type) === 'ecs'"
                       type="button"
@@ -1308,6 +1314,16 @@
             >
               WebSSH 直连
             </el-button>
+            <el-button
+              v-if="(detailResource.category || detailResource.type) === 'ecs'"
+              size="small"
+              type="success"
+              plain
+              icon="Document"
+              @click="openECSLogDrawer(detailResource)"
+            >
+              查看服务器日志
+            </el-button>
             <el-button v-if="(detailResource.category || detailResource.type) === 'ecs'" size="small" type="primary" plain @click="copyQuickConn(detailResource, 'ssh')">
               复制 SSH 命令
             </el-button>
@@ -1603,6 +1619,89 @@
       v-model="terminalDrawerVisible"
       :host-info="activeTerminalHost"
     />
+
+    <!-- ECS 服务器实时日志查看抽屉 -->
+    <el-drawer
+      v-model="ecsLogDrawerVisible"
+      :title="`服务器日志 · ${ecsLogResource?.name || ''} (${ecsLogHost?.ip || ecsLogResource?.public_ip || ''})`"
+      size="860px"
+      append-to-body
+      @closed="stopECSLogAutoRefresh"
+    >
+      <div class="ecs-log-drawer">
+        <div class="ecs-log-toolbar">
+          <el-select
+            v-model="ecsLogSelectedKey"
+            placeholder="选择系统日志 / 业务日志文件 / Docker 容器"
+            filterable
+            allow-create
+            default-first-option
+            style="flex: 1; min-width: 240px;"
+            :loading="ecsLogLoadingSources"
+            @change="handleECSLogSourceChange"
+          >
+            <el-option-group
+              v-for="grp in ecsLogGroupedSources"
+              :key="grp.label"
+              :label="grp.label"
+            >
+              <el-option
+                v-for="item in grp.options"
+                :key="item.key"
+                :label="item.label"
+                :value="item.key"
+              />
+            </el-option-group>
+          </el-select>
+          <el-select v-model="ecsLogLevel" placeholder="级别" clearable style="width: 106px;" @change="fetchECSLogs">
+            <el-option label="全部级别" value="" />
+            <el-option label="仅 ERROR" value="error" />
+            <el-option label="WARN+" value="warn" />
+          </el-select>
+          <el-select v-model="ecsLogLines" style="width: 96px;" @change="fetchECSLogs">
+            <el-option label="100 行" :value="100" />
+            <el-option label="200 行" :value="200" />
+            <el-option label="500 行" :value="500" />
+          </el-select>
+          <el-input
+            v-model="ecsLogKeyword"
+            placeholder="过滤关键词 (回车)"
+            clearable
+            style="width: 170px;"
+            @clear="fetchECSLogs"
+            @keyup.enter="fetchECSLogs"
+          />
+        </div>
+
+        <div class="ecs-log-subbar">
+          <div class="ecs-log-meta">
+            <span>来源：<strong>{{ ecsLogCurrentTarget || '-' }}</strong></span>
+            <span v-if="ecsLogFetchedAt"> · 更新于 {{ ecsLogFetchedAt }}</span>
+            <span v-if="ecsLogLineCount > 0"> · 共 {{ ecsLogLineCount }} 行</span>
+            <span v-if="ecsLogDurationMs > 0"> · {{ ecsLogDurationMs }}ms</span>
+          </div>
+          <div class="ecs-log-actions">
+            <el-switch
+              v-model="ecsLogAutoFollow"
+              size="small"
+              active-text="5s 追踪"
+              @change="toggleECSLogAutoRefresh"
+            />
+            <el-button size="small" plain icon="Refresh" :loading="ecsLogLoading" @click="fetchECSLogs">刷新</el-button>
+            <el-button size="small" plain @click="copyQuickText(ecsLogContent, '日志内容')" :disabled="!ecsLogContent">复制</el-button>
+            <el-button size="small" plain @click="downloadECSLog" :disabled="!ecsLogContent">下载</el-button>
+            <el-button size="small" type="primary" plain @click="ecsLogResource && openCloudWebSSH(ecsLogResource)">打开终端</el-button>
+          </div>
+        </div>
+
+        <el-alert v-if="ecsLogError" :title="ecsLogError" type="error" show-icon :closable="false" style="margin-bottom: 10px;" />
+
+        <div ref="ecsLogViewerRef" v-loading="ecsLogLoading" class="ecs-log-viewer">
+          <pre v-if="ecsLogContent" class="ecs-log-pre" v-html="highlightedECSLog"></pre>
+          <div v-else class="ecs-log-empty">{{ ecsLogLoading ? '正在通过 SSH 读取服务器日志...' : '暂无匹配日志内容，可切换上方日志源或直接输入绝对路径（如 /opt/app/logs/app.log）' }}</div>
+        </div>
+      </div>
+    </el-drawer>
 
     <!-- 深度实时洞察抽屉：域名解析记录 / ECS 安全组高危审计 / SLB 监听与后端 -->
     <el-drawer
@@ -4173,6 +4272,187 @@ const openCloudWebSSH = (resource) => {
   terminalDrawerVisible.value = true
 }
 
+// ECS 服务器实时日志查看状态与逻辑
+const ecsLogDrawerVisible = ref(false)
+const ecsLogResource = ref(null)
+const ecsLogHost = ref(null)
+const ecsLogSources = ref([])
+const ecsLogSelectedKey = ref('')
+const ecsLogSourceType = ref('file')
+const ecsLogCurrentTarget = ref('')
+const ecsLogLines = ref(200)
+const ecsLogLevel = ref('')
+const ecsLogKeyword = ref('')
+const ecsLogContent = ref('')
+const ecsLogLineCount = ref(0)
+const ecsLogFetchedAt = ref('')
+const ecsLogDurationMs = ref(0)
+const ecsLogError = ref('')
+const ecsLogLoadingSources = ref(false)
+const ecsLogLoading = ref(false)
+const ecsLogAutoFollow = ref(false)
+const ecsLogViewerRef = ref(null)
+let ecsLogTimer = null
+
+const ecsLogGroupedSources = computed(() => {
+  const groups = {}
+  for (const s of ecsLogSources.value || []) {
+    const g = s.group || '其他日志'
+    if (!groups[g]) groups[g] = []
+    groups[g].push({
+      key: `${s.type}::${s.value}`,
+      label: s.label,
+      type: s.type,
+      value: s.value
+    })
+  }
+  return Object.entries(groups).map(([label, options]) => ({ label, options }))
+})
+
+const escapeLogHTML = (str) => String(str || '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+
+const highlightedECSLog = computed(() => {
+  if (!ecsLogContent.value) return ''
+  return escapeLogHTML(ecsLogContent.value)
+    .split('\n')
+    .map(line => {
+      if (/\b(ERROR|FATAL|CRITICAL|CRIT|PANIC|Exception)\b/i.test(line)) {
+        return `<span class="log-line-err">${line}</span>`
+      }
+      if (/\b(WARN|WARNING)\b/i.test(line)) {
+        return `<span class="log-line-warn">${line}</span>`
+      }
+      return line
+    })
+    .join('\n')
+})
+
+const stopECSLogAutoRefresh = () => {
+  ecsLogAutoFollow.value = false
+  if (ecsLogTimer) {
+    clearInterval(ecsLogTimer)
+    ecsLogTimer = null
+  }
+}
+
+const toggleECSLogAutoRefresh = (val) => {
+  if (ecsLogTimer) {
+    clearInterval(ecsLogTimer)
+    ecsLogTimer = null
+  }
+  if (val) {
+    ecsLogTimer = setInterval(() => {
+      if (ecsLogDrawerVisible.value && !ecsLogLoading.value) {
+        fetchECSLogs()
+      }
+    }, 5000)
+  }
+}
+
+const handleECSLogSourceChange = (val) => {
+  const raw = String(val || '').trim()
+  if (!raw) return
+  if (raw.includes('::')) {
+    const idx = raw.indexOf('::')
+    ecsLogSourceType.value = raw.slice(0, idx)
+    ecsLogCurrentTarget.value = raw.slice(idx + 2)
+  } else {
+    ecsLogSourceType.value = 'file'
+    ecsLogCurrentTarget.value = raw
+  }
+  fetchECSLogs()
+}
+
+const fetchECSLogs = async () => {
+  if (!ecsLogHost.value?.id) return
+  ecsLogLoading.value = true
+  ecsLogError.value = ''
+  try {
+    const res = await axios.post(`/api/v1/cmdb/hosts/${ecsLogHost.value.id}/logs`, {
+      source_type: ecsLogSourceType.value,
+      target: ecsLogCurrentTarget.value,
+      lines: ecsLogLines.value,
+      level: ecsLogLevel.value,
+      keyword: ecsLogKeyword.value
+    }, { headers: headers(), timeout: 25000 })
+    if (res.data?.code === 0 && res.data.data) {
+      ecsLogContent.value = res.data.data.content || ''
+      ecsLogLineCount.value = res.data.data.lines || 0
+      ecsLogFetchedAt.value = res.data.data.fetched_at || ''
+      ecsLogDurationMs.value = res.data.data.duration_ms || 0
+      nextTick(() => {
+        if (ecsLogViewerRef.value) {
+          ecsLogViewerRef.value.scrollTop = ecsLogViewerRef.value.scrollHeight
+        }
+      })
+    } else {
+      ecsLogError.value = res.data?.message || '读取服务器日志失败'
+    }
+  } catch (err) {
+    ecsLogError.value = getErrorMessage(err, '读取服务器日志失败')
+  } finally {
+    ecsLogLoading.value = false
+  }
+}
+
+const downloadECSLog = () => {
+  if (!ecsLogContent.value) return
+  const blob = new Blob([ecsLogContent.value], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${ecsLogResource.value?.name || 'ecs'}_${Date.now()}.log`
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+const openECSLogDrawer = async (resource) => {
+  const host = findAdoptedHost(resource)
+  if (!host) {
+    ElMessage.warning('该 ECS 尚未纳管到主机管理，请先一键纳管以建立免密 SSH 连接')
+    openAdoptDialog([resource])
+    return
+  }
+  stopECSLogAutoRefresh()
+  ecsLogResource.value = resource
+  ecsLogHost.value = host
+  ecsLogSources.value = []
+  ecsLogSelectedKey.value = ''
+  ecsLogContent.value = ''
+  ecsLogError.value = ''
+  ecsLogLevel.value = ''
+  ecsLogKeyword.value = ''
+  ecsLogDrawerVisible.value = true
+  ecsLogLoadingSources.value = true
+  try {
+    const res = await axios.get(`/api/v1/cmdb/hosts/${host.id}/log-sources`, { headers: headers(), timeout: 20000 })
+    if (res.data?.code === 0 && res.data.data) {
+      ecsLogSources.value = res.data.data.sources || []
+      if (ecsLogSources.value.length > 0) {
+        const first = ecsLogSources.value[0]
+        ecsLogSelectedKey.value = `${first.type}::${first.value}`
+        ecsLogSourceType.value = first.type
+        ecsLogCurrentTarget.value = first.value
+        await fetchECSLogs()
+      } else {
+        ecsLogSourceType.value = 'file'
+        ecsLogCurrentTarget.value = '/var/log/messages'
+        ecsLogSelectedKey.value = '/var/log/messages'
+        await fetchECSLogs()
+      }
+    } else {
+      ecsLogError.value = res.data?.message || '探测服务器日志源失败'
+    }
+  } catch (err) {
+    ecsLogError.value = getErrorMessage(err, '探测服务器日志源失败')
+  } finally {
+    ecsLogLoadingSources.value = false
+  }
+}
+
 const openResultWebSSH = (row) => {
   if (!row?.host_id) return
   adoptDialogVisible.value = false
@@ -5245,6 +5525,17 @@ onUnmounted(() => {
 .rds-storage-fill.is-ok { background: #34c759; }
 .rds-storage-fill.is-warn { background: #ff9500; }
 .rds-storage-fill.is-danger { background: #ff3b30; }
+
+.ecs-log-drawer { display: flex; flex-direction: column; height: calc(100vh - 108px); }
+.ecs-log-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.ecs-log-subbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; padding: 8px 12px; border-radius: 10px; background: var(--el-fill-color-light); }
+.ecs-log-meta { font-size: 12px; color: var(--el-text-color-secondary); }
+.ecs-log-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ecs-log-viewer { flex: 1; min-height: 0; overflow: auto; border-radius: 12px; background: #1c1c1e; border: 1px solid rgba(255, 255, 255, 0.08); padding: 12px 14px; }
+.ecs-log-pre { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; line-height: 1.55; color: #e5e5ea; white-space: pre-wrap; word-break: break-all; }
+.ecs-log-empty { color: #8e8e93; font-size: 13px; text-align: center; padding: 48px 16px; }
+:deep(.log-line-err) { color: #ff6961; font-weight: 500; }
+:deep(.log-line-warn) { color: #ffd60a; }
 .muted-cell { font-size: 12.5px; color: var(--el-text-color-secondary); }
 .charge-text { font-size: 12.5px; color: var(--el-text-color-regular); }
 .time-text { font-size: 12.5px; color: var(--el-text-color-secondary); font-variant-numeric: tabular-nums; }

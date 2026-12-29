@@ -211,6 +211,8 @@ func (p *CMDBPlugin) RegisterRoutes(g *gin.RouterGroup) {
 		hosts.POST("/:id/diagnose", h.DiagnoseHost)
 		hosts.POST("/:id/sre-snapshot", h.GetHostSRESnapshot)
 		hosts.POST("/:id/quick-clean", h.QuickCleanHost)
+		hosts.GET("/:id/log-sources", h.ListHostLogSources)
+		hosts.POST("/:id/logs", h.FetchHostLogs)
 		hosts.PUT("/:id", h.Update)
 		hosts.DELETE("/:id", h.Delete)
 		hosts.POST("/batch-delete", h.BatchDelete)
