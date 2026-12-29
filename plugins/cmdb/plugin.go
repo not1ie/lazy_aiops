@@ -193,6 +193,7 @@ func (p *CMDBPlugin) Migrate() error {
 		&CloudResource{},
 		&CloudInspectionSchedule{},
 		&CloudDNSSnapshot{},
+		&ESXiHost{},
 		&CloudRenewalRecord{},
 	)
 }
@@ -336,5 +337,24 @@ func (p *CMDBPlugin) RegisterRoutes(g *gin.RouterGroup) {
 		cloudResources.POST("/:id/power", h.ControlCloudResourcePower)
 		cloudResources.POST("/:id/reboot", h.RebootCloudResource)
 		cloudResources.DELETE("/:id", h.DeleteCloudResource)
+	}
+
+	// 内置轻量级 vSphere / ESXi 虚拟化控制面
+	esxi := g.Group("/esxi")
+	{
+		esxi.GET("/overview", h.GetESXiOverview)
+		esxi.GET("/hosts", h.ListESXiHosts)
+		esxi.POST("/hosts", h.CreateESXiHost)
+		esxi.PUT("/hosts/:id", h.UpdateESXiHost)
+		esxi.DELETE("/hosts/:id", h.DeleteESXiHost)
+		esxi.POST("/hosts/:id/test", h.TestESXiHost)
+		esxi.POST("/hosts/:id/vms/:vmRef/power", h.PowerControlESXiVM)
+		esxi.POST("/hosts/:id/vms/:vmRef/reconfig", h.ReconfigureESXiVM)
+		esxi.GET("/hosts/:id/vms/:vmRef/snapshots", h.ListESXiVMSnapshots)
+		esxi.POST("/hosts/:id/vms/:vmRef/snapshots", h.CreateESXiVMSnapshot)
+		esxi.POST("/hosts/:id/vms/:vmRef/snapshots/revert", h.RevertESXiVMSnapshot)
+		esxi.POST("/hosts/:id/vms/:vmRef/snapshots/remove", h.RemoveESXiVMSnapshot)
+		esxi.POST("/hosts/:id/vms/:vmRef/console", h.GetESXiVMConsole)
+		esxi.POST("/adopt-vm", h.AdoptESXiVMToHost)
 	}
 }

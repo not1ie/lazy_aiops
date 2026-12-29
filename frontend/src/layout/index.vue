@@ -204,6 +204,7 @@ const menuData = computed(() => {
         { index: '/cmdb/credential', title: '凭据管理', perm: 'cmdb' },
         { index: '/cmdb/database', title: '数据库资产', perm: 'cmdb' },
         { index: '/cmdb/cloud', title: '云资源', perm: 'cmdb' },
+        { index: '/esxi', title: '虚拟化 (ESXi)', perm: 'cmdb' },
         { index: '/cmdb/network-devices', title: '网络与防火墙', perm: 'cmdb' },
         { index: '/cmdb/topology', title: '服务拓扑', perm: 'cmdb' },
         { index: '/jump/assets', title: '堡垒机接入', perm: 'jump:asset' }

@@ -24,6 +24,7 @@ const routes = [
       { path: 'cmdb/credential', name: 'CMDBCredential', component: () => import('@/views/cmdb/credential.vue'), meta: { title: '凭据管理', perm: 'cmdb' } },
       { path: 'cmdb/database', name: 'CMDBDatabase', component: () => import('@/views/cmdb/database.vue'), meta: { title: '数据库资产', perm: 'cmdb' } },
       { path: 'cmdb/cloud', name: 'CMDBCloud', component: () => import('@/views/cmdb/cloud.vue'), meta: { title: '云资源', perm: 'cmdb' } },
+      { path: 'esxi', name: 'ESXiCenter', component: () => import('@/views/esxi/index.vue'), meta: { title: '虚拟化 (ESXi)', perm: 'cmdb' } },
       { path: 'cmdb/network-devices', name: 'CMDBNetwork', component: () => import('@/views/cmdb/network-device.vue'), meta: { title: '网络与防火墙', perm: 'cmdb' } },
       { path: 'jump/assets', name: 'JumpAssets', component: () => import('@/views/jump/assets.vue'), meta: { title: '堡垒机接入', perm: 'jump:asset' } },
       

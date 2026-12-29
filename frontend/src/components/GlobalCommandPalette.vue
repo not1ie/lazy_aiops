@@ -85,6 +85,7 @@ const menuItems = [
   { id: 'm-dashboard', title: '仪表盘', subtitle: '监控指标与系统概览', category: '菜单', icon: 'Menu', path: '/dashboard' },
   { id: 'm-host', title: '主机管理', subtitle: 'CMDB 主机与服务器列表', category: '菜单', icon: 'Coin', path: '/host' },
   { id: 'm-cloud', title: '云资源', subtitle: '阿里云/腾讯云资产纳管', category: '菜单', icon: 'Cloudy', path: '/cmdb/cloud' },
+  { id: 'm-esxi', title: '虚拟化 (ESXi)', subtitle: '内置轻量级 vSphere 控制面', category: '菜单', icon: 'Monitor', path: '/esxi' },
   { id: 'm-k8s', title: 'K8s集群', subtitle: 'Kubernetes 集群控制台', category: '菜单', icon: 'Platform', path: '/k8s/clusters' },
   { id: 'm-docker', title: 'Docker容器', subtitle: '容器实例与镜像管理', category: '菜单', icon: 'Box', path: '/docker' },
   { id: 'm-events', title: '告警事件', subtitle: '实时告警通知与认领', category: '菜单', icon: 'Bell', path: '/alert/events' },
