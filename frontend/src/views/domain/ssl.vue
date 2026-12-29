@@ -22,6 +22,8 @@
         <div class="toolbar">
           <el-input v-model="certKeyword" placeholder="搜索域名/颁发者" class="w-52" clearable />
           <el-button type="primary" @click="openCreateCert">新增证书监控</el-button>
+          <el-button type="success" plain @click="openAcmeDialog">ACME 自动续签</el-button>
+          <el-button type="warning" plain @click="openDistributeDialog">热分发到 Nginx</el-button>
           <el-button @click="checkAllCerts">批量检查</el-button>
         </div>
 
@@ -162,6 +164,68 @@
         <el-descriptions-item label="SANs" :span="2">{{ domainCheckResult.ssl?.sans || '-' }}</el-descriptions-item>
       </el-descriptions>
     </el-dialog>
+
+    <!-- SSL 证书热分发到 Nginx 主机弹窗 -->
+    <el-dialog append-to-body v-model="distDialogVisible" title="SSL 证书批量热分发到 Nginx" width="640px">
+      <el-form :model="distForm" label-width="110px">
+        <el-form-item label="目标主机" required>
+          <el-select v-model="distForm.host_ids" multiple filterable placeholder="选择要推送的 Nginx 主机" style="width: 100%;">
+            <el-option v-for="h in allHosts" :key="h.id" :label="`${h.name} (${h.ip})`" :value="h.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="证书远端路径" required>
+          <el-input v-model="distForm.cert_path" placeholder="/etc/nginx/ssl/fullchain.pem" />
+        </el-form-item>
+        <el-form-item label="私钥远端路径" required>
+          <el-input v-model="distForm.key_path" placeholder="/etc/nginx/ssl/privkey.key" />
+        </el-form-item>
+        <el-form-item label="证书 PEM 内容" required>
+          <el-input v-model="distForm.cert_pem" type="textarea" :rows="4" placeholder="-----BEGIN CERTIFICATE-----..." />
+        </el-form-item>
+        <el-form-item label="私钥 KEY 内容" required>
+          <el-input v-model="distForm.key_pem" type="textarea" :rows="4" placeholder="-----BEGIN PRIVATE KEY-----..." />
+        </el-form-item>
+        <el-form-item label="热重载命令">
+          <el-input v-model="distForm.reload_command" placeholder="nginx -t && nginx -s reload" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="distDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="distSaving" @click="submitDistributeSSL">立即备份并热分发</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- ACME 阿里云 DNS-01 自动签发/续签弹窗 -->
+    <el-dialog append-to-body v-model="acmeDialogVisible" title="ACME 阿里云 DNS-01 自动签发与续签" width="580px">
+      <el-form :model="acmeForm" label-width="112px">
+        <el-form-item label="阿里云账号" required>
+          <el-select v-model="acmeForm.account_id" placeholder="选择具备 AliyunDNSFullAccess 的账号" style="width: 100%;">
+            <el-option v-for="a in cloudAccounts" :key="a.id" :label="`${a.name}${a.company ? ' · ' + a.company : ''}`" :value="a.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="部署目标主机" required>
+          <el-select v-model="acmeForm.host_id" filterable placeholder="选择执行签发与部署证书的 Nginx 主机" style="width: 100%;">
+            <el-option v-for="h in allHosts" :key="h.id" :label="`${h.name} (${h.ip})`" :value="h.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="签发域名" required>
+          <el-input v-model="acmeForm.domain" placeholder="如：example.com 或 *.example.com" />
+        </el-form-item>
+        <el-form-item label="证书保存路径">
+          <el-input v-model="acmeForm.cert_path" placeholder="留空默认 /etc/nginx/ssl/<域名>.fullchain.pem" />
+        </el-form-item>
+        <el-form-item label="私钥保存路径">
+          <el-input v-model="acmeForm.key_path" placeholder="留空默认 /etc/nginx/ssl/<域名>.key" />
+        </el-form-item>
+        <el-form-item label="重载命令">
+          <el-input v-model="acmeForm.reload_command" placeholder="nginx -t && nginx -s reload" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="acmeDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="acmeSaving" @click="submitAcmeIssue">开始自动签发并部署</el-button>
+      </template>
+    </el-dialog>
   </el-card>
 </template>
 
@@ -188,6 +252,79 @@ const certDetailVisible = ref(false)
 const currentCert = ref(null)
 const domainCheckVisible = ref(false)
 const domainCheckResult = ref(null)
+
+const allHosts = ref([])
+const cloudAccounts = ref([])
+const distDialogVisible = ref(false)
+const distSaving = ref(false)
+const distForm = ref({ host_ids: [], cert_path: '/etc/nginx/ssl/fullchain.pem', key_path: '/etc/nginx/ssl/privkey.key', cert_pem: '', key_pem: '', reload_command: 'nginx -t && nginx -s reload' })
+
+const acmeDialogVisible = ref(false)
+const acmeSaving = ref(false)
+const acmeForm = ref({ account_id: '', host_id: '', domain: '', cert_path: '', key_path: '', reload_command: 'nginx -t && nginx -s reload' })
+
+const loadSSLTargets = async () => {
+  try {
+    const [hRes, aRes] = await Promise.all([
+      axios.get('/api/v1/cmdb/hosts', { headers: authHeaders() }),
+      axios.get('/api/v1/cmdb/cloud/accounts', { headers: authHeaders() })
+    ])
+    allHosts.value = Array.isArray(hRes.data?.data) ? hRes.data.data : (hRes.data?.data?.list || [])
+    cloudAccounts.value = (aRes.data?.data || []).filter(a => String(a.provider || '').toLowerCase() === 'aliyun')
+  } catch {}
+}
+
+const openDistributeDialog = async () => {
+  distDialogVisible.value = true
+  if (!allHosts.value.length) await loadSSLTargets()
+}
+
+const submitDistributeSSL = async () => {
+  if (!distForm.value.host_ids.length || !distForm.value.cert_pem.trim() || !distForm.value.key_pem.trim()) {
+    ElMessage.warning('请选择主机并填写证书与私钥内容')
+    return
+  }
+  distSaving.value = true
+  try {
+    const res = await axios.post('/api/v1/cmdb/ssl/distribute', distForm.value, { headers: authHeaders(), timeout: 60000 })
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || '证书热分发成功')
+      distDialogVisible.value = false
+    } else {
+      ElMessage.error(res.data?.message || '分发失败')
+    }
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '证书热分发失败'))
+  } finally {
+    distSaving.value = false
+  }
+}
+
+const openAcmeDialog = async () => {
+  acmeDialogVisible.value = true
+  if (!allHosts.value.length || !cloudAccounts.value.length) await loadSSLTargets()
+}
+
+const submitAcmeIssue = async () => {
+  if (!acmeForm.value.account_id || !acmeForm.value.host_id || !acmeForm.value.domain.trim()) {
+    ElMessage.warning('请选择阿里云账号、目标主机并填写域名')
+    return
+  }
+  acmeSaving.value = true
+  try {
+    const res = await axios.post('/api/v1/cmdb/ssl/acme-issue', acmeForm.value, { headers: authHeaders(), timeout: 185000 })
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || 'ACME 证书自动签发成功')
+      acmeDialogVisible.value = false
+    } else {
+      ElMessage.error(res.data?.message || 'ACME 自动签发失败')
+    }
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, 'ACME 自动签发失败'))
+  } finally {
+    acmeSaving.value = false
+  }
+}
 
 const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` })
 

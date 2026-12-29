@@ -9,6 +9,7 @@
             批量执行 ({{ selectedRows.length }})
           </el-button>
           <el-button type="success" plain icon="Promotion" :loading="syncingStatus" @click="syncStatuses()">巡检状态</el-button>
+          <el-button type="warning" plain icon="Lock" :loading="secAuditLoading" @click="runSecurityAudit">安全体检</el-button>
           <el-button icon="Upload" @click="openImport">批量导入</el-button>
           <el-dropdown trigger="click">
             <el-button>
@@ -962,6 +963,65 @@
         </div>
       </div>
     </el-drawer>
+
+    <!-- Linux 安全基线与防入侵体检报告抽屉 -->
+    <el-drawer v-model="secAuditVisible" title="Linux 安全基线与防入侵体检报告" size="840px" append-to-body>
+      <div v-loading="secAuditLoading" style="display: flex; flex-direction: column; gap: 14px;">
+        <div v-if="secAuditData" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;">
+          <div style="padding: 12px; border-radius: 12px; background: var(--el-fill-color-light);">
+            <div style="font-size: 12px; color: var(--el-text-color-secondary);">扫描主机数</div>
+            <div style="font-size: 20px; font-weight: 700; margin-top: 4px;">{{ secAuditData.scanned_hosts }} / {{ secAuditData.total_hosts }}</div>
+          </div>
+          <div style="padding: 12px; border-radius: 12px; background: var(--el-fill-color-light);">
+            <div style="font-size: 12px; color: var(--el-text-color-secondary);">平均安全评分</div>
+            <div style="font-size: 20px; font-weight: 700; margin-top: 4px; color: #0071e3;">{{ secAuditData.avg_score }}</div>
+          </div>
+          <div style="padding: 12px; border-radius: 12px; background: var(--el-fill-color-light);">
+            <div style="font-size: 12px; color: var(--el-text-color-secondary);">高危风险主机</div>
+            <div style="font-size: 20px; font-weight: 700; margin-top: 4px;" :style="{ color: secAuditData.high_risk_hosts > 0 ? '#ff3b30' : '#34c759' }">{{ secAuditData.high_risk_hosts }}</div>
+          </div>
+          <div style="padding: 12px; border-radius: 12px; background: var(--el-fill-color-light); display: flex; align-items: center; justify-content: center;">
+            <el-button type="primary" plain size="small" :loading="secAuditLoading" @click="runSecurityAudit">重新体检</el-button>
+          </div>
+        </div>
+
+        <el-collapse v-if="secAuditData?.reports?.length" v-model="secAuditExpanded">
+          <el-collapse-item v-for="rep in secAuditData.reports" :key="rep.host_id" :name="rep.host_id">
+            <template #title>
+              <div style="display: flex; align-items: center; gap: 10px; width: 100%; padding-right: 12px;">
+                <el-tag :type="rep.grade === 'A' ? 'success' : rep.grade === 'B' ? 'primary' : rep.grade === 'C' ? 'warning' : 'danger'" size="small" effect="dark">
+                  {{ rep.grade }} ({{ rep.score }}分)
+                </el-tag>
+                <strong>{{ rep.host_name }}</strong>
+                <span style="font-size: 12px; color: var(--el-text-color-secondary);">{{ rep.host_ip }}</span>
+                <span v-if="rep.ssh_brute_count > 0" style="font-size: 12px; color: #d97706; margin-left: auto;">SSH 失败 {{ rep.ssh_brute_count }} 次</span>
+              </div>
+            </template>
+            <div v-if="!rep.success" style="color: #ff3b30; font-size: 12.5px;">体检失败：{{ rep.error }}</div>
+            <div v-else style="display: flex; flex-direction: column; gap: 8px;">
+              <div
+                v-for="(f, idx) in rep.findings"
+                :key="idx"
+                :style="{
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  background: f.level === 'high' ? 'rgba(255,59,48,0.08)' : f.level === 'medium' ? 'rgba(255,149,0,0.08)' : 'var(--el-fill-color-lighter)'
+                }"
+              >
+                <div style="font-weight: 600; font-size: 12.5px;">
+                  <el-tag size="small" :type="f.level === 'high' ? 'danger' : f.level === 'medium' ? 'warning' : f.level === 'ok' ? 'success' : 'info'" style="margin-right: 6px;">
+                    {{ f.level === 'high' ? '高危' : f.level === 'medium' ? '中危' : f.level === 'ok' ? '安全' : '低危' }}
+                  </el-tag>
+                  {{ f.title }}
+                </div>
+                <div style="font-size: 12px; color: var(--el-text-color-regular); margin-top: 4px;">{{ f.detail }}</div>
+                <div style="font-size: 11.5px; color: var(--el-text-color-secondary); margin-top: 2px;">建议：{{ f.suggestion }}</div>
+              </div>
+            </div>
+          </el-collapse-item>
+        </el-collapse>
+      </div>
+    </el-drawer>
   </el-card>
 </template>
 
@@ -985,6 +1045,30 @@ const activeTerminalHost = ref(null)
 
 // 主机实时日志抽屉状态
 const hostLogDrawerVisible = ref(false)
+const secAuditVisible = ref(false)
+const secAuditLoading = ref(false)
+const secAuditData = ref(null)
+const secAuditExpanded = ref([])
+
+const runSecurityAudit = async () => {
+  secAuditVisible.value = true
+  secAuditLoading.value = true
+  try {
+    const ids = selectedRows.value.map(r => r.id)
+    const res = await axios.post('/api/v1/cmdb/hosts/security-audit', { host_ids: ids }, { headers: authHeaders(), timeout: 120000 })
+    if (res.data?.code === 0 && res.data.data) {
+      secAuditData.value = res.data.data
+      secAuditExpanded.value = (res.data.data.reports || []).filter(r => r.score < 90).map(r => r.host_id)
+      ElMessage.success(res.data.message || '安全体检完成')
+    } else {
+      ElMessage.error(res.data?.message || '安全体检失败')
+    }
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '安全基线体检失败'))
+  } finally {
+    secAuditLoading.value = false
+  }
+}
 const hostLogTarget = ref(null)
 const hostLogSources = ref([])
 const hostLogSelectedKey = ref('')

@@ -25,6 +25,9 @@ const routes = [
       { path: 'cmdb/database', name: 'CMDBDatabase', component: () => import('@/views/cmdb/database.vue'), meta: { title: '数据库资产', perm: 'cmdb' } },
       { path: 'cmdb/cloud', name: 'CMDBCloud', component: () => import('@/views/cmdb/cloud.vue'), meta: { title: '云资源', perm: 'cmdb' } },
       { path: 'esxi', name: 'ESXiCenter', component: () => import('@/views/esxi/index.vue'), meta: { title: '虚拟化 (ESXi)', perm: 'cmdb' } },
+      { path: 'ops/blackbox', name: 'OpsBlackbox', component: () => import('@/views/ops/blackbox.vue'), meta: { title: '业务拨测', perm: 'cmdb' } },
+      { path: 'ops/timeline', name: 'OpsTimeline', component: () => import('@/views/ops/timeline.vue'), meta: { title: '变更时间线', perm: 'cmdb' } },
+      { path: 'ops/backups', name: 'OpsBackups', component: () => import('@/views/ops/backups.vue'), meta: { title: '自动备份中心', perm: 'cmdb' } },
       { path: 'cmdb/network-devices', name: 'CMDBNetwork', component: () => import('@/views/cmdb/network-device.vue'), meta: { title: '网络与防火墙', perm: 'cmdb' } },
       { path: 'jump/assets', name: 'JumpAssets', component: () => import('@/views/jump/assets.vue'), meta: { title: '堡垒机接入', perm: 'jump:asset' } },
       

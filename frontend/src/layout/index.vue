@@ -231,6 +231,7 @@ const menuData = computed(() => {
       index: 'monitor', title: '监控中心', icon: 'Histogram', perm: 'monitor',
       children: [
         { index: '/monitor/hosts', title: '主机监控', perm: 'monitor' },
+        { index: '/ops/blackbox', title: '业务拨测', perm: 'cmdb' },
         { index: '/monitor/metrics', title: '数据源配置', perm: 'monitor' },
         { index: '/alert/events', title: '告警事件', perm: 'alert' },
         { index: '/alert/history', title: '告警复盘', perm: 'alert' },
@@ -254,6 +255,8 @@ const menuData = computed(() => {
       children: [
         { index: '/executor', title: '批量执行', perm: 'executor' },
         { index: '/task/schedules', title: '任务调度', perm: 'task' },
+        { index: '/ops/backups', title: '自动备份', perm: 'cmdb' },
+        { index: '/ops/timeline', title: '变更时间线', perm: 'cmdb' },
         { index: '/workorder/orders', title: '运维工单', perm: 'workorder' },
         { index: '/workflow/workflows', title: '运维编排', perm: 'workflow' },
         { index: '/ansible/playbooks', title: 'Ansible管理', perm: 'ansible' },

@@ -61,6 +61,8 @@ func (p *CMDBPlugin) Start() error {
 					log.Printf("[CMDB] host status auto-sync failed: %v", err)
 				}
 				handler.syncDatabaseStatuses(nil, 2*time.Second)
+				handler.runEnabledBlackboxProbesBackground()
+				handler.runDueBackupJobsBackground()
 			}
 		}
 	}()
@@ -194,6 +196,10 @@ func (p *CMDBPlugin) Migrate() error {
 		&CloudInspectionSchedule{},
 		&CloudDNSSnapshot{},
 		&ESXiHost{},
+		&BlackboxTarget{},
+		&BlackboxResult{},
+		&BackupJob{},
+		&BackupRecord{},
 		&CloudRenewalRecord{},
 	)
 }
@@ -214,6 +220,7 @@ func (p *CMDBPlugin) RegisterRoutes(g *gin.RouterGroup) {
 		hosts.POST("/:id/quick-clean", h.QuickCleanHost)
 		hosts.GET("/:id/log-sources", h.ListHostLogSources)
 		hosts.POST("/:id/logs", h.FetchHostLogs)
+		hosts.POST("/security-audit", h.SecurityAuditHosts)
 		hosts.PUT("/:id", h.Update)
 		hosts.DELETE("/:id", h.Delete)
 		hosts.POST("/batch-delete", h.BatchDelete)
@@ -363,4 +370,32 @@ func (p *CMDBPlugin) RegisterRoutes(g *gin.RouterGroup) {
 		esxi.POST("/hosts/:id/vms/:vmRef/clone", h.CloneESXiVM)
 		esxi.POST("/adopt-vm", h.AdoptESXiVMToHost)
 	}
+
+	// 黑盒业务拨测（HTTP/HTTPS/TCP/TLS）
+	blackbox := g.Group("/blackbox")
+	{
+		blackbox.GET("/targets", h.ListBlackboxTargets)
+		blackbox.POST("/targets", h.CreateBlackboxTarget)
+		blackbox.PUT("/targets/:id", h.UpdateBlackboxTarget)
+		blackbox.DELETE("/targets/:id", h.DeleteBlackboxTarget)
+		blackbox.POST("/targets/:id/run", h.RunBlackboxTargetNow)
+		blackbox.GET("/targets/:id/results", h.ListBlackboxResults)
+	}
+
+	// 全局变更时间线
+	g.GET("/change-timeline", h.GetChangeTimeline)
+
+	// MySQL 与主机目录自动备份中心
+	backups := g.Group("/backups")
+	{
+		backups.GET("/jobs", h.ListBackupJobs)
+		backups.POST("/jobs", h.CreateBackupJob)
+		backups.DELETE("/jobs/:id", h.DeleteBackupJob)
+		backups.POST("/jobs/:id/run", h.RunBackupJobNow)
+		backups.GET("/records", h.ListBackupRecords)
+	}
+
+	// SSL 证书热分发与 ACME 自动续签
+	g.POST("/ssl/distribute", h.DistributeSSLCertToHosts)
+	g.POST("/ssl/acme-issue", h.IssueAliyunACMECert)
 }
