@@ -141,7 +141,7 @@
                 <span v-else class="muted-cell">0</span>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="290" fixed="right" align="center">
+            <el-table-column label="操作" width="336" fixed="right" align="center">
               <template #default="{ row }">
                 <div class="row-actions">
                   <el-dropdown trigger="click" @command="(act) => handleVMPower(row, act)">
@@ -158,6 +158,7 @@
                     </template>
                   </el-dropdown>
                   <button type="button" class="tbl-action" @click="openSnapshotDrawer(row)">快照</button>
+                  <button type="button" class="tbl-action" @click="openIsoDialog(row)">光驱</button>
                   <button type="button" class="tbl-action" @click="openReconfigDialog(row)">配置</button>
                   <button type="button" class="tbl-action" @click="openConsoleDialog(row)">控制台</button>
                   <button
@@ -249,6 +250,11 @@
                   :status="row.use_percent >= 85 ? 'exception' : row.use_percent >= 70 ? 'warning' : 'success'"
                   :stroke-width="6"
                 />
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="120" align="center">
+              <template #default="{ row }">
+                <button type="button" class="tbl-action" @click="browseDatastoreISOs(row)">浏览 ISO</button>
               </template>
             </el-table-column>
           </el-table>
@@ -387,6 +393,34 @@
         <el-button @click="consoleVisible = false">关闭</el-button>
         <el-button v-if="consoleInfo?.wss_url" @click="copyText(consoleInfo.wss_url, 'WebMKS 地址')">复制票据地址</el-button>
         <el-button type="primary" :disabled="!consoleInfo?.esxi_web_url" @click="openExternalConsole">打开 ESXi Web 控制台</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 虚拟机光驱 ISO 挂载 / 浏览弹窗 -->
+    <el-dialog v-model="isoDialogVisible" :title="isoDialogTitle" width="600px" append-to-body>
+      <div v-loading="isoLoading" style="display: flex; flex-direction: column; gap: 12px;">
+        <div v-if="isoMode === 'mount'" style="display: flex; gap: 8px; align-items: center;">
+          <el-select v-model="selectedIsoPath" placeholder="选择 Datastore 中的 ISO 镜像（或手动输入）" filterable allow-create style="flex: 1;">
+            <el-option v-for="iso in isoList" :key="iso.path" :label="`${iso.name} (${iso.size_mb} MB) · ${iso.datastore}`" :value="iso.path" />
+          </el-select>
+          <el-button type="warning" plain :loading="isoSaving" @click="submitMountIso(true)">弹出光盘</el-button>
+        </div>
+        <el-table :data="isoList" size="small" border max-height="320" style="width: 100%;">
+          <el-table-column prop="name" label="ISO 镜像名称" min-width="200" show-overflow-tooltip />
+          <el-table-column prop="datastore" label="所在存储" width="130" />
+          <el-table-column label="大小" width="96" align="right">
+            <template #default="{ row }">{{ row.size_mb }} MB</template>
+          </el-table-column>
+          <el-table-column v-if="isoMode === 'mount'" label="选择" width="76" align="center">
+            <template #default="{ row }">
+              <el-button link size="small" type="primary" @click="selectedIsoPath = row.path">选中</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+      <template #footer>
+        <el-button @click="isoDialogVisible = false">关闭</el-button>
+        <el-button v-if="isoMode === 'mount'" type="primary" :loading="isoSaving" :disabled="!selectedIsoPath" @click="submitMountIso(false)">立即挂载 ISO</el-button>
       </template>
     </el-dialog>
   </div>
@@ -793,6 +827,72 @@ const openConsoleDialog = async (vm) => {
 const openExternalConsole = () => {
   if (consoleInfo.value?.esxi_web_url) {
     window.open(consoleInfo.value.esxi_web_url, '_blank', 'noopener')
+  }
+}
+
+// 光驱 ISO 浏览与挂载
+const isoDialogVisible = ref(false)
+const isoDialogTitle = ref('')
+const isoMode = ref('mount') // mount | browse
+const isoLoading = ref(false)
+const isoSaving = ref(false)
+const isoList = ref([])
+const selectedIsoPath = ref('')
+
+const fetchHostISOs = async (hostId, dsName = '') => {
+  isoLoading.value = true
+  isoList.value = []
+  try {
+    const res = await axios.get(`/api/v1/cmdb/esxi/hosts/${hostId}/isos`, {
+      headers: headers(),
+      params: dsName ? { datastore: dsName } : {},
+      timeout: 30000
+    })
+    if (res.data?.code === 0) {
+      isoList.value = res.data.data || []
+    }
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '扫描 ISO 镜像失败'))
+  } finally {
+    isoLoading.value = false
+  }
+}
+
+const openIsoDialog = async (vm) => {
+  activeVM.value = vm
+  isoMode.value = 'mount'
+  isoDialogTitle.value = `虚拟光驱 (ISO) · ${vm.name}`
+  selectedIsoPath.value = ''
+  isoDialogVisible.value = true
+  await fetchHostISOs(vm.host_id)
+}
+
+const browseDatastoreISOs = async (ds) => {
+  isoMode.value = 'browse'
+  isoDialogTitle.value = `ISO 镜像库 · ${ds.name}`
+  isoDialogVisible.value = true
+  await fetchHostISOs(ds.host_id, ds.name)
+}
+
+const submitMountIso = async (eject = false) => {
+  if (!activeVM.value) return
+  isoSaving.value = true
+  try {
+    const res = await axios.post(
+      `/api/v1/cmdb/esxi/hosts/${activeVM.value.host_id}/vms/${encodeURIComponent(activeVM.value.moref)}/iso`,
+      { iso_path: eject ? '' : selectedIsoPath.value, eject },
+      { headers: headers(), timeout: 40000 }
+    )
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || (eject ? '已弹出光盘' : '已挂载 ISO'))
+      isoDialogVisible.value = false
+    } else {
+      ElMessage.error(res.data?.message || '光驱操作失败')
+    }
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '光驱操作失败'))
+  } finally {
+    isoSaving.value = false
   }
 }
 

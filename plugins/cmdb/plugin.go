@@ -355,6 +355,9 @@ func (p *CMDBPlugin) RegisterRoutes(g *gin.RouterGroup) {
 		esxi.POST("/hosts/:id/vms/:vmRef/snapshots/revert", h.RevertESXiVMSnapshot)
 		esxi.POST("/hosts/:id/vms/:vmRef/snapshots/remove", h.RemoveESXiVMSnapshot)
 		esxi.POST("/hosts/:id/vms/:vmRef/console", h.GetESXiVMConsole)
+		esxi.GET("/hosts/:id/isos", h.ListESXiDatastoreISOs)
+		esxi.POST("/hosts/:id/vms/:vmRef/iso", h.MountESXiVMIso)
+		esxi.POST("/hosts/:id/vms/:vmRef/clone", h.CloneESXiVM)
 		esxi.POST("/adopt-vm", h.AdoptESXiVMToHost)
 	}
 }

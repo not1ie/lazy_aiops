@@ -370,10 +370,10 @@ func (c *Collector) collectHosts() []HostMetrics {
 						Timeout:  5 * time.Second,
 					}
 
-					// 分别执行，利用连接池无延迟，且避免各种 && 组合导致的部分失败截断
+					// 分别执行，利用连接池无延迟；内存按 /proc/meminfo 计算真实业务占用（剔除 Linux Page Cache/Buffers，兼容 CentOS 6/7/Ubuntu）
 					out1, _, err1 := sshClient.ExecuteWithPool("top -bn1 | grep -i 'cpu' | head -n 1 | awk -F, '{for(i=1;i<=NF;i++) {if($i ~ /id/) {split($i,a,\" \"); sub(/%/,\"\",a[1]); print 100-a[1]}}}'")
-					out2, _, err2 := sshClient.ExecuteWithPool(`free -m | awk 'NR==2{print $2,$3}'`)
-					out3, _, err3 := sshClient.ExecuteWithPool(`df -h / | awk 'NR==2{print $5}'`)
+					out2, _, err2 := sshClient.ExecuteWithPool(`awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} /^MemFree:/{f=$2} /^Buffers:/{b=$2} /^Cached:/{c=$2} /^SReclaimable:/{r=$2} END{if(t>0){avail=(a>0)?a:(f+b+c+r); used=t-avail; if(used<0) used=0; printf "%.0f %.0f\n", t/1024, used/1024}}' /proc/meminfo 2>/dev/null || free -m | awk 'NR==2{print $2,$3}'`)
+					out3, _, err3 := sshClient.ExecuteWithPool(`df -hP / | awk 'NR==2{print $5}'`)
 					out4, _, _ := sshClient.ExecuteWithPool(`cat /sys/class/dmi/id/sys_vendor 2>/dev/null; echo -n "###"; cat /sys/class/dmi/id/product_name 2>/dev/null; echo -n "###"; cat /sys/class/dmi/id/chassis_asset_tag 2>/dev/null; echo -n "###"; hostnamectl 2>/dev/null | grep -i 'Chassis\|Hardware' || true`)
 					out5, _, _ := sshClient.ExecuteWithPool(`awk '{print $1,$2}' /proc/loadavg 2>/dev/null; echo "###"; ps -eo stat= 2>/dev/null | grep -c '^Z' || echo 0; echo "###"; uptime | awk -F'up ' '{print $2}' | awk -F',' '{print $1}'`)
 

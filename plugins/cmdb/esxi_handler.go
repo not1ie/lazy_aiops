@@ -510,3 +510,72 @@ func (h *HostHandler) AdoptESXiVMToHost(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"code": 0, "message": "已成功纳管到 CMDB 主机资产", "data": newHost, "existed": false})
 }
+
+// ListESXiDatastoreISOs 浏览指定宿主机（或单个 Datastore）中的 ISO 镜像
+func (h *HostHandler) ListESXiDatastoreISOs(c *gin.Context) {
+	id := c.Param("id")
+	dsName := strings.TrimSpace(c.Query("datastore"))
+	var host ESXiHost
+	if err := h.db.First(&host, "id = ?", id).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"code": 404, "message": "ESXi 宿主机不存在"})
+		return
+	}
+	isos, err := listESXiDatastoreISOs(host, h.decryptESXiPassword(host.Password), dsName)
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"code": 502, "message": "浏览 ISO 镜像失败: " + err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"code": 0, "data": isos})
+}
+
+// MountESXiVMIso 挂载或弹出虚拟机 ISO 光盘
+func (h *HostHandler) MountESXiVMIso(c *gin.Context) {
+	id := c.Param("id")
+	vmRef := c.Param("vmRef")
+	var req struct {
+		ISOPath string `json:"iso_path"`
+		Eject   bool   `json:"eject"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "参数错误"})
+		return
+	}
+	var host ESXiHost
+	if err := h.db.First(&host, "id = ?", id).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"code": 404, "message": "ESXi 宿主机不存在"})
+		return
+	}
+	if err := mountESXiVMIso(host, h.decryptESXiPassword(host.Password), vmRef, req.ISOPath, req.Eject); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "光驱操作失败: " + err.Error()})
+		return
+	}
+	msg := "已挂载 ISO 镜像"
+	if req.Eject || strings.TrimSpace(req.ISOPath) == "" {
+		msg = "已弹出虚拟光盘"
+	}
+	c.JSON(http.StatusOK, gin.H{"code": 0, "message": msg})
+}
+
+// CloneESXiVM 克隆虚拟机
+func (h *HostHandler) CloneESXiVM(c *gin.Context) {
+	id := c.Param("id")
+	vmRef := c.Param("vmRef")
+	var req struct {
+		NewName string `json:"new_name" binding:"required"`
+		PowerOn bool   `json:"power_on"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.NewName) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "请填写新虚拟机名称"})
+		return
+	}
+	var host ESXiHost
+	if err := h.db.First(&host, "id = ?", id).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"code": 404, "message": "ESXi 宿主机不存在"})
+		return
+	}
+	if err := cloneESXiVM(host, h.decryptESXiPassword(host.Password), vmRef, req.NewName, req.PowerOn); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"code": 0, "message": fmt.Sprintf("已克隆新虚拟机 %s", req.NewName)})
+}

@@ -27,7 +27,7 @@ uname -sr 2>/dev/null || true
 echo "__UPTIME__"
 uptime 2>/dev/null || true
 echo "__MEM__"
-free -m 2>/dev/null | awk "/^Mem:/{printf \"%s|%s|%s\n\", \$2, \$3, \$7}" || true
+awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} /^MemFree:/{f=$2} /^Buffers:/{b=$2} /^Cached:/{c=$2} /^SReclaimable:/{r=$2} END{if(t>0){avail=(a>0)?a:(f+b+c+r); used=t-avail; if(used<0) used=0; printf "%.0f|%.0f|%.0f\n", t/1024, used/1024, avail/1024}}' /proc/meminfo 2>/dev/null || free -m 2>/dev/null | awk "/^Mem:/{printf \"%s|%s|%s\n\", \$2, \$3, \$7}" || true
 echo "__ZOMBIE__"
 ps -eo stat= 2>/dev/null | grep -c "^Z" || echo 0
 echo "` + sep + `TOP_CPU"

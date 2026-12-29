@@ -635,3 +635,170 @@ func acquireESXiConsoleInfo(host ESXiHost, plainPwd, vmRef string) (map[string]i
 		"esxi_web_url":     esxiWebURL,
 	}, nil
 }
+
+type ESXiISOItem struct {
+	Datastore string  `json:"datastore"`
+	Path      string  `json:"path"`
+	Name      string  `json:"name"`
+	SizeMB    float64 `json:"size_mb"`
+}
+
+func listESXiDatastoreISOs(host ESXiHost, plainPwd, dsName string) ([]ESXiISOItem, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+
+	client, err := connectESXiClient(ctx, host, plainPwd)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		logoutCtx, logoutCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer logoutCancel()
+		_ = client.Logout(logoutCtx)
+	}()
+
+	m := view.NewManager(client.Client)
+	dsv, err := m.CreateContainerView(ctx, client.ServiceContent.RootFolder, []string{"Datastore"}, true)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = dsv.Destroy(ctx) }()
+
+	var dss []mo.Datastore
+	if err := dsv.Retrieve(ctx, []string{"Datastore"}, []string{"summary", "browser"}, &dss); err != nil {
+		return nil, err
+	}
+
+	var out []ESXiISOItem
+	for _, d := range dss {
+		if dsName != "" && d.Summary.Name != dsName {
+			continue
+		}
+		dsObj := object.NewDatastore(client.Client, d.Self)
+		browser, bErr := dsObj.Browser(ctx)
+		if bErr != nil || browser == nil {
+			continue
+		}
+		spec := types.HostDatastoreBrowserSearchSpec{
+			MatchPattern: []string{"*.iso", "*.ISO"},
+			Details: &types.FileQueryFlags{
+				FileSize: true,
+			},
+		}
+		task, sErr := browser.SearchDatastoreSubFolders(ctx, fmt.Sprintf("[%s]", d.Summary.Name), &spec)
+		if sErr != nil {
+			continue
+		}
+		info, wErr := task.WaitForResult(ctx, nil)
+		if wErr != nil || info == nil {
+			continue
+		}
+		arr, ok := info.Result.(types.ArrayOfHostDatastoreBrowserSearchResults)
+		if !ok {
+			continue
+		}
+		for _, folder := range arr.HostDatastoreBrowserSearchResults {
+			prefix := strings.TrimRight(folder.FolderPath, "/")
+			for _, f := range folder.File {
+				fi := f.GetFileInfo()
+				fullPath := prefix + "/" + fi.Path
+				if !strings.HasPrefix(prefix, "[") {
+					fullPath = fmt.Sprintf("[%s] %s", d.Summary.Name, strings.TrimLeft(fullPath, "/"))
+				}
+				out = append(out, ESXiISOItem{
+					Datastore: d.Summary.Name,
+					Path:      fullPath,
+					Name:      fi.Path,
+					SizeMB:    round1(float64(fi.FileSize) / (1024 * 1024)),
+				})
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
+	})
+	return out, nil
+}
+
+func mountESXiVMIso(host ESXiHost, plainPwd, vmRef, isoPath string, eject bool) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
+	defer cancel()
+
+	client, err := connectESXiClient(ctx, host, plainPwd)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		logoutCtx, logoutCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer logoutCancel()
+		_ = client.Logout(logoutCtx)
+	}()
+
+	vm := vmObjectByMoRef(client, vmRef)
+	devices, err := vm.Device(ctx)
+	if err != nil {
+		return err
+	}
+	cdrom, err := devices.FindCdrom("")
+	if err != nil || cdrom == nil {
+		return fmt.Errorf("该虚拟机未配置虚拟光驱 (CD/DVD Drive)")
+	}
+	if eject || strings.TrimSpace(isoPath) == "" {
+		cdrom = devices.EjectIso(cdrom)
+	} else {
+		cdrom = devices.InsertIso(cdrom, strings.TrimSpace(isoPath))
+		if cdrom.Connectable != nil {
+			cdrom.Connectable.Connected = true
+			cdrom.Connectable.StartConnected = true
+		}
+	}
+	if err := vm.EditDevice(ctx, cdrom); err != nil {
+		if isESXiLicenseRestrictedErr(err) {
+			return fmt.Errorf("当前 ESXi 为免费版许可证，禁止通过 API 修改光驱挂载")
+		}
+		return err
+	}
+	return nil
+}
+
+func cloneESXiVM(host ESXiHost, plainPwd, vmRef, newName string, powerOn bool) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+
+	client, err := connectESXiClient(ctx, host, plainPwd)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		logoutCtx, logoutCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer logoutCancel()
+		_ = client.Logout(logoutCtx)
+	}()
+
+	vm := vmObjectByMoRef(client, vmRef)
+	var mvm mo.VirtualMachine
+	if err := vm.Properties(ctx, vm.Reference(), []string{"parent", "resourcePool"}, &mvm); err != nil {
+		return err
+	}
+	if mvm.Parent == nil {
+		return fmt.Errorf("无法定位虚拟机所属目录")
+	}
+	folder := object.NewFolder(client.Client, *mvm.Parent)
+	reloc := types.VirtualMachineRelocateSpec{}
+	if mvm.ResourcePool != nil {
+		reloc.Pool = mvm.ResourcePool
+	}
+	spec := types.VirtualMachineCloneSpec{
+		Location: reloc,
+		PowerOn:  powerOn,
+		Template: false,
+	}
+	task, err := vm.Clone(ctx, folder, strings.TrimSpace(newName), spec)
+	if err != nil {
+		if isESXiLicenseRestrictedErr(err) || strings.Contains(strings.ToLower(err.Error()), "notsupported") {
+			return fmt.Errorf("独立 ESXi 宿主机原生不支持在线 CloneVM API（需 vCenter 或授权版支持）")
+		}
+		return err
+	}
+	return task.Wait(ctx)
+}

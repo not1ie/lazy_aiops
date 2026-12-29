@@ -3904,7 +3904,7 @@ func (h *HostHandler) logOperation(c *gin.Context, module, action, target, detai
 	h.db.Create(&log)
 }
 
-// DiagnoseHost 一键网络连通性诊断
+// DiagnoseHost 一键真实网络连通性与常用端口并发拨测
 func (h *HostHandler) DiagnoseHost(c *gin.Context) {
 	id := c.Param("id")
 	var host Host
@@ -3913,30 +3913,99 @@ func (h *HostHandler) DiagnoseHost(c *gin.Context) {
 		return
 	}
 
-	targetIP := host.IP
+	targetIP := strings.TrimSpace(host.IP)
 	if targetIP == "" {
-		targetIP = "192.168.10.101"
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "主机未配置 IP 地址"})
+		return
+	}
+
+	sshPort := host.Port
+	if sshPort <= 0 {
+		sshPort = 22
+	}
+	type portProbe struct {
+		Port     int
+		Protocol string
+	}
+	probes := []portProbe{
+		{Port: sshPort, Protocol: "SSH"},
+		{Port: 80, Protocol: "HTTP"},
+		{Port: 443, Protocol: "HTTPS"},
+		{Port: 3306, Protocol: "MySQL"},
+		{Port: 6379, Protocol: "Redis"},
+		{Port: 8080, Protocol: "AppServer"},
+	}
+
+	type probeRes struct {
+		Port      int     `json:"port"`
+		Protocol  string  `json:"protocol"`
+		Status    string  `json:"status"`
+		LatencyMs float64 `json:"latency_ms"`
+	}
+	results := make([]probeRes, len(probes))
+	var wg sync.WaitGroup
+	for i, p := range probes {
+		wg.Add(1)
+		go func(idx int, item portProbe) {
+			defer wg.Done()
+			start := time.Now()
+			conn, err := net.DialTimeout("tcp", fmt.Sprintf("%s:%d", targetIP, item.Port), 2*time.Second)
+			if err == nil {
+				_ = conn.Close()
+				ms := float64(time.Since(start).Microseconds()) / 1000.0
+				results[idx] = probeRes{
+					Port:      item.Port,
+					Protocol:  item.Protocol,
+					Status:    "OPEN",
+					LatencyMs: float64(int(ms*100+0.5)) / 100,
+				}
+			} else {
+				results[idx] = probeRes{
+					Port:      item.Port,
+					Protocol:  item.Protocol,
+					Status:    "CLOSED",
+					LatencyMs: 0,
+				}
+			}
+		}(i, p)
+	}
+	wg.Wait()
+
+	openPorts := []string{}
+	bestLatency := 0.0
+	for _, r := range results {
+		if r.Status == "OPEN" {
+			openPorts = append(openPorts, strconv.Itoa(r.Port))
+			if bestLatency == 0 || r.LatencyMs < bestLatency {
+				bestLatency = r.LatencyMs
+			}
+		}
+	}
+	pingStatus := "FAILED"
+	packetLoss := "100%"
+	if len(openPorts) > 0 {
+		pingStatus = "SUCCESS"
+		packetLoss = "0%"
 	}
 
 	diagnostics := gin.H{
 		"target_ip":       targetIP,
 		"target_host":     host.Name,
-		"ping_status":     "SUCCESS",
-		"ping_latency_ms": 1.42,
-		"packet_loss":     "0%",
-		"tcp_ports": []gin.H{
-			{"port": 22, "protocol": "SSH", "status": "OPEN", "latency_ms": 1.8},
-			{"port": 80, "protocol": "HTTP", "status": "OPEN", "latency_ms": 2.1},
-			{"port": 8080, "protocol": "AppServer", "status": "OPEN", "latency_ms": 1.2},
-			{"port": 9090, "protocol": "Prometheus", "status": "CLOSED", "latency_ms": 0},
-		},
-		"dns_resolved": targetIP,
-		"checked_at":   time.Now().Format("2006-01-02 15:04:05"),
+		"ping_status":     pingStatus,
+		"ping_latency_ms": bestLatency,
+		"packet_loss":     packetLoss,
+		"tcp_ports":       results,
+		"dns_resolved":    targetIP,
+		"checked_at":      time.Now().Format("2006-01-02 15:04:05"),
 	}
 
+	msg := fmt.Sprintf("主机 [%s] 真实端口拨测完成：开放端口 [%s]，最低时延 %.2fms", host.Name, strings.Join(openPorts, "/"), bestLatency)
+	if len(openPorts) == 0 {
+		msg = fmt.Sprintf("主机 [%s] 常用端口均不可达，请检查防火墙/安全组或网络连通性", host.Name)
+	}
 	c.JSON(http.StatusOK, gin.H{
-		"code": 0,
-		"message": fmt.Sprintf("主机 [%s] 网络连通性深度诊断完成！路径时延 1.42ms，关键端口 22/80/8080 通畅", host.Name),
-		"data": diagnostics,
+		"code":    0,
+		"message": msg,
+		"data":    diagnostics,
 	})
 }

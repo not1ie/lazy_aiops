@@ -247,11 +247,12 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="236" fixed="right" align="center" class-name="fixed-op-col">
+            <el-table-column label="操作" width="268" fixed="right" align="center" class-name="fixed-op-col">
               <template #default="{ row }">
                 <div class="op-row">
                   <el-button link size="small" type="primary" @click="openWebTerminal(row)">终端</el-button>
-                  <el-button link size="small" type="success" @click="openDiagnose(row)">诊断</el-button>
+                  <el-button link size="small" type="success" @click="openHostLogs(row)">日志</el-button>
+                  <el-button link size="small" type="warning" @click="openDiagnose(row)">诊断</el-button>
                   <el-button link size="small" @click="openDetail(row)">详情</el-button>
                   <el-button link size="small" type="primary" @click="handleEdit(row)">编辑</el-button>
                   <el-dropdown trigger="click" @command="(command) => handleRowCommand(row, command)">
@@ -261,6 +262,7 @@
                     <template #dropdown>
                       <el-dropdown-menu>
                         <el-dropdown-item command="terminal">Web 终端</el-dropdown-item>
+                        <el-dropdown-item command="logs">实时日志</el-dropdown-item>
                         <el-dropdown-item command="test">连通性检测</el-dropdown-item>
                         <el-dropdown-item command="diagnose">SRE 深度诊断</el-dropdown-item>
                         <el-dropdown-item command="process">进程</el-dropdown-item>
@@ -887,6 +889,62 @@
         </template>
       </div>
     </el-drawer>
+
+    <!-- 主机实时服务器日志查看抽屉 -->
+    <el-drawer
+      v-model="hostLogDrawerVisible"
+      :title="`服务器日志 · ${hostLogTarget?.name || ''} (${hostLogTarget?.ip || ''})`"
+      size="860px"
+      append-to-body
+      @closed="stopHostLogTimer"
+    >
+      <div style="display: flex; flex-direction: column; height: calc(100vh - 108px);">
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
+          <el-select
+            v-model="hostLogSelectedKey"
+            placeholder="选择系统日志 / 业务日志文件 / Docker 容器（或直接输入绝对路径）"
+            filterable
+            allow-create
+            default-first-option
+            style="flex: 1; min-width: 240px;"
+            :loading="hostLogLoadingSources"
+            @change="handleHostLogSourceChange"
+          >
+            <el-option-group v-for="grp in hostLogGroupedSources" :key="grp.label" :label="grp.label">
+              <el-option v-for="item in grp.options" :key="item.key" :label="item.label" :value="item.key" />
+            </el-option-group>
+          </el-select>
+          <el-select v-model="hostLogLevel" placeholder="级别" clearable style="width: 106px;" @change="fetchHostLogs">
+            <el-option label="全部级别" value="" />
+            <el-option label="仅 ERROR" value="error" />
+            <el-option label="WARN+" value="warn" />
+          </el-select>
+          <el-select v-model="hostLogLines" style="width: 96px;" @change="fetchHostLogs">
+            <el-option label="100 行" :value="100" />
+            <el-option label="200 行" :value="200" />
+            <el-option label="500 行" :value="500" />
+          </el-select>
+          <el-input v-model="hostLogKeyword" placeholder="关键词过滤 (回车)" clearable style="width: 165px;" @clear="fetchHostLogs" @keyup.enter="fetchHostLogs" />
+        </div>
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; padding: 8px 12px; border-radius: 10px; background: var(--el-fill-color-light);">
+          <span style="font-size: 12px; color: var(--el-text-color-secondary);">
+            来源：<strong>{{ hostLogCurrentTarget || '-' }}</strong>
+            <span v-if="hostLogFetchedAt"> · 更新于 {{ hostLogFetchedAt }}</span>
+            <span v-if="hostLogLineCount > 0"> · {{ hostLogLineCount }} 行</span>
+          </span>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <el-switch v-model="hostLogAutoFollow" size="small" active-text="5s 追踪" @change="toggleHostLogAuto" />
+            <el-button size="small" plain icon="Refresh" :loading="hostLogLoading" @click="fetchHostLogs">刷新</el-button>
+            <el-button size="small" type="primary" plain @click="hostLogTarget && openWebTerminal(hostLogTarget)">打开终端</el-button>
+          </div>
+        </div>
+        <el-alert v-if="hostLogError" :title="hostLogError" type="error" show-icon :closable="false" style="margin-bottom: 10px;" />
+        <div ref="hostLogViewerRef" v-loading="hostLogLoading" style="flex: 1; min-height: 0; overflow: auto; border-radius: 12px; background: #1c1c1e; padding: 12px 14px;">
+          <pre v-if="hostLogContent" style="margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.55; color: #e5e5ea; white-space: pre-wrap; word-break: break-all;" v-html="highlightedHostLog"></pre>
+          <div v-else style="color: #8e8e93; font-size: 13px; text-align: center; padding: 48px 16px;">{{ hostLogLoading ? '正在读取日志...' : '暂无匹配日志内容' }}</div>
+        </div>
+      </div>
+    </el-drawer>
   </el-card>
 </template>
 
@@ -907,6 +965,147 @@ const hostsStore = useHostsStore()
 
 const terminalDrawerVisible = ref(false)
 const activeTerminalHost = ref(null)
+
+// 主机实时日志抽屉状态
+const hostLogDrawerVisible = ref(false)
+const hostLogTarget = ref(null)
+const hostLogSources = ref([])
+const hostLogSelectedKey = ref('')
+const hostLogSourceType = ref('file')
+const hostLogCurrentTarget = ref('')
+const hostLogLevel = ref('')
+const hostLogLines = ref(200)
+const hostLogKeyword = ref('')
+const hostLogContent = ref('')
+const hostLogLineCount = ref(0)
+const hostLogFetchedAt = ref('')
+const hostLogError = ref('')
+const hostLogLoadingSources = ref(false)
+const hostLogLoading = ref(false)
+const hostLogAutoFollow = ref(false)
+const hostLogViewerRef = ref(null)
+let hostLogTimer = null
+
+const hostLogGroupedSources = computed(() => {
+  const groups = {}
+  for (const s of hostLogSources.value || []) {
+    const g = s.group || '其他日志'
+    if (!groups[g]) groups[g] = []
+    groups[g].push({ key: `${s.type}::${s.value}`, label: s.label, type: s.type, value: s.value })
+  }
+  return Object.entries(groups).map(([label, options]) => ({ label, options }))
+})
+
+const highlightedHostLog = computed(() => {
+  if (!hostLogContent.value) return ''
+  return String(hostLogContent.value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .split('\n')
+    .map(line => {
+      if (/\b(ERROR|FATAL|CRITICAL|CRIT|PANIC|Exception)\b/i.test(line)) return `<span style="color:#ff6961;font-weight:500;">${line}</span>`
+      if (/\b(WARN|WARNING)\b/i.test(line)) return `<span style="color:#ffd60a;">${line}</span>`
+      return line
+    }).join('\n')
+})
+
+const stopHostLogTimer = () => {
+  hostLogAutoFollow.value = false
+  if (hostLogTimer) {
+    clearInterval(hostLogTimer)
+    hostLogTimer = null
+  }
+}
+
+const toggleHostLogAuto = (val) => {
+  if (hostLogTimer) {
+    clearInterval(hostLogTimer)
+    hostLogTimer = null
+  }
+  if (val) {
+    hostLogTimer = setInterval(() => {
+      if (hostLogDrawerVisible.value && !hostLogLoading.value) fetchHostLogs()
+    }, 5000)
+  }
+}
+
+const handleHostLogSourceChange = (val) => {
+  const raw = String(val || '').trim()
+  if (!raw) return
+  if (raw.includes('::')) {
+    const idx = raw.indexOf('::')
+    hostLogSourceType.value = raw.slice(0, idx)
+    hostLogCurrentTarget.value = raw.slice(idx + 2)
+  } else {
+    hostLogSourceType.value = 'file'
+    hostLogCurrentTarget.value = raw
+  }
+  fetchHostLogs()
+}
+
+const fetchHostLogs = async () => {
+  if (!hostLogTarget.value?.id) return
+  hostLogLoading.value = true
+  hostLogError.value = ''
+  try {
+    const res = await axios.post(`/api/v1/cmdb/hosts/${hostLogTarget.value.id}/logs`, {
+      source_type: hostLogSourceType.value,
+      target: hostLogCurrentTarget.value,
+      lines: hostLogLines.value,
+      level: hostLogLevel.value,
+      keyword: hostLogKeyword.value
+    }, { headers: authHeaders(), timeout: 25000 })
+    if (res.data?.code === 0 && res.data.data) {
+      hostLogContent.value = res.data.data.content || ''
+      hostLogLineCount.value = res.data.data.lines || 0
+      hostLogFetchedAt.value = res.data.data.fetched_at || ''
+      nextTick(() => {
+        if (hostLogViewerRef.value) hostLogViewerRef.value.scrollTop = hostLogViewerRef.value.scrollHeight
+      })
+    } else {
+      hostLogError.value = res.data?.message || '读取日志失败'
+    }
+  } catch (err) {
+    hostLogError.value = getErrorMessage(err, '读取日志失败')
+  } finally {
+    hostLogLoading.value = false
+  }
+}
+
+const openHostLogs = async (row) => {
+  stopHostLogTimer()
+  hostLogTarget.value = row
+  hostLogSources.value = []
+  hostLogSelectedKey.value = ''
+  hostLogContent.value = ''
+  hostLogError.value = ''
+  hostLogLevel.value = ''
+  hostLogKeyword.value = ''
+  hostLogDrawerVisible.value = true
+  hostLogLoadingSources.value = true
+  try {
+    const res = await axios.get(`/api/v1/cmdb/hosts/${row.id}/log-sources`, { headers: authHeaders(), timeout: 20000 })
+    if (res.data?.code === 0 && res.data.data) {
+      hostLogSources.value = res.data.data.sources || []
+      if (hostLogSources.value.length > 0) {
+        const first = hostLogSources.value[0]
+        hostLogSelectedKey.value = `${first.type}::${first.value}`
+        hostLogSourceType.value = first.type
+        hostLogCurrentTarget.value = first.value
+      } else {
+        hostLogSourceType.value = 'file'
+        hostLogCurrentTarget.value = '/var/log/messages'
+        hostLogSelectedKey.value = '/var/log/messages'
+      }
+      await fetchHostLogs()
+    } else {
+      hostLogError.value = res.data?.message || '探测日志源失败'
+    }
+  } catch (err) {
+    hostLogError.value = getErrorMessage(err, '探测日志源失败')
+  } finally {
+    hostLogLoadingSources.value = false
+  }
+}
 
 const copyHostIP = async (ip) => {
   if (!ip) return
@@ -2165,6 +2364,10 @@ const runHostQuickClean = async (action) => {
 }
 
 const handleRowCommand = (row, command) => {
+  if (command === 'logs') {
+    openHostLogs(row)
+    return
+  }
   if (command === 'test') {
     handleTest(row)
     return
