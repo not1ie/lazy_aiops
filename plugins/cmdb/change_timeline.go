@@ -149,25 +149,24 @@ func (h *HostHandler) GetChangeTimeline(c *gin.Context) {
 		}
 	}
 
-	// 4. 系统写操作审计日志 (operation_logs)
+	// 4. 系统写操作审计日志 (operation_logs: id, username, module, action, target, detail, status, created_at)
 	if h.db.Migrator().HasTable("operation_logs") {
 		var rows []struct {
 			ID        string
 			Username  string
-			Method    string
-			Path      string
 			Module    string
 			Action    string
+			Target    string
+			Detail    string
 			Status    int
-			Message   string
 			CreatedAt time.Time
 		}
 		_ = h.db.Table("operation_logs").
-			Select("id, username, method, path, module, action, status, message, created_at").
-			Where("created_at >= ? AND method IN ('POST','PUT','PATCH','DELETE')", since).
+			Select("id, username, module, action, target, detail, status, created_at").
+			Where("created_at >= ?", since).
 			Order("created_at DESC").Limit(120).Find(&rows).Error
 		for _, r := range rows {
-			p := strings.ToLower(r.Path)
+			p := strings.ToLower(r.Target)
 			if strings.Contains(p, "/login") || strings.Contains(p, "/sre-snapshot") || strings.Contains(p, "/logs") {
 				continue
 			}
@@ -188,19 +187,20 @@ func (h *HostHandler) GetChangeTimeline(c *gin.Context) {
 				continue
 			}
 			st := "success"
-			if r.Status >= 400 || r.Status == 0 {
+			if r.Status == 0 {
 				st = "failed"
 			}
+			detailLine := strings.Split(strings.TrimSpace(r.Detail), "\n")[0]
 			events = append(events, changeTimelineEvent{
 				ID:       "op-" + r.ID,
 				Time:     r.CreatedAt,
 				TimeStr:  r.CreatedAt.Format("2006-01-02 15:04:05"),
 				Category: cat,
-				Action:   firstNonEmpty(r.Action, r.Method+" "+r.Path),
-				Target:   r.Path,
+				Action:   firstNonEmpty(r.Action, r.Module),
+				Target:   firstNonEmpty(r.Target, detailLine),
 				Operator: firstNonEmpty(r.Username, "admin"),
 				Status:   st,
-				Detail:   r.Message,
+				Detail:   detailLine,
 			})
 		}
 	}
