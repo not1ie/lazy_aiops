@@ -18,7 +18,7 @@ var (
 		"/bin/", "/sbin/", "/usr/bin/", "/usr/sbin/", "/lib/", "/lib64/",
 		"/etc/", "/boot/", "/proc/", "/sys/", "/dev/",
 	}
-	safeAbsFileRe = regexp.MustCompile(`^/[a-zA-Z0-9._/@:+-]+$`)
+	safeAbsFileRe = regexp.MustCompile(`^/[a-zA-Z0-9._/@:+-]*$`)
 )
 
 // ScanHostDiskTop 扫描主机大文件 Top 20 与大目录 Top 15（自动排除虚拟文件系统）
@@ -211,7 +211,8 @@ func (h *HostHandler) ListHostNginxConfigs(c *gin.Context) {
 	}
 
 	script := `sh -c '
-NGINX_VER=$(nginx -v 2>&1 || /usr/local/nginx/sbin/nginx -v 2>&1 || true)
+NGINX_VER=""
+if command -v nginx >/dev/null 2>&1; then NGINX_VER=$(nginx -v 2>&1); elif [ -x /usr/local/nginx/sbin/nginx ]; then NGINX_VER=$(/usr/local/nginx/sbin/nginx -v 2>&1); fi
 echo "===VER===$NGINX_VER"
 for f in /etc/nginx/nginx.conf /usr/local/nginx/conf/nginx.conf /etc/nginx/conf.d/*.conf /etc/nginx/sites-enabled/* /usr/local/nginx/conf/vhost/*.conf /usr/local/nginx/conf/conf.d/*.conf; do
   [ -f "$f" ] && [ -r "$f" ] || continue
