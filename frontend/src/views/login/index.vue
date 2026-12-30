@@ -619,51 +619,44 @@ onUnmounted(() => {
 .theme-switch {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.42);
-  border-radius: 999px;
-  padding: 10px 14px;
-  background: rgba(255, 255, 255, 0.42);
-  color: #0f172a;
-  font: inherit;
+  gap: 7px;
+  border: 1px solid var(--border-default);
+  border-radius: 7px;
+  padding: 7px 12px;
+  background: var(--surface-card);
+  color: var(--el-text-color-primary);
+  font-size: 12.5px;
+  font-weight: 500;
   cursor: pointer;
-  backdrop-filter: blur(18px);
-  box-shadow: 0 18px 48px rgba(104, 126, 156, 0.12);
+  box-shadow: var(--shadow-xs);
+  transition: border-color 0.14s ease, background-color 0.14s ease;
 }
-
-:global(html[data-theme='dark'] .theme-switch) {
-  background: rgba(13, 24, 42, 0.62);
-  border-color: rgba(148, 163, 184, 0.18);
-  color: #e2e8f0;
+.theme-switch:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-subtle);
 }
 
 .login-shell {
   position: relative;
   z-index: 3;
-  width: min(460px, calc(100vw - 40px));
+  width: min(410px, calc(100vw - 32px));
 }
 
 .login-card {
   width: 100%;
-  border-radius: 28px !important;
-  border: 1px solid rgba(255, 255, 255, 0.72) !important;
-  background: rgba(255, 255, 255, 0.56) !important;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.92),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.32),
-    0 32px 96px rgba(37, 99, 235, 0.14),
-    0 8px 24px rgba(15, 23, 42, 0.08) !important;
-  backdrop-filter: blur(30px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(30px) saturate(190%) !important;
-  animation: loginCardFloatIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  border-radius: 14px !important;
+  border: 1px solid var(--border-default) !important;
+  background: rgba(255, 255, 255, 0.92) !important;
+  box-shadow: 0 12px 36px rgba(9, 9, 11, 0.08), 0 2px 6px rgba(9, 9, 11, 0.04) !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  animation: loginCardFloatIn 0.3s cubic-bezier(0.2, 0, 0, 1) forwards;
 }
 
 :global(html[data-theme='dark'] .login-card) {
-  border-color: rgba(255, 255, 255, 0.14) !important;
-  background: rgba(15, 23, 42, 0.62) !important;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 40px 100px rgba(2, 6, 23, 0.58) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  background: rgba(17, 17, 19, 0.9) !important;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55) !important;
 }
 
 .brand-emblem {
@@ -724,31 +717,17 @@ onUnmounted(() => {
 }
 
 .brand-name {
-  font-size: 40px;
+  font-size: 28px;
   font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1.1;
-  background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 58%, #4f46e5 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-:global(html[data-theme='dark'] .brand-name) {
-  background: linear-gradient(135deg, #ffffff 0%, #bfdbfe 60%, #818cf8 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  color: var(--el-text-color-primary);
 }
 
 .login-header p {
-  margin: 10px 0 0;
-  font-size: 14px;
-  color: rgba(15, 23, 42, 0.58);
-}
-
-:global(html[data-theme='dark'] .login-header p) {
-  color: rgba(226, 232, 240, 0.7);
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
 }
 
 .login-form {
@@ -756,60 +735,62 @@ onUnmounted(() => {
 }
 
 .login-error {
-  margin: 4px 0 18px;
+  margin: 4px 0 16px;
 }
 
 .login-submit {
   width: 100%;
-  height: 52px;
-  border: none;
-  border-radius: 999px !important;
-  background: linear-gradient(135deg, #0a7aff 0%, #2563eb 52%, #4f46e5 100%) !important;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 14px 36px rgba(10, 122, 255, 0.32) !important;
+  height: 42px;
+  border-radius: 8px !important;
+  background: #18181b !important;
+  border-color: #18181b !important;
+  color: #ffffff !important;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  box-shadow: var(--shadow-xs) !important;
+}
+.login-submit:hover {
+  background: #27272a !important;
+  border-color: #27272a !important;
+}
+:global(html[data-theme='dark'] .login-submit) {
+  background: #f4f4f5 !important;
+  border-color: #f4f4f5 !important;
+  color: #09090b !important;
+}
+:global(html[data-theme='dark'] .login-submit:hover) {
+  background: #e4e4e7 !important;
+  border-color: #e4e4e7 !important;
 }
 
 :deep(.login-card .el-card__body) {
-  padding: 36px 34px 32px;
+  padding: 32px 28px 28px;
 }
 
 :deep(.login-form .el-form-item) {
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 :deep(.login-form .el-input__wrapper) {
-  min-height: 54px;
-  border-radius: 16px;
-  background: rgba(248, 250, 252, 0.86);
-  box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.12);
-  padding: 0 16px;
-}
-
-:global(html[data-theme='dark'] .login-form .el-input__wrapper) {
-  background: rgba(15, 23, 42, 0.58);
-  box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.18);
+  min-height: 42px;
+  border-radius: 8px !important;
+  background: var(--surface-card) !important;
+  box-shadow: inset 0 0 0 1px var(--border-default) !important;
+  padding: 0 12px;
 }
 
 :deep(.login-form .el-input__wrapper.is-focus) {
-  box-shadow: inset 0 0 0 1px rgba(10, 132, 255, 0.36), 0 0 0 4px rgba(10, 132, 255, 0.08);
+  box-shadow: inset 0 0 0 1px var(--brand-blue) !important, 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
 }
 
 :deep(.login-form .el-input__inner) {
-  color: #0f172a;
-  font-size: 15px;
-}
-
-:global(html[data-theme='dark'] .login-form .el-input__inner) {
-  color: #f8fafc;
+  color: var(--el-text-color-primary);
+  font-size: 14px;
 }
 
 :deep(.login-form .el-input__inner::placeholder) {
-  color: rgba(15, 23, 42, 0.38);
-}
-
-:global(html[data-theme='dark'] .login-form .el-input__inner::placeholder) {
-  color: rgba(226, 232, 240, 0.44);
+  color: var(--el-text-color-placeholder);
 }
 
 :deep(.login-form .el-input__prefix) {

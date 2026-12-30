@@ -726,6 +726,38 @@ html[data-theme='dark'] .el-switch__core {
   margin-top: 4px !important;
 }
 
+/* Crisp Stripe / Linear Style Toast Messages & Tooltips */
+.el-message {
+  background: var(--surface-card) !important;
+  border: 1px solid var(--border-default) !important;
+  border-radius: 8px !important;
+  box-shadow: var(--shadow-md) !important;
+  padding: 9px 14px !important;
+  min-width: 240px !important;
+}
+.el-message .el-message__content {
+  color: var(--el-text-color-primary) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+}
+.el-message--success .el-message__icon { color: #16a34a !important; }
+.el-message--warning .el-message__icon { color: #d97706 !important; }
+.el-message--error .el-message__icon { color: #dc2626 !important; }
+.el-message--info .el-message__icon { color: var(--brand-blue) !important; }
+
+.el-popper.is-dark {
+  background: #18181b !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 6px !important;
+  font-size: 12px !important;
+  padding: 5px 9px !important;
+}
+
+.el-empty__description p {
+  font-size: 12.5px !important;
+  color: var(--el-text-color-secondary) !important;
+}
+
 /* Scrollbars */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }

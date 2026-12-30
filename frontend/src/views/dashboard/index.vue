@@ -167,93 +167,57 @@
       </template>
     </el-dialog>
 
-    <!-- Apple-style Circular Progress KPI Row -->
+    <!-- Swiss-Grid High-Density KPI Strip -->
     <div class="kpi-grid">
-      <!-- CPU KPI Card -->
       <div class="apple-card kpi-card">
         <div class="kpi-header">
-          <span class="kpi-tag cpu-tag">CPU</span>
-          <span class="kpi-label">计算负载</span>
+          <span class="kpi-label">CPU 负载</span>
+          <span class="kpi-status-badge" :class="cpuStatusClass">
+            {{ (metrics.cpu||0) > 80 ? '负载过高' : (metrics.cpu||0) > 60 ? '偏高' : '正常' }}
+          </span>
         </div>
-        <div class="kpi-body">
-          <div class="kpi-value-group">
-            <span class="kpi-num">{{ (metrics.cpu||0).toFixed(1) }}%</span>
-            <span class="kpi-trend" :class="cpuStatusClass">
-              {{ (metrics.cpu||0) > 80 ? '负载过高' : (metrics.cpu||0) > 60 ? '预警运行' : '运行正常' }}
-            </span>
-          </div>
-          <div class="kpi-ring-wrapper">
-            <svg class="progress-ring" viewBox="0 0 80 80">
-              <circle class="ring-bg" cx="40" cy="40" r="32" />
-              <circle class="ring-fill cpu-fill" cx="40" cy="40" r="32" :style="ringStyle(metrics.cpu||0)" />
-            </svg>
-          </div>
+        <div class="kpi-num tabular-nums">{{ (metrics.cpu||0).toFixed(1) }}<span class="kpi-unit">%</span></div>
+        <div class="kpi-bar-track">
+          <div class="kpi-bar-fill is-cpu" :style="{ width: Math.min(100, Math.max(0, metrics.cpu || 0)) + '%' }"></div>
         </div>
       </div>
 
-      <!-- Memory KPI Card -->
       <div class="apple-card kpi-card">
         <div class="kpi-header">
-          <span class="kpi-tag mem-tag">内存</span>
-          <span class="kpi-label">系统内存</span>
+          <span class="kpi-label">内存使用率</span>
+          <span class="kpi-status-badge" :class="memStatusClass">
+            {{ (metrics.memory||0) > 85 ? '紧张' : (metrics.memory||0) > 70 ? '预警' : '充沛' }}
+          </span>
         </div>
-        <div class="kpi-body">
-          <div class="kpi-value-group">
-            <span class="kpi-num">{{ (metrics.memory||0).toFixed(1) }}%</span>
-            <span class="kpi-trend" :class="memStatusClass">
-              {{ (metrics.memory||0) > 85 ? '空间不足' : (metrics.memory||0) > 70 ? '预警运行' : '空闲充沛' }}
-            </span>
-          </div>
-          <div class="kpi-ring-wrapper">
-            <svg class="progress-ring" viewBox="0 0 80 80">
-              <circle class="ring-bg" cx="40" cy="40" r="32" />
-              <circle class="ring-fill mem-fill" cx="40" cy="40" r="32" :style="ringStyle(metrics.memory||0)" />
-            </svg>
-          </div>
+        <div class="kpi-num tabular-nums">{{ (metrics.memory||0).toFixed(1) }}<span class="kpi-unit">%</span></div>
+        <div class="kpi-bar-track">
+          <div class="kpi-bar-fill is-mem" :style="{ width: Math.min(100, Math.max(0, metrics.memory || 0)) + '%' }"></div>
         </div>
       </div>
 
-      <!-- Disk KPI Card -->
       <div class="apple-card kpi-card">
         <div class="kpi-header">
-          <span class="kpi-tag disk-tag">磁盘</span>
-          <span class="kpi-label">存储空间</span>
+          <span class="kpi-label">磁盘占用</span>
+          <span class="kpi-status-badge" :class="diskStatusClass">
+            {{ (metrics.disk||0) > 85 ? '告急' : (metrics.disk||0) > 70 ? '建议清理' : '健康' }}
+          </span>
         </div>
-        <div class="kpi-body">
-          <div class="kpi-value-group">
-            <span class="kpi-num">{{ (metrics.disk||0).toFixed(1) }}%</span>
-            <span class="kpi-trend" :class="diskStatusClass">
-              {{ (metrics.disk||0) > 85 ? '空间不足' : (metrics.disk||0) > 70 ? '建议清理' : '存储健康' }}
-            </span>
-          </div>
-          <div class="kpi-ring-wrapper">
-            <svg class="progress-ring" viewBox="0 0 80 80">
-              <circle class="ring-bg" cx="40" cy="40" r="32" />
-              <circle class="ring-fill disk-fill" cx="40" cy="40" r="32" :style="ringStyle(metrics.disk||0)" />
-            </svg>
-          </div>
+        <div class="kpi-num tabular-nums">{{ (metrics.disk||0).toFixed(1) }}<span class="kpi-unit">%</span></div>
+        <div class="kpi-bar-track">
+          <div class="kpi-bar-fill is-disk" :style="{ width: Math.min(100, Math.max(0, metrics.disk || 0)) + '%' }"></div>
         </div>
       </div>
 
-      <!-- Host / Agent Status Card -->
-      <div class="apple-card kpi-card agent-card">
+      <div class="apple-card kpi-card">
         <div class="kpi-header">
-          <span class="kpi-tag agent-tag">在线 Agent</span>
-          <span class="kpi-label">客户端状态</span>
+          <span class="kpi-label">在线 Agent</span>
+          <span class="kpi-status-badge" :class="agents.filter(a=>a.status!=='online').length > 0 ? 'trend-bad' : 'trend-ok'">
+            {{ agents.filter(a=>a.status!=='online').length > 0 ? `${agents.filter(a=>a.status!=='online').length} 离线` : '全部在线' }}
+          </span>
         </div>
-        <div class="kpi-body">
-          <div class="kpi-value-group">
-            <span class="kpi-num">{{ agents.filter(a=>a.status==='online').length }}<span class="total-hosts">/{{ agents.length }}</span></span>
-            <span class="kpi-trend" :class="agents.filter(a=>a.status!=='online').length > 0 ? 'trend-bad' : 'trend-ok'">
-              {{ agents.filter(a=>a.status!=='online').length }} 个离线
-            </span>
-          </div>
-          <div class="agent-avatar-group">
-            <div v-for="(a, idx) in agents.slice(0, 4)" :key="idx" class="agent-avatar" :class="a.status" :title="a.hostname||a.ip">
-              {{ (a.hostname||a.ip).charAt(0).toUpperCase() }}
-            </div>
-            <div v-if="agents.length > 4" class="agent-avatar more">+{{ agents.length - 4 }}</div>
-          </div>
+        <div class="kpi-num tabular-nums">{{ agents.filter(a=>a.status==='online').length }}<span class="total-hosts"> / {{ agents.length }}</span></div>
+        <div class="kpi-bar-track">
+          <div class="kpi-bar-fill is-agent" :style="{ width: (agents.length ? (agents.filter(a=>a.status==='online').length / agents.length) * 100 : 0) + '%' }"></div>
         </div>
       </div>
     </div>
@@ -337,22 +301,22 @@
 
       <!-- Right side columns -->
       <div class="right-section">
-        <!-- Apple Stock Style Spark Chart -->
+        <!-- Clean Sparkline Chart -->
         <div class="apple-card grid-card spark-panel" v-if="metricHistory.length > 1">
           <h3 class="card-title">历史 CPU 波动趋势</h3>
           <div class="spark-chart-box">
             <svg viewBox="0 0 300 100" preserveAspectRatio="none" class="spark-svg">
               <defs>
                 <linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="rgba(0,113,227,0.24)"/>
-                  <stop offset="100%" stop-color="rgba(0,113,227,0)"/>
+                  <stop offset="0%" stop-color="rgba(37,99,235,0.14)"/>
+                  <stop offset="100%" stop-color="rgba(37,99,235,0)"/>
                 </linearGradient>
-                <filter id="shadow" x="0" y="0" width="200%" height="200%">
-                  <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#0071e3" flood-opacity="0.15" />
-                </filter>
               </defs>
+              <line x1="0" y1="25" x2="300" y2="25" stroke="var(--border-subtle)" stroke-width="1" vector-effect="non-scaling-stroke" />
+              <line x1="0" y1="50" x2="300" y2="50" stroke="var(--border-subtle)" stroke-width="1" vector-effect="non-scaling-stroke" />
+              <line x1="0" y1="75" x2="300" y2="75" stroke="var(--border-subtle)" stroke-width="1" vector-effect="non-scaling-stroke" />
               <path :d="cpuArea" fill="url(#chartGrad)"/>
-              <path :d="cpuLine" fill="none" stroke="#0071e3" stroke-width="2.5" filter="url(#shadow)" vector-effect="non-scaling-stroke"/>
+              <path :d="cpuLine" fill="none" stroke="var(--brand-blue)" stroke-width="1.8" vector-effect="non-scaling-stroke"/>
             </svg>
             <div class="spark-ticks">
               <span v-for="(t,i) in chartTicks" :key="i">{{ t }}</span>
@@ -923,199 +887,153 @@ html[data-theme='dark'] .urgent-days-badge.is-amber { color: #fbbf24; }
   .expiry-urgent-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* KPI Card layouts */
+/* KPI Card layouts — Swiss Minimalist Grid */
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
-  margin-bottom: 24px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+@media (max-width: 1024px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .kpi-card {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  height: 120px;
+  gap: 10px;
+  padding: 14px 16px;
 }
 .kpi-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
-.kpi-tag {
-  font-size: 11px;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 12px;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.cpu-tag { background: rgba(0, 113, 227, 0.08); color: #0071e3; }
-.mem-tag { background: rgba(52, 199, 89, 0.08); color: #34c759; }
-.disk-tag { background: rgba(255, 149, 0, 0.08); color: #ff9500; }
-.agent-tag { background: rgba(175, 82, 222, 0.08); color: #af52de; }
 .kpi-label {
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--el-text-color-secondary);
 }
-.kpi-body {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  margin-top: 12px;
+.kpi-status-badge {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 1px 6px;
+  border-radius: 4px;
 }
-.kpi-value-group {
-  display: flex;
-  flex-direction: column;
-}
+.kpi-status-badge.trend-ok { background: rgba(22, 163, 74, 0.08); color: #15803d; }
+.kpi-status-badge.trend-warn { background: rgba(217, 119, 6, 0.09); color: #b45309; }
+.kpi-status-badge.trend-bad { background: rgba(220, 38, 38, 0.08); color: #dc2626; }
+html[data-theme='dark'] .kpi-status-badge.trend-ok { color: #4ade80; }
+html[data-theme='dark'] .kpi-status-badge.trend-warn { color: #fbbf24; }
+html[data-theme='dark'] .kpi-status-badge.trend-bad { color: #f87171; }
 .kpi-num {
-  font-size: 28px;
-  font-weight: 700;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.15;
   letter-spacing: -0.03em;
   color: var(--el-text-color-primary);
+}
+.kpi-unit {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--el-text-color-secondary);
+  margin-left: 2px;
 }
 .total-hosts {
   font-size: 14px;
   color: var(--el-text-color-secondary);
   font-weight: 500;
 }
-.kpi-trend {
-  font-size: 10px;
-  font-weight: 600;
-  margin-top: 2px;
-}
-.trend-ok { color: #34c759; }
-.trend-warn { color: #ff9500; }
-.trend-bad { color: #ff3b30; }
-
-/* Progress rings */
-.kpi-ring-wrapper {
-  position: relative;
-  width: 52px;
-  height: 52px;
-}
-.progress-ring {
+.kpi-bar-track {
   width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-subtle);
+  overflow: hidden;
+}
+.kpi-bar-fill {
   height: 100%;
-  transform: rotate(-90deg);
+  border-radius: 2px;
+  transition: width 0.35s var(--ease-apple);
 }
-.ring-bg {
-  fill: none;
-  stroke: rgba(0, 0, 0, 0.04);
-  stroke-width: 6;
-}
-html[data-theme='dark'] .ring-bg {
-  stroke: rgba(255, 255, 255, 0.05);
-}
-.ring-fill {
-  fill: none;
-  stroke-width: 6;
-  stroke-linecap: round;
-  transition: stroke-dashoffset 0.6s ease;
-}
-.cpu-fill { stroke: #0071e3; }
-.mem-fill { stroke: #34c759; }
-.disk-fill { stroke: #ff9500; }
-
-/* Agent avatar groups */
-.agent-avatar-group {
-  display: flex;
-  align-items: center;
-}
-.agent-avatar {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--apple-blue);
-  color: white;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 10px;
-  font-weight: 700;
-  border: 2px solid var(--page-bg);
-  margin-left: -8px;
-}
-.agent-avatar:first-child { margin-left: 0; }
-.agent-avatar.online { background: #34c759; }
-.agent-avatar.offline { background: #ff3b30; }
-.agent-avatar.more { background: rgba(0, 0, 0, 0.06); color: var(--el-text-color-regular); border-color: var(--page-bg); }
+.kpi-bar-fill.is-cpu { background: var(--brand-blue); }
+.kpi-bar-fill.is-mem { background: #16a34a; }
+.kpi-bar-fill.is-disk { background: #d97706; }
+.kpi-bar-fill.is-agent { background: #18181b; }
+html[data-theme='dark'] .kpi-bar-fill.is-agent { background: #e4e4e7; }
 
 /* Main Grid Layout */
 .main-grid {
   display: grid;
   grid-template-columns: 1fr 340px;
-  gap: 16px;
+  gap: 14px;
 }
 .left-section {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 .right-section {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .grid-card {
-  padding: 24px;
+  padding: 16px 18px;
 }
 .card-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 .card-title {
-  font-size: 14px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--el-text-color-secondary);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--el-text-color-primary);
   margin: 0;
 }
 
-/* Host status ribbon */
+/* Host status ribbon — Clean neutral cells with crisp top indicator */
 .host-status-ribbon {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
-  margin-bottom: 20px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
 }
 .ribbon-item {
-  padding: 12px 8px;
-  border-radius: 14px;
-  background: rgba(0, 0, 0, 0.02);
-  text-align: center;
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+  border-top-width: 2px;
+  text-align: left;
   cursor: pointer;
   min-width: 0;
-  transition: all 0.2s ease;
-}
-html[data-theme='dark'] .ribbon-item {
-  background: rgba(255, 255, 255, 0.02);
+  transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 .ribbon-item:hover {
-  background: rgba(0, 0, 0, 0.04);
+  border-color: var(--border-strong);
+  background: var(--surface-card);
 }
-html[data-theme='dark'] .ribbon-item:hover {
-  background: rgba(255, 255, 255, 0.04);
-}
-.ribbon-item.ok { background: rgba(52, 199, 89, 0.06); }
-.ribbon-item.bad { background: rgba(255, 59, 48, 0.06); }
-.ribbon-item.warn { background: rgba(255, 149, 0, 0.06); }
-.ribbon-item.k8s { background: rgba(175, 82, 222, 0.06); }
+.ribbon-item.ok { border-top-color: #16a34a; }
+.ribbon-item.bad { border-top-color: #dc2626; }
+.ribbon-item.warn { border-top-color: #d97706; }
+.ribbon-item.k8s { border-top-color: var(--brand-blue); }
 .ribbon-num {
-  font-size: 24px;
-  font-weight: 700;
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   display: block;
   color: var(--el-text-color-primary);
 }
 .ribbon-label {
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--el-text-color-secondary);
-  margin-top: 4px;
+  margin-top: 2px;
   display: block;
   white-space: nowrap;
 }

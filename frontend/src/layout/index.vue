@@ -66,9 +66,13 @@
         <el-header class="header">
           <div class="header-left">
             <el-button class="icon-btn collapse-btn" :icon="isCollapsed ? 'Expand' : 'Fold'" @click="isCollapsed = !isCollapsed" />
-            <transition name="title-fade" mode="out-in">
-              <div class="page-title-label" :key="currentTitle">{{ currentTitle }}</div>
-            </transition>
+            <nav class="header-breadcrumb" aria-label="当前位置">
+              <span v-if="currentParentTitle" class="bc-parent">{{ currentParentTitle }}</span>
+              <span v-if="currentParentTitle" class="bc-sep">/</span>
+              <transition name="title-fade" mode="out-in">
+                <span class="page-title-label" :key="currentTitle">{{ currentTitle }}</span>
+              </transition>
+            </nav>
           </div>
 
           <div class="header-right">
@@ -191,7 +195,17 @@ const username = ref('Admin')
 const roleCode = ref(localStorage.getItem('role_code') || '')
 
 const currentTitle = computed(() => {
-  return route.meta?.title || 'Dashboard'
+  return route.meta?.title || '仪表盘'
+})
+
+const currentParentTitle = computed(() => {
+  const path = route.path
+  for (const menu of menuData.value) {
+    if (menu.children && menu.children.some((c) => c.index === path)) {
+      return menu.title
+    }
+  }
+  return ''
 })
 
 const menuData = computed(() => {
@@ -683,11 +697,29 @@ html[data-theme='dark'] .brand-mark {
   border-color: var(--border-strong) !important;
 }
 
+.header-breadcrumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.bc-parent {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--el-text-color-secondary);
+  white-space: nowrap;
+}
+.bc-sep {
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+  user-select: none;
+}
 .page-title-label {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.015em;
   color: var(--el-text-color-primary);
+  white-space: nowrap;
 }
 
 .header-right {
