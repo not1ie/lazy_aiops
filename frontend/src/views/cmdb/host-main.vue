@@ -10,6 +10,7 @@
           </el-button>
           <el-button type="success" plain icon="Promotion" :loading="syncingStatus" @click="syncStatuses()">巡检状态</el-button>
           <el-button type="warning" plain icon="Lock" :loading="secAuditLoading" @click="runSecurityAudit">安全体检</el-button>
+          <el-button plain icon="DocumentCopy" @click="openConfigDiffDialog">配置比对</el-button>
           <el-button icon="Upload" @click="openImport">批量导入</el-button>
           <el-dropdown trigger="click">
             <el-button>
@@ -892,11 +893,12 @@
             </el-tab-pane>
             <el-tab-pane label="磁盘与止血清理" name="disk">
               <div style="display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap;">
+                <el-button size="small" type="primary" plain :loading="diskTopLoading" @click="scanHostDiskTop">扫描 Top 20 大文件</el-button>
                 <el-button size="small" type="warning" plain :loading="sreCleaning" @click="runHostQuickClean('clean_logs')">清理 7 天前归档日志</el-button>
                 <el-button size="small" type="warning" plain :loading="sreCleaning" @click="runHostQuickClean('clean_journal')">收缩 systemd 日志 (200M)</el-button>
                 <el-button size="small" type="primary" plain :loading="sreCleaning" @click="runHostQuickClean('clean_docker')">清理 Docker 悬空镜像/缓存</el-button>
               </div>
-              <el-table :data="sreSnapshot.disks || []" size="small" border style="width: 100%">
+              <el-table :data="sreSnapshot.disks || []" size="small" border style="width: 100%; margin-bottom: 12px;">
                 <el-table-column prop="mount" label="挂载点" min-width="110" show-overflow-tooltip />
                 <el-table-column prop="filesystem" label="文件系统" min-width="130" show-overflow-tooltip />
                 <el-table-column prop="used" label="已用" width="76" />
@@ -907,6 +909,20 @@
                   </template>
                 </el-table-column>
               </el-table>
+              <template v-if="diskTopFiles.length > 0">
+                <div style="font-size: 12px; font-weight: 600; margin-bottom: 6px;">占用最大文件 Top 20（安全清空不删 inode，不中断业务进程）</div>
+                <el-table :data="diskTopFiles" size="small" border max-height="260" style="width: 100%;">
+                  <el-table-column prop="path" label="文件路径" min-width="260" show-overflow-tooltip />
+                  <el-table-column prop="size_human" label="大小" width="90" align="right" />
+                  <el-table-column prop="mod_time" label="修改时间" width="130" />
+                  <el-table-column label="止血" width="94" align="center">
+                    <template #default="{ row }">
+                      <el-button v-if="row.can_trunc" link size="small" type="danger" @click="truncateBigFile(row)">安全清空</el-button>
+                      <span v-else style="font-size: 11px; color: var(--el-text-color-secondary);">系统保护</span>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </template>
             </el-tab-pane>
             <el-tab-pane label="监听端口" name="ports">
               <pre style="margin: 0; padding: 10px 12px; border-radius: 10px; background: #1c1c1e; color: #f5f5f7; font-size: 11.5px; overflow-x: auto; line-height: 1.5;">{{ sreSnapshot.ports || '无监听端口数据' }}</pre>
@@ -1033,6 +1049,57 @@
         </el-collapse>
       </div>
     </el-drawer>
+
+    <!-- 两台主机配置文件可视化 Diff 比对与一键同步弹窗 -->
+    <el-dialog v-model="configDiffVisible" title="双机配置文件差异比对 (Config Diff)" width="960px" append-to-body>
+      <div style="display: flex; flex-direction: column; gap: 12px;">
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+          <el-select v-model="configDiffForm.host_a_id" placeholder="基准主机 A" filterable style="width: 210px;">
+            <el-option v-for="h in allHostsList" :key="h.id" :label="`${h.name} (${h.ip})`" :value="h.id" />
+          </el-select>
+          <span style="font-size: 12px; color: var(--el-text-color-secondary);">VS</span>
+          <el-select v-model="configDiffForm.host_b_id" placeholder="对比主机 B" filterable style="width: 210px;">
+            <el-option v-for="h in allHostsList" :key="h.id" :label="`${h.name} (${h.ip})`" :value="h.id" />
+          </el-select>
+          <el-input v-model="configDiffForm.file_path" placeholder="配置文件绝对路径，如 /etc/nginx/nginx.conf 或 /etc/hosts" style="flex: 1; min-width: 220px;" @keyup.enter="runConfigDiff" />
+          <el-button type="primary" :loading="configDiffLoading" @click="runConfigDiff">开始比对</el-button>
+        </div>
+
+        <div v-if="configDiffResult" style="display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-radius: 10px; background: var(--el-fill-color-light);">
+          <div style="display: flex; gap: 10px; align-items: center; font-size: 12.5px;">
+            <el-tag :type="configDiffResult.identical ? 'success' : 'warning'" size="small">
+              {{ configDiffResult.identical ? '两台主机配置完全一致' : `发现 ${configDiffResult.diff_count} 处行差异` }}
+            </el-tag>
+            <span>左：<strong>{{ configDiffResult.host_a?.name }}</strong></span>
+            <span>右：<strong>{{ configDiffResult.host_b?.name }}</strong></span>
+          </div>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <el-checkbox v-model="configDiffOnlyDiff" size="small">仅看差异行</el-checkbox>
+            <el-button v-if="!configDiffResult.identical" size="small" type="warning" plain :loading="configSyncing" @click="syncConfigAToB">
+              以左侧为准同步到右侧
+            </el-button>
+          </div>
+        </div>
+
+        <div v-if="configDiffResult" style="max-height: 440px; overflow: auto; border: 1px solid var(--el-border-color-lighter); border-radius: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;">
+          <table style="width: 100%; border-collapse: collapse;">
+            <tbody>
+              <tr
+                v-for="ln in visibleDiffLines"
+                :key="ln.line_no"
+                :style="{
+                  background: ln.type === 'changed' ? 'rgba(255,149,0,0.12)' : ln.type === 'added' ? 'rgba(52,199,89,0.12)' : ln.type === 'removed' ? 'rgba(255,59,48,0.12)' : 'transparent'
+                }"
+              >
+                <td style="width: 44px; text-align: right; padding: 2px 8px; color: #8e8e93; border-right: 1px solid var(--el-border-color-lighter); user-select: none;">{{ ln.line_no }}</td>
+                <td style="width: 48%; padding: 2px 8px; white-space: pre-wrap; word-break: break-all; border-right: 1px solid var(--el-border-color-lighter);">{{ ln.left }}</td>
+                <td style="width: 48%; padding: 2px 8px; white-space: pre-wrap; word-break: break-all;">{{ ln.right }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </el-dialog>
   </el-card>
 </template>
 
@@ -2484,6 +2551,124 @@ const sreCleaning = ref(false)
 const sreError = ref('')
 const sreSnapshot = ref(null)
 const sreActiveTab = ref('proc')
+const diskTopLoading = ref(false)
+const diskTopFiles = ref([])
+
+const scanHostDiskTop = async () => {
+  if (!sreTargetHost.value?.id) return
+  diskTopLoading.value = true
+  try {
+    const res = await axios.post(`/api/v1/cmdb/hosts/${sreTargetHost.value.id}/disk-top`, { path: '/' }, { headers: authHeaders(), timeout: 45000 })
+    if (res.data?.code === 0 && res.data.data) {
+      diskTopFiles.value = res.data.data.files || []
+      ElMessage.success(`扫描完成，发现 ${diskTopFiles.value.length} 个大文件 (>5MB)`)
+    } else {
+      ElMessage.error(res.data?.message || '扫描大文件失败')
+    }
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '扫描大文件失败'))
+  } finally {
+    diskTopLoading.value = false
+  }
+}
+
+const truncateBigFile = async (fileRow) => {
+  try {
+    await ElMessageBox.confirm(
+      `确认对文件「${fileRow.path}」（当前 ${fileRow.size_human}）执行安全清空 (truncate -s 0) 吗？\n该操作会立即释放磁盘空间且不删除文件 inode，不会中断正在写入的进程。`,
+      '安全清空大文件确认',
+      { type: 'warning', confirmButtonText: '确认安全清空', cancelButtonText: '取消' }
+    )
+    const res = await axios.post(`/api/v1/cmdb/hosts/${sreTargetHost.value.id}/truncate-file`, { path: fileRow.path }, { headers: authHeaders(), timeout: 25000 })
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || '已安全清空')
+      await Promise.all([scanHostDiskTop(), fetchHostSRESnapshot(sreTargetHost.value)])
+    } else {
+      ElMessage.error(res.data?.message || '清空失败')
+    }
+  } catch {}
+}
+
+// 双机配置文件 Diff 比对
+const configDiffVisible = ref(false)
+const configDiffLoading = ref(false)
+const configSyncing = ref(false)
+const configDiffOnlyDiff = ref(false)
+const configDiffResult = ref(null)
+const allHostsList = ref([])
+const configDiffForm = reactive({ host_a_id: '', host_b_id: '', file_path: '/etc/hosts' })
+
+const visibleDiffLines = computed(() => {
+  const arr = configDiffResult.value?.lines || []
+  return configDiffOnlyDiff.value ? arr.filter(l => l.type !== 'same') : arr
+})
+
+const openConfigDiffDialog = async () => {
+  configDiffResult.value = null
+  configDiffVisible.value = true
+  try {
+    const res = await axios.get('/api/v1/cmdb/hosts', { headers: authHeaders() })
+    allHostsList.value = Array.isArray(res.data?.data) ? res.data.data : (res.data?.data?.list || [])
+  } catch {}
+  if (selectedRows.value.length >= 2) {
+    configDiffForm.host_a_id = selectedRows.value[0].id
+    configDiffForm.host_b_id = selectedRows.value[1].id
+  } else if (allHostsList.value.length >= 2 && !configDiffForm.host_a_id) {
+    configDiffForm.host_a_id = allHostsList.value[0].id
+    configDiffForm.host_b_id = allHostsList.value[1].id
+  }
+}
+
+const runConfigDiff = async () => {
+  if (!configDiffForm.host_a_id || !configDiffForm.host_b_id || !configDiffForm.file_path.trim()) {
+    ElMessage.warning('请选择两台主机并填写配置文件路径')
+    return
+  }
+  configDiffLoading.value = true
+  try {
+    const res = await axios.post('/api/v1/cmdb/hosts/config-diff', { ...configDiffForm }, { headers: authHeaders(), timeout: 30000 })
+    if (res.data?.code === 0) {
+      configDiffResult.value = res.data.data
+    } else {
+      ElMessage.error(res.data?.message || '配置比对失败')
+    }
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '配置比对失败'))
+  } finally {
+    configDiffLoading.value = false
+  }
+}
+
+const syncConfigAToB = async () => {
+  if (!configDiffResult.value) return
+  try {
+    await ElMessageBox.confirm(
+      `确认将基准机「${configDiffResult.value.host_a?.name}」的 ${configDiffForm.file_path} 同步覆盖到「${configDiffResult.value.host_b?.name}」？（覆盖前会自动备份目标机原文件）`,
+      '配置同步确认',
+      { type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  configSyncing.value = true
+  try {
+    const res = await axios.post('/api/v1/cmdb/hosts/config-sync', {
+      source_host_id: configDiffForm.host_a_id,
+      target_host_id: configDiffForm.host_b_id,
+      file_path: configDiffForm.file_path.trim()
+    }, { headers: authHeaders(), timeout: 30000 })
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || '同步成功')
+      await runConfigDiff()
+    } else {
+      ElMessage.error(res.data?.message || '同步失败')
+    }
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '同步配置失败'))
+  } finally {
+    configSyncing.value = false
+  }
+}
 
 const fetchHostSRESnapshot = async (row) => {
   sreLoading.value = true

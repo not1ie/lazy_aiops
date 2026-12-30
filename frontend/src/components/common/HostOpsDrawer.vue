@@ -176,6 +176,100 @@
           </el-table>
         </div>
       </el-tab-pane>
+
+      <!-- Tab 3: Nginx 站点配置可视化管理 -->
+      <el-tab-pane :label="`Nginx 配置 (${nginxConfigs.length})`" name="nginx">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+          <span style="font-size: 12px; color: var(--el-text-color-secondary);">{{ nginxVersion || '自动扫描 /etc/nginx 与 /usr/local/nginx 配置' }}</span>
+          <div style="display: flex; gap: 8px;">
+            <el-button size="small" type="primary" plain icon="Plus" @click="openNewNginxConfig">新建站点配置</el-button>
+            <el-button size="small" icon="Refresh" :loading="nginxLoading" @click="fetchNginxConfigs">重新扫描</el-button>
+          </div>
+        </div>
+        <el-table :data="nginxConfigs" v-loading="nginxLoading" size="small" stripe max-height="240" style="width: 100%; margin-bottom: 12px;">
+          <el-table-column prop="name" label="配置文件" min-width="150" show-overflow-tooltip />
+          <el-table-column label="域名 (server_name)" min-width="170" show-overflow-tooltip>
+            <template #default="{ row }">{{ (row.server_names || []).join(', ') || '-' }}</template>
+          </el-table-column>
+          <el-table-column label="监听 / 反代" min-width="180" show-overflow-tooltip>
+            <template #default="{ row }">
+              <div>{{ (row.listens || []).join(', ') || '-' }}</div>
+              <div v-if="(row.proxy_passes || []).length" class="cell-sub">{{ row.proxy_passes.join(', ') }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column label="SSL" width="66" align="center">
+            <template #default="{ row }">
+              <el-tag v-if="row.has_ssl" size="small" type="success" effect="light">HTTPS</el-tag>
+              <span v-else class="cell-sub">-</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="90" align="center">
+            <template #default="{ row }">
+              <el-button link size="small" type="primary" @click="editNginxFile(row.path)">编辑</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+
+        <div v-if="editingNginxPath" style="display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; background: var(--el-fill-color-lighter); border: 1px solid var(--el-border-color-lighter);">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span style="font-size: 12px; font-weight: 600;">配置路径：</span>
+            <el-input v-model="editingNginxPath" size="small" style="flex: 1; min-width: 240px;" />
+            <el-checkbox v-model="nginxAutoReload" size="small">预检通过后自动 reload</el-checkbox>
+            <el-button size="small" type="primary" :loading="nginxSaving" @click="saveNginxConfig">预检并保存 (nginx -t)</el-button>
+          </div>
+          <el-input
+            v-model="editingNginxContent"
+            type="textarea"
+            :rows="12"
+            style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;"
+            placeholder="server { listen 80; server_name example.com; ... }"
+          />
+        </div>
+      </el-tab-pane>
+
+      <!-- Tab 4: Linux Crontab 定时任务可视化管理 -->
+      <el-tab-pane :label="`定时任务 Crontab (${cronItems.length})`" name="crontab">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+          <span style="font-size: 12px; color: var(--el-text-color-secondary);">可视化管理当前主机 crontab，修改前自动备份原配置，支持一键暂停与试跑</span>
+          <div style="display: flex; gap: 8px;">
+            <el-button size="small" type="primary" plain icon="Plus" @click="addCronRow">新增任务</el-button>
+            <el-button size="small" type="success" :loading="cronSaving" @click="saveCrontab">保存生效</el-button>
+            <el-button size="small" icon="Refresh" :loading="cronLoading" @click="fetchCrontab">刷新</el-button>
+          </div>
+        </div>
+        <el-table :data="cronItems" v-loading="cronLoading" size="small" border max-height="420" style="width: 100%;">
+          <el-table-column label="启用" width="66" align="center">
+            <template #default="{ row }">
+              <el-switch v-model="row.enabled" size="small" />
+            </template>
+          </el-table-column>
+          <el-table-column label="Cron 表达式 (分 时 日 月 周)" width="176">
+            <template #default="{ row }">
+              <el-input v-model="row.schedule" size="small" placeholder="0 3 * * *" />
+            </template>
+          </el-table-column>
+          <el-table-column label="执行命令" min-width="240">
+            <template #default="{ row }">
+              <el-input v-model="row.command" size="small" placeholder="/usr/bin/sh /opt/backup.sh >> /tmp/bak.log 2>&1" />
+            </template>
+          </el-table-column>
+          <el-table-column label="说明" width="140">
+            <template #default="{ row }">
+              <el-input v-model="row.comment" size="small" placeholder="备注用途" />
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="110" align="center">
+            <template #default="{ row, $index }">
+              <el-button link size="small" type="primary" @click="runCronOnce(row)">试跑</el-button>
+              <el-button link size="small" type="danger" @click="cronItems.splice($index, 1)">删除</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <div v-if="cronRunOutput" style="margin-top: 10px;">
+          <div style="font-size: 12px; font-weight: 600; margin-bottom: 4px;">试跑输出：</div>
+          <pre class="code-pre" style="max-height: 160px;">{{ cronRunOutput }}</pre>
+        </div>
+      </el-tab-pane>
     </el-tabs>
 
     <!-- 单个服务详细状态 / 单元配置 / 日志弹窗 -->
@@ -451,10 +545,148 @@ watch(() => props.modelValue, (open) => {
     activeTab.value = props.initialTab || 'systemd'
     deployOutput.value = ''
     pkgFile.value = null
+    editingNginxPath.value = ''
+    editingNginxContent.value = ''
+    cronRunOutput.value = ''
     fetchServices()
     fetchDeployBackups()
+    fetchNginxConfigs()
+    fetchCrontab()
   }
 })
+
+// Nginx 配置可视化管理
+const nginxLoading = ref(false)
+const nginxSaving = ref(false)
+const nginxVersion = ref('')
+const nginxConfigs = ref([])
+const editingNginxPath = ref('')
+const editingNginxContent = ref('')
+const nginxAutoReload = ref(true)
+
+const fetchNginxConfigs = async () => {
+  if (!props.host?.id) return
+  nginxLoading.value = true
+  try {
+    const res = await axios.get(`/api/v1/cmdb/hosts/${props.host.id}/nginx/configs`, { headers: headers(), timeout: 25000 })
+    if (res.data?.code === 0 && res.data.data) {
+      nginxVersion.value = res.data.data.version || ''
+      nginxConfigs.value = res.data.data.configs || []
+    }
+  } catch {
+  } finally {
+    nginxLoading.value = false
+  }
+}
+
+const editNginxFile = async (filePath) => {
+  editingNginxPath.value = filePath
+  editingNginxContent.value = '正在加载...'
+  try {
+    const res = await axios.get(`/api/v1/cmdb/hosts/${props.host.id}/nginx/file`, {
+      headers: headers(),
+      params: { path: filePath },
+      timeout: 20000
+    })
+    if (res.data?.code === 0) {
+      editingNginxContent.value = res.data.data?.content || ''
+    } else {
+      ElMessage.error(res.data?.message || '读取配置失败')
+    }
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '读取 Nginx 配置失败'))
+  }
+}
+
+const openNewNginxConfig = () => {
+  editingNginxPath.value = '/etc/nginx/conf.d/new_site.conf'
+  editingNginxContent.value = `server {\n    listen 80;\n    server_name example.com;\n\n    location / {\n        proxy_pass http://127.0.0.1:8080;\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n    }\n}\n`
+}
+
+const saveNginxConfig = async () => {
+  if (!editingNginxPath.value.trim()) return
+  nginxSaving.value = true
+  try {
+    const res = await axios.post(`/api/v1/cmdb/hosts/${props.host.id}/nginx/save`, {
+      path: editingNginxPath.value.trim(),
+      content: editingNginxContent.value,
+      reload: nginxAutoReload.value
+    }, { headers: headers(), timeout: 35000 })
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || 'Nginx 配置已保存')
+      await fetchNginxConfigs()
+    } else {
+      ElMessage.error(res.data?.message || 'Nginx 语法预检未通过')
+    }
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '保存 Nginx 配置失败'))
+  } finally {
+    nginxSaving.value = false
+  }
+}
+
+// Crontab 定时任务管理
+const cronLoading = ref(false)
+const cronSaving = ref(false)
+const cronItems = ref([])
+const cronRunOutput = ref('')
+
+const fetchCrontab = async () => {
+  if (!props.host?.id) return
+  cronLoading.value = true
+  try {
+    const res = await axios.get(`/api/v1/cmdb/hosts/${props.host.id}/crontab`, { headers: headers(), timeout: 20000 })
+    if (res.data?.code === 0 && res.data.data) {
+      cronItems.value = res.data.data.items || []
+    }
+  } catch {
+  } finally {
+    cronLoading.value = false
+  }
+}
+
+const addCronRow = () => {
+  cronItems.value.push({ enabled: true, schedule: '0 3 * * *', command: '', comment: '' })
+}
+
+const saveCrontab = async () => {
+  cronSaving.value = true
+  try {
+    const res = await axios.post(`/api/v1/cmdb/hosts/${props.host.id}/crontab`, { items: cronItems.value }, { headers: headers(), timeout: 25000 })
+    if (res.data?.code === 0) {
+      ElMessage.success(res.data.message || 'Crontab 已保存')
+      await fetchCrontab()
+    } else {
+      ElMessage.error(res.data?.message || '保存失败')
+    }
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, '保存 Crontab 失败'))
+  } finally {
+    cronSaving.value = false
+  }
+}
+
+const runCronOnce = async (row) => {
+  if (!row.command?.trim()) {
+    ElMessage.warning('请先填写执行命令')
+    return
+  }
+  cronRunOutput.value = '正在试跑...'
+  try {
+    const res = await axios.post(`/api/v1/cmdb/hosts/${props.host.id}/crontab/run-once`, { command: row.command.trim() }, { headers: headers(), timeout: 50000 })
+    if (res.data?.code === 0 && res.data.data) {
+      const d = res.data.data
+      cronRunOutput.value = `[状态: ${d.status}, 耗时: ${d.duration_ms}ms]\n${d.stdout || ''}${d.stderr ? '\n[STDERR]\n' + d.stderr : ''}`
+      ElMessage.success(res.data.message || '试跑完成')
+    } else {
+      cronRunOutput.value = res.data?.message || '试跑失败'
+      ElMessage.error(res.data?.message || '试跑失败')
+    }
+  } catch (err) {
+    cronRunOutput.value = getErrorMessage(err, '试跑失败')
+    ElMessage.error(cronRunOutput.value)
+  }
+}
 </script>
 
 <style scoped>
