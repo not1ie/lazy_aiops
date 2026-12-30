@@ -384,10 +384,10 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-  color: #f8fafc;
-  padding: 10px 18px;
-  border-radius: 30px;
+  background: var(--ink-primary);
+  color: var(--ink-on-primary);
+  padding: 9px 16px;
+  border-radius: 8px;
   cursor: pointer;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
   border: 1px solid rgba(255, 255, 255, 0.12);

@@ -249,11 +249,11 @@ defineExpose({
 
 <style scoped>
 :deep(.command-palette-dialog) {
-  border-radius: 16px;
+  border-radius: 10px;
   overflow: hidden;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.24);
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(20px);
+  box-shadow: var(--shadow-lg);
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
 }
 
 :deep(.command-palette-dialog .el-dialog__header) {

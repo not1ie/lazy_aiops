@@ -161,7 +161,6 @@
       <GlobalSearch v-model="globalSearchVisible" />
       <GlobalCommandPalette ref="commandPaletteRef" />
       <LazyCopilotDock ref="copilotDockRef" :hide-floating-button="true" />
-      <WelcomeSplash ref="welcomeSplashRef" />
     </el-container>
   </div>
 </template>
@@ -175,7 +174,6 @@ import axios from 'axios'
 import GlobalCommandPalette from '@/components/GlobalCommandPalette.vue'
 import LazyCopilotDock from '@/components/LazyCopilotDock.vue'
 import GlobalSearch from '@/components/common/GlobalSearch.vue'
-import WelcomeSplash from '@/components/WelcomeSplash.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -185,7 +183,6 @@ const isCollapsed = ref(false)
 const globalSearchVisible = ref(false)
 const commandPaletteRef = ref(null)
 const copilotDockRef = ref(null)
-const welcomeSplashRef = ref(null)
 const loading = ref(false)
 const changePasswordVisible = ref(false)
 const changePasswordSubmitting = ref(false)
@@ -523,13 +520,17 @@ html[data-theme='dark'] .brand-mark {
   background: var(--surface-subtle) !important;
 }
 
-/* Clean Neutral Active Item */
+/* High-Contrast Monochrome Active Item */
 .sider-menu :deep(.el-menu-item.is-active) {
-  background: var(--el-color-primary-light-9) !important;
-  color: var(--brand-blue) !important;
+  background: rgba(17, 17, 19, 0.07) !important;
+  color: var(--el-text-color-primary) !important;
   font-weight: 600 !important;
   border-left: none !important;
   border-radius: 6px !important;
+}
+html[data-theme='dark'] .sider-menu :deep(.el-menu-item.is-active) {
+  background: rgba(255, 255, 255, 0.09) !important;
+  color: #ffffff !important;
 }
 
 .sider-menu :deep(.el-sub-menu__title) {

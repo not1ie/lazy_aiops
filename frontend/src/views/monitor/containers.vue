@@ -771,10 +771,10 @@ onBeforeUnmount(() => {
 <style scoped>
 .page-card {
   max-width: 100%; margin: 0;
-  border-radius: 20px;
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  background: linear-gradient(180deg, #f8fbff 0%, #f6f8fc 100%);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+  border-radius: 8px;
+  border: 1px solid var(--border-default);
+  background: var(--surface-card);
+  font-family: var(--font-sans);
 }
 .page-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 16px; }
 .page-header h2 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
@@ -796,17 +796,15 @@ onBeforeUnmount(() => {
   margin-top: 12px;
   padding: 10px;
   border: 1px solid rgba(15, 23, 42, 0.08);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(10px);
+  border-radius: 8px;
+  background: var(--surface-subtle);
 }
 .layout-bar {
   margin-top: 12px;
   padding: 10px 12px;
   background: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  border-radius: 14px;
-  backdrop-filter: blur(10px);
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -824,10 +822,9 @@ onBeforeUnmount(() => {
 .panel-card {
   margin-top: 16px;
   border-radius: 16px;
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  background: rgba(255, 255, 255, 0.82);
-  backdrop-filter: blur(12px);
-  transition: transform 0.24s ease, box-shadow 0.24s ease, border-color 0.2s ease;
+  border: 1px solid var(--border-default);
+  background: var(--surface-card);
+  transition: border-color 0.14s ease;
 }
 .panel-card:hover { transform: translateY(-2px); box-shadow: 0 12px 24px rgba(15, 23, 42, 0.08); }
 .panel-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 8px; }

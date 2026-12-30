@@ -316,8 +316,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-  color: #fff;
+  background: var(--ink-primary);
+  color: var(--ink-on-primary);
   padding: 16px 24px;
   border-radius: 8px;
   margin-bottom: 16px;

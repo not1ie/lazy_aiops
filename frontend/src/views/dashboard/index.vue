@@ -72,7 +72,7 @@
             推送到期预警
           </el-button>
           <el-button link type="primary" @click="go('/cmdb/cloud?tab=resources&expire=alert')">
-            查看全部临期 →
+            查看临期
           </el-button>
         </div>
       </div>
@@ -105,7 +105,7 @@
       <div v-if="billingQuick.loaded" class="apple-card ops-quick-card" @click="go('/cmdb/cloud?tab=billing')">
         <div class="oq-head">
           <span class="oq-title">云账号余额与账单速览</span>
-          <span class="oq-link">账单分析 →</span>
+          <span class="oq-link">账单分析</span>
         </div>
         <div class="oq-metrics">
           <div class="oq-metric">
@@ -136,7 +136,7 @@
       <div class="apple-card ops-quick-card" @click="go('/monitor/hosts')">
         <div class="oq-head">
           <span class="oq-title">主机实时健康巡检（免 Agent SSH）</span>
-          <span class="oq-link">主机监控 →</span>
+          <span class="oq-link">主机监控</span>
         </div>
         <div v-if="riskySshHosts.length > 0" class="oq-risk-list">
           <div v-for="h in riskySshHosts.slice(0, 3)" :key="h.host_id || h.ip" class="oq-risk-item">
@@ -167,9 +167,9 @@
       </template>
     </el-dialog>
 
-    <!-- Swiss-Grid High-Density KPI Strip -->
-    <div class="kpi-grid">
-      <div class="apple-card kpi-card">
+    <!-- Architectural Unified 1px Hairline KPI Strip -->
+    <div class="kpi-strip">
+      <div class="kpi-cell">
         <div class="kpi-header">
           <span class="kpi-label">CPU 负载</span>
           <span class="kpi-status-badge" :class="cpuStatusClass">
@@ -182,7 +182,7 @@
         </div>
       </div>
 
-      <div class="apple-card kpi-card">
+      <div class="kpi-cell">
         <div class="kpi-header">
           <span class="kpi-label">内存使用率</span>
           <span class="kpi-status-badge" :class="memStatusClass">
@@ -195,7 +195,7 @@
         </div>
       </div>
 
-      <div class="apple-card kpi-card">
+      <div class="kpi-cell">
         <div class="kpi-header">
           <span class="kpi-label">磁盘占用</span>
           <span class="kpi-status-badge" :class="diskStatusClass">
@@ -208,7 +208,7 @@
         </div>
       </div>
 
-      <div class="apple-card kpi-card">
+      <div class="kpi-cell">
         <div class="kpi-header">
           <span class="kpi-label">在线 Agent</span>
           <span class="kpi-status-badge" :class="agents.filter(a=>a.status!=='online').length > 0 ? 'trend-bad' : 'trend-ok'">
@@ -230,7 +230,7 @@
         <div class="apple-card grid-card">
           <div class="card-head">
             <h3 class="card-title">主机列表与监控</h3>
-            <el-button link type="primary" @click="go('/host')">资产管理 →</el-button>
+            <el-button link type="primary" @click="go('/host')">全部主机</el-button>
           </div>
           <div class="host-status-ribbon">
             <div class="ribbon-item ok" @click="go('/host')">
@@ -280,7 +280,7 @@
         <div class="apple-card grid-card">
           <div class="card-head">
             <h3 class="card-title">当前活跃告警</h3>
-            <el-button link type="primary" @click="go('/alert/events')">告警中心 →</el-button>
+            <el-button link type="primary" @click="go('/alert/events')">告警中心</el-button>
           </div>
           <div v-if="firingAlerts.length === 0" class="panel-empty-g">
             <el-icon :size="24" class="success-icon"><SuccessFilled /></el-icon>
@@ -328,7 +328,7 @@
         <div class="apple-card grid-card container-panel">
           <div class="card-head">
             <h3 class="card-title">Docker 环境</h3>
-            <el-button link type="primary" @click="go('/k8s/clusters')">查看全部 →</el-button>
+            <el-button link type="primary" @click="go('/k8s/clusters')">全部容器</el-button>
           </div>
           <div v-if="dockerHosts.length === 0" class="panel-empty">暂无绑定 Docker 宿主机</div>
           <div v-else class="app-item-list">
@@ -346,7 +346,7 @@
         <div class="apple-card grid-card container-panel">
           <div class="card-head">
             <h3 class="card-title">Kubernetes 集群</h3>
-            <el-button link type="primary" @click="go('/k8s/clusters')">管理集群 →</el-button>
+            <el-button link type="primary" @click="go('/k8s/clusters')">管理集群</el-button>
           </div>
           <div v-if="k8sClusters.length === 0" class="panel-empty">暂无注册 K8s 集群</div>
           <div v-else class="app-item-list">
@@ -742,13 +742,8 @@ onUnmounted(()=> {
 .apple-card {
   background: var(--surface-card);
   border: 1px solid var(--border-default);
-  border-radius: 10px;
+  border-radius: 8px;
   padding: 16px 18px;
-  box-shadow: var(--shadow-xs);
-  transition: border-color 0.14s ease;
-}
-.apple-card:hover {
-  border-color: var(--border-strong);
 }
 
 /* Cloud Asset Expiration Risk Radar */
@@ -887,22 +882,32 @@ html[data-theme='dark'] .urgent-days-badge.is-amber { color: #fbbf24; }
   .expiry-urgent-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* KPI Card layouts — Swiss Minimalist Grid */
-.kpi-grid {
+/* Architectural Unified 1px Hairline KPI Strip */
+.kpi-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
   margin-bottom: 16px;
+  overflow: hidden;
 }
-@media (max-width: 1024px) {
-  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-.kpi-card {
+.kpi-cell {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 10px;
-  padding: 14px 16px;
+  padding: 15px 18px;
+  border-right: 1px solid var(--border-subtle);
+}
+.kpi-cell:last-child {
+  border-right: none;
+}
+@media (max-width: 1024px) {
+  .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi-cell { border-bottom: 1px solid var(--border-subtle); }
+  .kpi-cell:nth-child(2n) { border-right: none; }
+  .kpi-cell:nth-last-child(-n+2) { border-bottom: none; }
 }
 .kpi-header {
   display: flex;

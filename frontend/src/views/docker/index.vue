@@ -5751,9 +5751,9 @@ onUnmounted(() => {
 .docker-page-card {
   max-width: 100%;
   margin: 0 auto;
-  border-radius: 16px;
-  border: 1px solid #e8edf4;
-  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  border-radius: 8px;
+  border: 1px solid var(--border-default);
+  background: var(--surface-card);
 }
 .header-row {
   display: flex;
@@ -5798,9 +5798,8 @@ onUnmounted(() => {
   margin: -4px -4px 12px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid #e8edf4;
-  backdrop-filter: blur(8px);
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
 }
 .drawer-actions {
   display: flex;
@@ -5830,9 +5829,8 @@ onUnmounted(() => {
   padding: 4px;
   border-radius: 999px;
   border: 1px solid rgba(15, 23, 42, 0.08);
-  background: rgba(255, 255, 255, 0.68);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 6px 18px rgba(15, 23, 42, 0.08);
-  backdrop-filter: blur(12px);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
 }
 .manage-tabs :deep(.el-tabs__active-bar) { display: none; }
 .manage-tabs :deep(.el-tabs__item) {
@@ -5849,10 +5847,10 @@ onUnmounted(() => {
   background: rgba(255, 255, 255, 0.66);
 }
 .manage-tabs :deep(.el-tabs__item.is-active) {
-  color: #0b1324;
+  color: var(--el-text-color-primary);
   font-weight: 600;
-  background: linear-gradient(180deg, #ffffff 0%, #f2f5fa 100%);
-  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.12);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-xs);
 }
 .tab-toolbar { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
 .toolbar-left { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -5888,7 +5886,7 @@ onUnmounted(() => {
 .terminal-title { font-weight: 600; flex: 1; }
 :deep(.docker-manage-drawer .el-drawer__body) {
   padding: 16px;
-  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  background: var(--page-bg);
 }
 :deep(.el-table th.el-table__cell) {
   background: #f8fafc;

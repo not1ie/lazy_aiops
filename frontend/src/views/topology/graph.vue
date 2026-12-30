@@ -1321,7 +1321,7 @@ onBeforeUnmount(() => {
 .canvas-actions { display: flex; align-items: center; gap: 8px; }
 .canvas-select { width: 140px; }
 .canvas-empty { min-height: 220px; display: flex; align-items: center; justify-content: center; }
-.topology-canvas { position: relative; min-height: 360px; border: 1px solid #ebeef5; border-radius: 8px; overflow: auto; background: linear-gradient(180deg, #fcfdff 0%, #f8f9fb 100%); }
+.topology-canvas { position: relative; min-height: 360px; border: 1px solid var(--border-default); border-radius: 8px; overflow: auto; background: var(--surface-subtle); }
 .lane-header { position: sticky; top: 0; z-index: 2; display: grid; grid-auto-columns: 260px; grid-auto-flow: column; justify-content: start; gap: 0; padding: 10px 0 10px 36px; background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(2px); border-bottom: 1px solid #ebeef5; }
 .lane-item { width: 220px; background: #f5f7fa; color: #606266; border: 1px solid #e9edf3; border-radius: 6px; padding: 6px 8px; font-size: 12px; text-align: center; font-weight: 600; box-sizing: border-box; }
 .edge-layer { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 1; }

@@ -4697,7 +4697,7 @@ const renderBillingCharts = () => {
         borderWidth: 1,
         padding: [10, 14],
         textStyle: { color: '#1d1d1f', fontSize: 12.5 },
-        extraCssText: 'backdrop-filter: blur(14px); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.08);',
+        extraCssText: 'border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,0.08);',
         formatter: (params) => {
           const p = params?.[0]
           return p ? `<div style="color:#86868b;font-size:11px;margin-bottom:2px;">${p.name}</div><div style="font-weight:600;font-variant-numeric:tabular-nums;">¥ ${formatMoney(p.value)}</div>` : ''
@@ -4757,7 +4757,7 @@ const renderBillingCharts = () => {
         borderWidth: 1,
         padding: [10, 14],
         textStyle: { color: '#1d1d1f', fontSize: 12.5 },
-        extraCssText: 'backdrop-filter: blur(14px); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.08);',
+        extraCssText: 'border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,0.08);',
         formatter: (p) => `<div style="color:#86868b;font-size:11px;margin-bottom:2px;">${p.name}</div><div style="font-weight:600;font-variant-numeric:tabular-nums;">¥ ${formatMoney(p.value)} (${p.percent}%)</div>`
       },
       legend: {
@@ -5506,10 +5506,10 @@ onUnmounted(() => {
 /* 详情抽屉 */
 .detail-drawer-body { display: flex; flex-direction: column; gap: 16px; }
 .detail-hero {
-  padding: 16px;
-  border-radius: 18px;
-  background: linear-gradient(135deg, rgba(10, 122, 255, 0.07) 0%, rgba(99, 102, 241, 0.06) 100%);
-  border: 1px solid rgba(10, 122, 255, 0.14);
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-default);
 }
 .detail-hero-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .detail-hero-name { font-size: 17px; font-weight: 700; color: var(--el-text-color-primary); word-break: break-word; }
