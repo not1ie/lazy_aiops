@@ -738,12 +738,13 @@ onUnmounted(()=> {
   white-space: nowrap;
 }
 
-/* Clean Structural Surface Card */
+/* Clean Structural Surface Card (Google Workspace / Apple iCloud) */
 .apple-card {
   background: var(--surface-card);
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  padding: 16px 18px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 18px 20px;
+  box-shadow: var(--shadow-sm);
 }
 
 /* Cloud Asset Expiration Risk Radar */
@@ -882,13 +883,14 @@ html[data-theme='dark'] .urgent-days-badge.is-amber { color: #fbbf24; }
   .expiry-urgent-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* Architectural Unified 1px Hairline KPI Strip */
+/* Unified Floating KPI Strip */
 .kpi-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   background: var(--surface-card);
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
   margin-bottom: 16px;
   overflow: hidden;
 }
@@ -1447,10 +1449,11 @@ html[data-theme='dark'] .oq-risk-item {
 .oq-all-ok { font-size: 12.5px; color: #16a34a; padding-top: 6px; }
 .sre-radar-panel {
   background: var(--surface-card);
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 .sre-radar-head {
   display: flex;

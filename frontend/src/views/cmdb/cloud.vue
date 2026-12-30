@@ -5095,26 +5095,27 @@ onUnmounted(() => {
   padding: 0 18px;
 }
 
-/* 统一一体成型 1px 建筑网格分类筛选条（8 格在 1180px+ 单行等分，窄屏自动 4×2） */
+/* 统一 Google Material 3 柔和分类统计条 */
 .stat-strip {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
   background: var(--surface-card);
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 .stat-tile {
   position: relative;
   background: transparent;
   border: none;
   border-right: 1px solid var(--border-subtle);
-  border-top: 2px solid transparent;
+  border-top: 3px solid transparent;
   border-radius: 0;
-  padding: 11px 12px;
+  padding: 12px 13px;
   cursor: pointer;
-  transition: background-color 0.12s ease, border-top-color 0.12s ease;
+  transition: background-color 0.14s ease, border-top-color 0.14s ease;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -5124,18 +5125,18 @@ onUnmounted(() => {
   border-right: none;
 }
 .stat-tile:hover {
-  background: var(--surface-subtle);
+  background: var(--surface-hover);
 }
 .stat-tile.active {
-  background: var(--surface-subtle);
-  border-top-color: var(--ink-primary);
+  background: var(--tonal-blue-soft);
+  border-top-color: var(--accent-link);
 }
 .stat-tile.tile-alert.has-alert {
-  background: rgba(220, 38, 38, 0.035);
+  background: rgba(217, 48, 37, 0.04);
 }
 .stat-tile.tile-alert.active {
-  background: rgba(220, 38, 38, 0.08);
-  border-top-color: #dc2626;
+  background: rgba(217, 48, 37, 0.1);
+  border-top-color: #d93025;
 }
 .tile-top {
   display: flex;

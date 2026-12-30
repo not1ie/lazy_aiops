@@ -296,9 +296,7 @@ onMounted(() => {
   justify-content: center;
   align-items: center;
   padding: 24px 16px;
-  background-color: var(--page-bg);
-  background-image: radial-gradient(var(--border-default) 1px, transparent 1px);
-  background-size: 24px 24px;
+  background: var(--page-bg);
 }
 
 .login-topbar {
@@ -311,31 +309,32 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 11px;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
   background: var(--surface-card);
-  color: var(--el-text-color-secondary);
-  font-size: 12.5px;
+  color: var(--el-text-color-regular);
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  transition: border-color 0.12s ease, color 0.12s ease;
+  box-shadow: var(--shadow-xs);
+  transition: box-shadow 0.16s ease, color 0.14s ease;
 }
 .theme-switch:hover {
-  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
   color: var(--el-text-color-primary);
 }
 
 .login-shell {
-  width: min(388px, calc(100vw - 32px));
+  width: min(410px, calc(100vw - 32px));
 }
 
 .login-panel {
   background: var(--surface-card);
-  border: 1px solid var(--border-default);
-  border-radius: 10px;
-  padding: 32px 28px 28px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 24px;
+  padding: 36px 32px 32px;
   box-shadow: var(--shadow-md);
 }
 
@@ -428,8 +427,8 @@ onMounted(() => {
 
 .login-submit {
   width: 100%;
-  height: 40px;
-  font-size: 13.5px;
+  height: 44px;
+  font-size: 14px;
   font-weight: 500;
 }
 </style>

@@ -107,14 +107,14 @@ const tooltipLines = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-default);
+  background: var(--surface-input);
+  border: none;
   color: var(--el-text-color-regular);
 }
 .sdb-dot {
@@ -122,15 +122,17 @@ const tooltipLines = computed(() => {
   height: 6px;
   border-radius: 50%;
   flex-shrink: 0;
-  background: #71717a;
+  background: #80868b;
 }
-.status-dot-badge.is-success .sdb-dot { background: #16a34a; }
-.status-dot-badge.is-success { color: var(--el-text-color-primary); }
-.status-dot-badge.is-danger .sdb-dot { background: #dc2626; }
-.status-dot-badge.is-danger { border-color: rgba(220, 38, 38, 0.24); color: #dc2626; background: rgba(220, 38, 38, 0.05); }
-.status-dot-badge.is-warning .sdb-dot { background: #d97706; }
-.status-dot-badge.is-warning { border-color: rgba(217, 119, 6, 0.24); color: #b45309; background: rgba(217, 119, 6, 0.05); }
+.status-dot-badge.is-success .sdb-dot { background: #188038; }
+.status-dot-badge.is-success { background: #e6f4ea; color: #137333; }
+.status-dot-badge.is-danger .sdb-dot { background: #d93025; }
+.status-dot-badge.is-danger { color: #c5221f; background: #fce8e6; }
+.status-dot-badge.is-warning .sdb-dot { background: #e37400; }
+.status-dot-badge.is-warning { color: #b06000; background: #fef7e0; }
 .status-dot-badge.is-primary .sdb-dot { background: var(--accent-link); }
-:global(html[data-theme='dark'] .status-dot-badge.is-danger) { color: #f87171; }
-:global(html[data-theme='dark'] .status-dot-badge.is-warning) { color: #fbbf24; }
+.status-dot-badge.is-primary { background: var(--tonal-blue-soft); color: var(--tonal-blue-text); }
+:global(html[data-theme='dark'] .status-dot-badge.is-success) { background: rgba(129, 201, 149, 0.14); color: #81c995; }
+:global(html[data-theme='dark'] .status-dot-badge.is-danger) { background: rgba(242, 139, 130, 0.14); color: #f28b82; }
+:global(html[data-theme='dark'] .status-dot-badge.is-warning) { background: rgba(253, 214, 99, 0.14); color: #fdd663; }
 </style>
