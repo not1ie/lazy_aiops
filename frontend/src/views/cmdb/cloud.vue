@@ -5095,42 +5095,47 @@ onUnmounted(() => {
   padding: 0 18px;
 }
 
-/* 统一响应式分类统计条（8张卡片在 1180px+ 始终单行等分，窄屏自动 4×2，绝不掉孤行） */
+/* 统一一体成型 1px 建筑网格分类筛选条（8 格在 1180px+ 单行等分，窄屏自动 4×2） */
 .stat-strip {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 16px;
-}
-.stat-tile {
   background: var(--surface-card);
   border: 1px solid var(--border-default);
-  box-shadow: var(--shadow-xs);
   border-radius: 8px;
-  padding: 10px 12px;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+.stat-tile {
+  position: relative;
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--border-subtle);
+  border-top: 2px solid transparent;
+  border-radius: 0;
+  padding: 11px 12px;
   cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
+  transition: background-color 0.12s ease, border-top-color 0.12s ease;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   min-width: 0;
 }
+.stat-tile:last-child {
+  border-right: none;
+}
 .stat-tile:hover {
-  border-color: var(--border-strong);
   background: var(--surface-subtle);
 }
 .stat-tile.active {
-  border-color: var(--brand-blue);
-  background: rgba(37, 99, 235, 0.06);
+  background: var(--surface-subtle);
+  border-top-color: var(--ink-primary);
 }
 .stat-tile.tile-alert.has-alert {
-  border-color: rgba(239, 68, 68, 0.35);
-  background: rgba(239, 68, 68, 0.04);
+  background: rgba(220, 38, 38, 0.035);
 }
 .stat-tile.tile-alert.active {
-  border-color: #ef4444;
-  background: rgba(239, 68, 68, 0.1);
-  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.25);
+  background: rgba(220, 38, 38, 0.08);
+  border-top-color: #dc2626;
 }
 .tile-top {
   display: flex;

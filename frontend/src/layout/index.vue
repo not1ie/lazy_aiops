@@ -2,47 +2,108 @@
   <div class="layout-wrapper">
     <!-- Main Central App Window Frame (MANGOS Reference Style) -->
     <el-container class="layout-container" v-loading="loading">
-      <!-- Integrated Left Sidebar -->
-      <el-aside :width="isCollapsed ? '64px' : '220px'" class="aside" :class="{ 'is-collapsed': isCollapsed }">
-        <!-- Brand Header (Linear / Vercel Minimalist Monochrome Mark) -->
-        <div class="logo" @click="router.push('/dashboard')" title="LazyOps 仪表盘">
+      <!-- Integrated Left Sidebar (Linear / Cloudflare Sectioned Control Nav) -->
+      <el-aside :width="isCollapsed ? '60px' : '228px'" class="aside" :class="{ 'is-collapsed': isCollapsed }">
+        <!-- Brand Header -->
+        <div class="logo" @click="router.push('/dashboard')" title="LazyOps 运行总览">
           <div class="brand-mark">
             <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" class="brand-svg">
-              <rect width="28" height="28" rx="7" fill="currentColor" />
+              <rect width="28" height="28" rx="6" fill="currentColor" />
               <path d="M9.5 8.5V18.5H18.5" stroke="var(--brand-mark-fg)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-              <circle cx="17.5" cy="11" r="2.2" fill="#3B82F6" />
+              <circle cx="17.5" cy="11" r="2.2" fill="#0066FF" />
             </svg>
           </div>
-          <transition name="brand-text-fade">
-            <span v-show="!isCollapsed" class="logo-brand-title">LazyOps</span>
-          </transition>
+          <span v-show="!isCollapsed" class="logo-brand-title">LazyOps</span>
         </div>
 
-        <el-menu
-          :default-active="activeMenuIndex"
-          class="sider-menu"
-          :collapse="isCollapsed"
-          :collapse-transition="false"
-          @select="handleSelect"
-          unique-opened
-        >
+        <nav class="nav-scroll" aria-label="主导航">
           <template v-for="menu in menuData" :key="menu.index">
-            <el-sub-menu v-if="menu.children && menu.children.length > 0" :index="menu.index">
-              <template #title>
+            <!-- Top-level single item (Dashboard) -->
+            <template v-if="!menu.children || menu.children.length === 0">
+              <el-tooltip v-if="isCollapsed" :content="menu.title" placement="right">
+                <button
+                  type="button"
+                  class="nav-item is-top"
+                  :class="{ 'is-active': activeMenuIndex === menu.index }"
+                  @click="handleSelect(menu.index)"
+                >
+                  <el-icon v-if="menu.icon"><component :is="menu.icon" /></el-icon>
+                </button>
+              </el-tooltip>
+              <button
+                v-else
+                type="button"
+                class="nav-item is-top"
+                :class="{ 'is-active': activeMenuIndex === menu.index }"
+                @click="handleSelect(menu.index)"
+              >
                 <el-icon v-if="menu.icon"><component :is="menu.icon" /></el-icon>
-                <span>{{ menu.title }}</span>
+                <span class="nav-item-label">{{ menu.title }}</span>
+              </button>
+            </template>
+
+            <!-- Sectioned group -->
+            <div v-else class="nav-group">
+              <el-popover
+                v-if="isCollapsed"
+                placement="right-start"
+                trigger="hover"
+                :width="176"
+                :show-arrow="false"
+                :offset="10"
+                popper-class="nav-collapsed-popover"
+              >
+                <template #reference>
+                  <button
+                    type="button"
+                    class="nav-item is-collapsed-group"
+                    :class="{ 'is-group-active': isGroupActive(menu) }"
+                  >
+                    <el-icon v-if="menu.icon"><component :is="menu.icon" /></el-icon>
+                  </button>
+                </template>
+                <div class="nav-pop-title">{{ menu.title }}</div>
+                <button
+                  v-for="child in menu.children"
+                  :key="child.index"
+                  type="button"
+                  class="nav-pop-item"
+                  :class="{ 'is-active': activeMenuIndex === child.index }"
+                  @click="handleSelect(child.index)"
+                >
+                  {{ child.title }}
+                </button>
+              </el-popover>
+
+              <template v-else>
+                <button
+                  type="button"
+                  class="nav-group-header"
+                  :class="{ 'is-open': isGroupOpen(menu.index), 'is-group-active': isGroupActive(menu) }"
+                  @click="toggleGroup(menu.index)"
+                >
+                  <span class="nav-group-left">
+                    <el-icon v-if="menu.icon" class="nav-group-icon"><component :is="menu.icon" /></el-icon>
+                    <span>{{ menu.title }}</span>
+                  </span>
+                  <el-icon class="nav-group-arrow"><ArrowRight /></el-icon>
+                </button>
+                <div v-show="isGroupOpen(menu.index)" class="nav-group-list">
+                  <button
+                    v-for="child in menu.children"
+                    :key="child.index"
+                    type="button"
+                    class="nav-item is-child"
+                    :class="{ 'is-active': activeMenuIndex === child.index }"
+                    @click="handleSelect(child.index)"
+                  >
+                    <span class="nav-item-label">{{ child.title }}</span>
+                  </button>
+                </div>
               </template>
-              <el-menu-item v-for="child in menu.children" :key="child.index" :index="child.index">
-                <el-icon v-if="child.icon"><component :is="child.icon" /></el-icon>
-                <span>{{ child.title }}</span>
-              </el-menu-item>
-            </el-sub-menu>
-            <el-menu-item v-else :index="menu.index">
-              <el-icon v-if="menu.icon"><component :is="menu.icon" /></el-icon>
-              <template #title>{{ menu.title }}</template>
-            </el-menu-item>
+            </div>
           </template>
-        </el-menu>
+        </nav>
 
         <!-- Bottom Command Palette Trigger -->
         <div class="sidebar-footer">
@@ -166,7 +227,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, reactive } from 'vue'
+import { computed, onMounted, ref, reactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useTheme } from '@/utils/theme'
@@ -342,6 +403,39 @@ const activeMenuIndex = computed(() => {
   return route.path
 })
 
+const openGroups = ref(new Set(['asset']))
+
+const isGroupActive = (menu) => {
+  if (!menu?.children) return false
+  return menu.children.some((c) => c.index === route.path)
+}
+
+const isGroupOpen = (groupKey) => openGroups.value.has(groupKey)
+
+const toggleGroup = (groupKey) => {
+  const next = new Set(openGroups.value)
+  if (next.has(groupKey)) next.delete(groupKey)
+  else next.add(groupKey)
+  openGroups.value = next
+}
+
+watch(
+  () => route.path,
+  (path) => {
+    for (const menu of menuData.value) {
+      if (menu.children && menu.children.some((c) => c.index === path)) {
+        if (!openGroups.value.has(menu.index)) {
+          const next = new Set(openGroups.value)
+          next.add(menu.index)
+          openGroups.value = next
+        }
+        break
+      }
+    }
+  },
+  { immediate: true }
+)
+
 const handleSelect = (index) => {
   router.push(index)
 }
@@ -482,127 +576,176 @@ html[data-theme='dark'] .brand-mark {
   opacity: 0;
 }
 
-/* ── Menu Navigation ── */
-.sider-menu {
+/* ── Sectioned Control Plane Navigation ── */
+.nav-scroll {
   flex: 1;
-  border-right: none;
-  background: transparent;
-  --el-menu-bg-color: transparent;
-  --el-menu-hover-bg-color: var(--surface-subtle);
-  padding: 8px 0;
   overflow-y: auto;
+  overflow-x: hidden;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.sider-menu :deep(.el-menu) {
-  background-color: transparent !important;
+.aside.is-collapsed .nav-scroll {
+  padding: 10px 8px;
+  align-items: center;
 }
 
-.sider-menu :deep(.el-menu--inline) {
-  background-color: transparent !important;
-  padding: 2px 0 !important;
+.nav-group {
+  margin-top: 2px;
 }
 
-.sider-menu :deep(.el-menu-item) {
-  height: 33px !important;
-  line-height: 33px !important;
-  margin: 1px 8px !important;
-  border-radius: 6px !important;
-  color: var(--sidebar-text-muted) !important;
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  transition: background-color 0.12s ease, color 0.12s ease !important;
+.nav-group-header {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.nav-group-header:hover {
+  background: rgba(17, 17, 19, 0.04);
+  color: var(--el-text-color-primary);
+}
+html[data-theme='dark'] .nav-group-header:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+.nav-group-header.is-group-active {
+  color: var(--el-text-color-primary);
+  font-weight: 600;
+}
+.nav-group-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.nav-group-icon {
+  font-size: 14px;
+  opacity: 0.8;
+}
+.nav-group-arrow {
+  font-size: 11px;
+  opacity: 0.55;
+  transition: transform 0.15s ease;
+}
+.nav-group-header.is-open .nav-group-arrow {
+  transform: rotate(90deg);
 }
 
-.sider-menu :deep(.el-menu-item:hover) {
-  color: var(--sidebar-text) !important;
-  background: var(--surface-subtle) !important;
+.nav-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 2px 0 4px 14px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border-default);
 }
 
-/* High-Contrast Monochrome Active Item */
-.sider-menu :deep(.el-menu-item.is-active) {
-  background: rgba(17, 17, 19, 0.07) !important;
-  color: var(--el-text-color-primary) !important;
-  font-weight: 600 !important;
-  border-left: none !important;
-  border-radius: 6px !important;
+.nav-item {
+  position: relative;
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sidebar-text-muted);
+  font-size: 13px;
+  font-weight: 450;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.1s ease, color 0.1s ease;
 }
-html[data-theme='dark'] .sider-menu :deep(.el-menu-item.is-active) {
-  background: rgba(255, 255, 255, 0.09) !important;
-  color: #ffffff !important;
+.nav-item:hover {
+  background: rgba(17, 17, 19, 0.045);
+  color: var(--el-text-color-primary);
+}
+html[data-theme='dark'] .nav-item:hover {
+  background: rgba(255, 255, 255, 0.055);
+}
+.nav-item.is-top {
+  height: 32px;
+  margin-bottom: 4px;
+  font-weight: 500;
+}
+.nav-item.is-active {
+  background: var(--surface-card);
+  color: var(--el-text-color-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px var(--border-default);
+}
+html[data-theme='dark'] .nav-item.is-active {
+  background: #1a1a20;
+  color: #ffffff;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.nav-item-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.sider-menu :deep(.el-sub-menu__title) {
-  height: 34px !important;
-  line-height: 34px !important;
-  margin: 2px 8px 1px !important;
-  border-radius: 6px !important;
-  color: var(--sidebar-text-muted) !important;
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  transition: background-color 0.12s ease, color 0.12s ease !important;
+.aside.is-collapsed .nav-item.is-top,
+.aside.is-collapsed .nav-item.is-collapsed-group {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  justify-content: center;
+  margin-bottom: 2px;
+}
+.aside.is-collapsed .nav-item.is-group-active {
+  background: var(--surface-card);
+  color: var(--el-text-color-primary);
+  box-shadow: 0 0 0 1px var(--border-default);
+}
+html[data-theme='dark'] .aside.is-collapsed .nav-item.is-group-active {
+  background: #1a1a20;
+  color: #ffffff;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 
-.sider-menu :deep(.el-sub-menu__title:hover) {
-  color: var(--sidebar-text) !important;
-  background: var(--surface-subtle) !important;
+.nav-pop-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--el-text-color-secondary);
+  padding: 4px 8px 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: 4px;
 }
-
-.sider-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
-  color: var(--el-text-color-primary) !important;
-  font-weight: 600 !important;
+.nav-pop-item {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--el-text-color-regular);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  display: block;
 }
-
-.sider-menu :deep(.el-icon) {
-  font-size: 15px !important;
-  margin-right: 9px !important;
+.nav-pop-item:hover {
+  background: var(--surface-subtle);
+  color: var(--el-text-color-primary);
 }
-
-/* Collapsed sidebar icon alignment */
-.aside.is-collapsed .sider-menu {
-  width: 100% !important;
-  scrollbar-width: none;
-}
-.aside.is-collapsed .sider-menu::-webkit-scrollbar {
-  width: 0;
-  height: 0;
-}
-.aside.is-collapsed .sider-menu.el-menu--collapse,
-.aside.is-collapsed .sider-menu :deep(.el-menu--collapse) {
-  width: 100% !important;
-}
-.aside.is-collapsed .sider-menu :deep(.el-menu-item),
-.aside.is-collapsed .sider-menu :deep(.el-sub-menu__title) {
-  width: 40px !important;
-  height: 36px !important;
-  margin: 3px auto !important;
-  padding: 0 !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  border-radius: 7px !important;
-}
-.aside.is-collapsed .sider-menu :deep(.el-menu-tooltip__trigger) {
-  width: 100% !important;
-  height: 100% !important;
-  padding: 0 !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  position: static !important;
-}
-.aside.is-collapsed .sider-menu :deep(.el-menu-item.is-active),
-.aside.is-collapsed .sider-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
-  background: var(--el-color-primary-light-9) !important;
-  color: var(--brand-blue) !important;
-}
-.aside.is-collapsed .sider-menu :deep(.el-icon) {
-  margin-right: 0 !important;
-  margin-left: 0 !important;
-}
-.aside.is-collapsed .sider-menu :deep(.el-sub-menu__icon-arrow) {
-  display: none !important;
+.nav-pop-item.is-active {
+  background: var(--surface-subtle);
+  color: var(--el-text-color-primary);
+  font-weight: 600;
 }
 
 /* Sidebar Footer Subtle Command Trigger */

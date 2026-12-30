@@ -9,9 +9,15 @@
         <div v-for="(line, idx) in tooltipLines" :key="idx">{{ line }}</div>
       </div>
     </template>
-    <el-tag :type="type" :size="size" :effect="effect">{{ text || '-' }}</el-tag>
+    <span class="status-dot-badge" :class="`is-${type || 'info'}`">
+      <span class="sdb-dot"></span>
+      <span>{{ text || '-' }}</span>
+    </span>
   </el-tooltip>
-  <el-tag v-else :type="type" :size="size" :effect="effect">{{ text || '-' }}</el-tag>
+  <span v-else class="status-dot-badge" :class="`is-${type || 'info'}`">
+    <span class="sdb-dot"></span>
+    <span>{{ text || '-' }}</span>
+  </span>
 </template>
 
 <script setup>
@@ -97,4 +103,34 @@ const tooltipLines = computed(() => {
   line-height: 1.5;
   max-width: 380px;
 }
+.status-dot-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-default);
+  color: var(--el-text-color-regular);
+}
+.sdb-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #71717a;
+}
+.status-dot-badge.is-success .sdb-dot { background: #16a34a; }
+.status-dot-badge.is-success { color: var(--el-text-color-primary); }
+.status-dot-badge.is-danger .sdb-dot { background: #dc2626; }
+.status-dot-badge.is-danger { border-color: rgba(220, 38, 38, 0.24); color: #dc2626; background: rgba(220, 38, 38, 0.05); }
+.status-dot-badge.is-warning .sdb-dot { background: #d97706; }
+.status-dot-badge.is-warning { border-color: rgba(217, 119, 6, 0.24); color: #b45309; background: rgba(217, 119, 6, 0.05); }
+.status-dot-badge.is-primary .sdb-dot { background: var(--accent-link); }
+:global(html[data-theme='dark'] .status-dot-badge.is-danger) { color: #f87171; }
+:global(html[data-theme='dark'] .status-dot-badge.is-warning) { color: #fbbf24; }
 </style>

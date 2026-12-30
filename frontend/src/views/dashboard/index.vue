@@ -25,8 +25,8 @@
       style="border-radius: 12px; margin-bottom: 16px;"
     />
 
-    <!-- 今日 SRE 统一风险待办雷达 -->
-    <div v-if="sreRadar.items && sreRadar.items.length > 0" class="apple-card sre-radar-strip">
+    <!-- 今日 SRE 巡检待办（一体成型 1px 网格条） -->
+    <div v-if="sreRadar.items && sreRadar.items.length > 0" class="sre-radar-panel">
       <div class="sre-radar-head">
         <span class="sre-radar-title">今日 SRE 巡检待办</span>
         <span class="sre-radar-sub">{{ sreRadar.total_risks > 0 ? `共 ${sreRadar.total_risks} 项待关注` : '全站核心指标健康' }}</span>
@@ -1445,22 +1445,26 @@ html[data-theme='dark'] .oq-risk-item {
 .oq-risk-name { font-weight: 600; }
 .oq-risk-reason { font-family: var(--font-mono); font-size: 11.5px; }
 .oq-all-ok { font-size: 12.5px; color: #16a34a; padding-top: 6px; }
-.sre-radar-strip {
-  padding: 14px 18px;
-  margin-bottom: 16px;
+.sre-radar-panel {
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  overflow: hidden;
+  margin-bottom: 14px;
 }
 .sre-radar-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-subtle);
 }
-.sre-radar-title { font-size: 13.5px; font-weight: 600; color: var(--el-text-color-primary); }
+.sre-radar-title { font-size: 12.5px; font-weight: 600; color: var(--el-text-color-primary); }
 .sre-radar-sub { font-size: 12px; color: var(--el-text-color-secondary); }
 .sre-radar-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 8px;
 }
 @media (max-width: 1180px) {
   .sre-radar-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -1469,27 +1473,26 @@ html[data-theme='dark'] .oq-risk-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 9px 12px;
-  border-radius: 7px;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-subtle);
+  padding: 11px 14px;
+  background: transparent;
+  border-right: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
   cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
+  transition: background-color 0.12s ease;
 }
+.sre-radar-tile:nth-child(6n) { border-right: none; }
 .sre-radar-tile:hover {
-  border-color: var(--border-strong);
-  background: var(--surface-card);
+  background: var(--surface-subtle);
 }
 .sre-radar-tile.has-risk {
-  background: rgba(220, 38, 38, 0.06);
-  border-color: rgba(220, 38, 38, 0.22);
+  background: rgba(220, 38, 38, 0.035);
 }
 .sre-tile-label { font-size: 12px; color: var(--el-text-color-regular); }
 .sre-tile-val { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .sre-tile-val.text-danger { color: #dc2626; }
-.sre-tile-val.text-ok { color: #16a34a; }
+.sre-tile-val.text-ok { color: var(--el-text-color-secondary); }
 html[data-theme='dark'] .sre-tile-val.text-danger { color: #f87171; }
-html[data-theme='dark'] .sre-tile-val.text-ok { color: #4ade80; }
+html[data-theme='dark'] .sre-tile-val.text-ok { color: var(--el-text-color-secondary); }
 @media (max-width: 960px) {
   .ops-quick-grid { grid-template-columns: 1fr; }
 }
