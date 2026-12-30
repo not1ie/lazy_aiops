@@ -1,35 +1,32 @@
 <template>
   <el-card class="host-page-card">
     <template #header>
-      <div class="flex justify-between items-center header-wrap">
-        <span class="font-bold">CMDB 主机管理</span>
-        <div class="header-actions">
+      <div class="host-page-header">
+        <div class="host-header-left">
+          <div class="host-title">主机管理</div>
+          <div class="host-subtitle">SSH 免密纳管、实时监控、服务控制与一键传包发版</div>
+        </div>
+        <div class="host-header-actions">
           <el-button type="primary" icon="Plus" @click="handleAdd">添加主机</el-button>
-          <el-button type="primary" plain icon="VideoPlay" :disabled="selectedRows.length === 0" @click="openBatchExec">
-            批量执行 ({{ selectedRows.length }})
-          </el-button>
-          <el-button type="success" plain icon="Promotion" :loading="syncingStatus" @click="syncStatuses()">巡检状态</el-button>
-          <el-button type="warning" plain icon="Lock" :loading="secAuditLoading" @click="runSecurityAudit">安全体检</el-button>
-          <el-button plain icon="DocumentCopy" @click="openConfigDiffDialog">配置比对</el-button>
-          <el-button icon="Upload" @click="openImport">批量导入</el-button>
+          <el-button plain icon="Promotion" :loading="syncingStatus" @click="syncStatuses()">巡检状态</el-button>
           <el-dropdown trigger="click">
-            <el-button>
-              更多操作<span v-if="selectedRows.length"> ({{ selectedRows.length }})</span>
+            <el-button plain>
+              运维工具箱
               <el-icon class="el-icon--right"><ArrowDown /></el-icon>
             </el-button>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item :disabled="selectedRows.length !== 1" @click="openConnectionEditor">编辑连接信息</el-dropdown-item>
-                <el-dropdown-item @click="openGroupManager">分组维护</el-dropdown-item>
-                <el-dropdown-item @click="exportCSV">导出 CSV</el-dropdown-item>
-                <el-dropdown-item divided :disabled="selectedRows.length === 0" @click="openBatchStatus">批量修改状态 ({{ selectedRows.length }})</el-dropdown-item>
-                <el-dropdown-item :disabled="selectedRows.length === 0" @click="openBatchGroup">批量分配分组 ({{ selectedRows.length }})</el-dropdown-item>
-                <el-dropdown-item :disabled="selectedRows.length === 0" @click="openBatchExec">批量执行命令 ({{ selectedRows.length }})</el-dropdown-item>
-                <el-dropdown-item divided :disabled="selectedRows.length === 0" @click="handleBatchDelete">批量删除 ({{ selectedRows.length }})</el-dropdown-item>
+                <el-dropdown-item @click="runSecurityAudit">安全基线体检</el-dropdown-item>
+                <el-dropdown-item @click="openConfigDiffDialog">双机配置比对 (Diff)</el-dropdown-item>
+                <el-dropdown-item divided @click="openImport">批量导入主机</el-dropdown-item>
+                <el-dropdown-item @click="exportCSV">导出资产 CSV</el-dropdown-item>
+                <el-dropdown-item @click="openGroupManager">资产分组维护</el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
-          <el-button icon="Refresh" @click="fetchData">刷新</el-button>
+          <el-tooltip content="刷新主机列表" placement="top">
+            <el-button circle icon="Refresh" @click="fetchData" />
+          </el-tooltip>
         </div>
       </div>
     </template>
@@ -91,69 +88,81 @@
       </div>
 
       <div class="host-main">
-        <div class="mb-4">
-          <div class="flex gap-2 items-center filters-row">
-            <el-input
-              v-model="searchKeyword"
-              placeholder="搜索主机名或IP"
-              class="w-64"
-              clearable
-              @clear="fetchData"
-              @keyup.enter="fetchData"
-            >
-              <template #append>
-                <el-button icon="Search" @click="fetchData" />
-              </template>
-            </el-input>
-            <el-select v-model="activeGroupId" placeholder="分组" clearable class="w-64" @change="onGroupSelectChange">
-              <el-option label="全部主机" value="" />
-              <el-option label="未分组" :value="UNGROUPED_GROUP_ID" />
-              <el-option v-for="g in groups" :key="g.id" :label="g.name" :value="g.id" />
-            </el-select>
-            <div class="status-filter-group flex items-center gap-2">
-              <el-tag
-                :type="statusFilter === 'all' ? 'primary' : 'info'"
-                :effect="statusFilter === 'all' ? 'dark' : 'plain'"
-                style="cursor: pointer; user-select: none; transition: all 0.2s;"
+        <!-- 紧凑筛选栏（Apple 分段状态切换 + 搜索 + 列设置） -->
+        <div class="host-toolbar">
+          <div class="host-toolbar-left">
+            <div class="apple-segmented">
+              <button
+                type="button"
+                class="seg-item"
+                :class="{ active: statusFilter === 'all' }"
                 @click="toggleStatusFilter('all')"
               >
-                总计 {{ totalCount }}
-              </el-tag>
-              <el-tag
-                type="success"
-                :effect="statusFilter === 'online' ? 'dark' : 'plain'"
-                style="cursor: pointer; user-select: none; transition: all 0.2s;"
+                全部 <span class="seg-num">{{ totalCount }}</span>
+              </button>
+              <button
+                type="button"
+                class="seg-item"
+                :class="{ active: statusFilter === 'online' }"
                 @click="toggleStatusFilter('online')"
               >
-                在线 {{ onlineCount }}
-              </el-tag>
-              <el-tag
-                type="warning"
-                :effect="statusFilter === 'offline' ? 'dark' : 'plain'"
-                style="cursor: pointer; user-select: none; transition: all 0.2s;"
+                <span class="seg-dot is-ok"></span>在线 <span class="seg-num">{{ onlineCount }}</span>
+              </button>
+              <button
+                type="button"
+                class="seg-item"
+                :class="{ active: statusFilter === 'offline' }"
                 @click="toggleStatusFilter('offline')"
               >
-                离线 {{ offlineCount }}
-              </el-tag>
+                <span class="seg-dot is-off"></span>离线 <span class="seg-num">{{ offlineCount }}</span>
+              </button>
             </div>
-            
-            <el-popover placement="bottom" title="列显示设置" :width="200" trigger="click">
-              <template #reference>
-                <el-button icon="Setting" style="margin-left: auto" circle />
-              </template>
-              <div class="column-setting-list" style="display: flex; flex-direction: column; gap: 8px;">
-                <el-checkbox v-model="showColumns.ip">IP地址</el-checkbox>
-                <el-checkbox v-model="showColumns.provider">云厂商</el-checkbox>
-                <el-checkbox v-model="showColumns.os">操作系统</el-checkbox>
-                <el-checkbox v-model="showColumns.cpu">CPU使用率</el-checkbox>
-                <el-checkbox v-model="showColumns.memory">内存使用率</el-checkbox>
-                <el-checkbox v-model="showColumns.disk">磁盘使用率</el-checkbox>
-                <el-checkbox v-model="showColumns.status">监控状态</el-checkbox>
-                <el-checkbox v-model="showColumns.desc">备注</el-checkbox>
-              </div>
-            </el-popover>
+            <el-input
+              v-model="searchKeyword"
+              placeholder="搜索主机名 / IP / 备注..."
+              prefix-icon="Search"
+              clearable
+              class="host-search-input"
+              @clear="fetchData"
+              @keyup.enter="fetchData"
+            />
           </div>
+
+          <el-popover placement="bottom-end" title="自定义显示列" :width="200" trigger="click">
+            <template #reference>
+              <el-tooltip content="自定义显示列" placement="top">
+                <el-button icon="Setting" circle />
+              </el-tooltip>
+            </template>
+            <div class="column-setting-list" style="display: flex; flex-direction: column; gap: 8px;">
+              <el-checkbox v-model="showColumns.ip">IP地址</el-checkbox>
+              <el-checkbox v-model="showColumns.provider">云厂商</el-checkbox>
+              <el-checkbox v-model="showColumns.os">操作系统</el-checkbox>
+              <el-checkbox v-model="showColumns.cpu">CPU使用率</el-checkbox>
+              <el-checkbox v-model="showColumns.memory">内存使用率</el-checkbox>
+              <el-checkbox v-model="showColumns.disk">磁盘使用率</el-checkbox>
+              <el-checkbox v-model="showColumns.status">监控状态</el-checkbox>
+              <el-checkbox v-model="showColumns.desc">备注</el-checkbox>
+            </div>
+          </el-popover>
         </div>
+
+        <!-- 上下文批量操作条（仅勾选主机时平滑浮现，零视觉噪音） -->
+        <transition name="el-fade-in-linear">
+          <div v-if="selectedRows.length > 0" class="contextual-bulk-bar">
+            <div class="bulk-bar-left">
+              <span class="bulk-count">已选 <strong>{{ selectedRows.length }}</strong> 台主机</span>
+            </div>
+            <div class="bulk-bar-actions">
+              <el-button size="small" type="primary" icon="VideoPlay" @click="openBatchExec">批量执行 / 分发</el-button>
+              <el-button size="small" plain @click="openBatchGroup">分配分组</el-button>
+              <el-button size="small" plain @click="openBatchStatus">改状态</el-button>
+              <el-button v-if="selectedRows.length === 1" size="small" plain @click="openConnectionEditor">连接设置</el-button>
+              <el-button v-if="selectedRows.length === 2" size="small" plain @click="openConfigDiffDialog">配置比对</el-button>
+              <el-button size="small" type="danger" plain @click="handleBatchDelete">批量删除</el-button>
+            </div>
+          </div>
+        </transition>
 
         <div class="table-scroll">
           <el-table
@@ -165,10 +174,10 @@
             @selection-change="selectedRows = $event"
           >
             <el-table-column type="selection" width="42" />
-            <el-table-column prop="name" label="主机名" min-width="140" show-overflow-tooltip>
+            <el-table-column prop="name" label="主机名" min-width="150" show-overflow-tooltip>
               <template #default="{ row }">
-                <div class="flex items-center gap-2">
-                  <el-icon class="text-gray-500 text-lg"><Monitor /></el-icon>
+                <div class="host-name-link" title="点击查看主机详情" @click="openDetail(row)">
+                  <el-icon class="host-name-icon"><Monitor /></el-icon>
                   <span class="font-bold">{{ row.name }}</span>
                 </div>
               </template>
@@ -249,32 +258,29 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="320" fixed="right" align="center" class-name="fixed-op-col">
+            <el-table-column label="操作" width="218" fixed="right" align="center" class-name="fixed-op-col">
               <template #default="{ row }">
                 <div class="op-row">
-                  <el-button link size="small" type="primary" @click="openWebTerminal(row)">终端</el-button>
-                  <el-button link size="small" type="primary" @click="openHostOps(row, 'systemd')">服务</el-button>
-                  <el-button link size="small" type="success" @click="openHostOps(row, 'deploy')">发包</el-button>
-                  <el-button link size="small" @click="openHostLogs(row)">日志</el-button>
-                  <el-button link size="small" type="warning" @click="openDiagnose(row)">诊断</el-button>
+                  <button type="button" class="host-op-btn is-primary" @click="openWebTerminal(row)">终端</button>
+                  <button type="button" class="host-op-btn" @click="openHostOps(row, 'systemd')">运维</button>
+                  <button type="button" class="host-op-btn" @click="openHostLogs(row)">日志</button>
                   <el-dropdown trigger="click" @command="(command) => handleRowCommand(row, command)">
-                    <el-button link size="small">
-                      更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
-                    </el-button>
+                    <button type="button" class="host-op-btn is-more">
+                      更多<el-icon style="margin-left: 2px; font-size: 11px;"><ArrowDown /></el-icon>
+                    </button>
                     <template #dropdown>
                       <el-dropdown-menu>
-                        <el-dropdown-item command="detail">主机详情</el-dropdown-item>
-                        <el-dropdown-item command="edit">编辑主机</el-dropdown-item>
-                        <el-dropdown-item command="systemd">Systemd 服务管理</el-dropdown-item>
-                        <el-dropdown-item command="deploy">上传 JAR/WAR/前端包</el-dropdown-item>
-                        <el-dropdown-item command="terminal">Web 终端</el-dropdown-item>
-                        <el-dropdown-item command="logs">实时日志</el-dropdown-item>
+                        <el-dropdown-item command="deploy">传包发版 (JAR / WAR / 前端)</el-dropdown-item>
+                        <el-dropdown-item command="diagnose">SRE 深度诊断与磁盘清理</el-dropdown-item>
                         <el-dropdown-item command="test">连通性检测</el-dropdown-item>
-                        <el-dropdown-item command="diagnose">SRE 深度诊断</el-dropdown-item>
-                        <el-dropdown-item command="process">进程</el-dropdown-item>
-                        <el-dropdown-item command="tcp">TCP</el-dropdown-item>
-                        <el-dropdown-item command="monitor">监控</el-dropdown-item>
-                        <el-dropdown-item command="delete" divided>删除</el-dropdown-item>
+                        <el-dropdown-item divided command="detail">主机详情</el-dropdown-item>
+                        <el-dropdown-item command="edit">编辑主机</el-dropdown-item>
+                        <el-dropdown-item command="process">实时进程</el-dropdown-item>
+                        <el-dropdown-item command="tcp">TCP 连接</el-dropdown-item>
+                        <el-dropdown-item command="monitor">监控图表</el-dropdown-item>
+                        <el-dropdown-item divided command="delete">
+                          <span style="color: #ff3b30;">删除主机</span>
+                        </el-dropdown-item>
                       </el-dropdown-menu>
                     </template>
                   </el-dropdown>
@@ -3592,5 +3598,178 @@ const saveDescription = async (row) => {
 }
 .stderr-text {
   color: #f87171;
+}
+
+/* 大厂极简 Header / Segmented Control / 上下文批量条 / 行内轻操作 */
+.host-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.host-header-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.host-title {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--el-text-color-primary);
+}
+.host-subtitle {
+  font-size: 12.5px;
+  color: var(--el-text-color-secondary);
+}
+.host-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.host-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.host-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+.host-search-input {
+  width: 260px;
+  max-width: 100%;
+}
+.apple-segmented {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
+  gap: 2px;
+}
+.seg-item {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 5px 11px;
+  border-radius: 7px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+.seg-item:hover {
+  color: var(--el-text-color-primary);
+}
+.seg-item.active {
+  background: var(--el-bg-color);
+  color: var(--el-text-color-primary);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+.seg-num {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.78;
+}
+.seg-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.seg-dot.is-ok { background: #34c759; }
+.seg-dot.is-off { background: #ff9500; }
+
+.contextual-bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 9px 14px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: rgba(0, 113, 227, 0.07);
+  border: 1px solid rgba(0, 113, 227, 0.22);
+}
+.bulk-count {
+  font-size: 13px;
+  color: var(--el-color-primary);
+}
+.bulk-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.host-name-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  color: var(--el-text-color-primary);
+  transition: color 0.15s ease;
+}
+.host-name-link:hover {
+  color: var(--el-color-primary);
+}
+.host-name-icon {
+  color: var(--el-text-color-secondary);
+  font-size: 15px;
+}
+.op-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+.host-op-btn {
+  appearance: none;
+  border: 1px solid var(--el-border-color-lighter);
+  background: var(--el-bg-color);
+  color: var(--el-text-color-regular);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+.host-op-btn:hover {
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+  background: rgba(0, 113, 227, 0.05);
+}
+.host-op-btn.is-primary {
+  background: rgba(0, 113, 227, 0.1);
+  border-color: rgba(0, 113, 227, 0.24);
+  color: var(--el-color-primary);
+}
+.host-op-btn.is-more {
+  background: transparent;
+  border-color: transparent;
+  color: var(--el-text-color-secondary);
+  padding: 3px 6px;
+}
+.host-op-btn.is-more:hover {
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-primary);
 }
 </style>
