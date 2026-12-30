@@ -1324,6 +1324,15 @@
             >
               查看服务器日志
             </el-button>
+            <el-button
+              v-if="(detailResource.category || detailResource.type) === 'ecs'"
+              size="small"
+              type="warning"
+              plain
+              @click="openECSHostOps(detailResource, 'systemd')"
+            >
+              服务管理 / 传包发版
+            </el-button>
             <el-button v-if="(detailResource.category || detailResource.type) === 'ecs'" size="small" type="primary" plain @click="copyQuickConn(detailResource, 'ssh')">
               复制 SSH 命令
             </el-button>
@@ -1618,6 +1627,13 @@
     <WebTerminalDrawer
       v-model="terminalDrawerVisible"
       :host-info="activeTerminalHost"
+    />
+
+    <!-- 云主机 Systemd 服务可视化 & 传包发版抽屉 -->
+    <HostOpsDrawer
+      v-model="ecsHostOpsVisible"
+      :host="ecsHostOpsTarget"
+      :initial-tab="ecsHostOpsTab"
     />
 
     <!-- ECS 服务器实时日志查看抽屉 -->
@@ -2278,6 +2294,7 @@ import axios from 'axios'
 import * as echarts from 'echarts'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import WebTerminalDrawer from '@/components/common/WebTerminalDrawer.vue'
+import HostOpsDrawer from '@/components/common/HostOpsDrawer.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -4270,6 +4287,22 @@ const openCloudWebSSH = (resource) => {
     os: host.os || resource.os_or_engine || ''
   }
   terminalDrawerVisible.value = true
+}
+
+const ecsHostOpsVisible = ref(false)
+const ecsHostOpsTarget = ref(null)
+const ecsHostOpsTab = ref('systemd')
+
+const openECSHostOps = (resource, tab = 'systemd') => {
+  const host = findAdoptedHost(resource)
+  if (!host) {
+    ElMessage.warning('该 ECS 尚未纳管到主机管理，请先一键纳管以建立免密 SSH 连接')
+    openAdoptDialog([resource])
+    return
+  }
+  ecsHostOpsTarget.value = host
+  ecsHostOpsTab.value = tab
+  ecsHostOpsVisible.value = true
 }
 
 // ECS 服务器实时日志查看状态与逻辑

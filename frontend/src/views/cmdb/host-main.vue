@@ -248,20 +248,24 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="268" fixed="right" align="center" class-name="fixed-op-col">
+            <el-table-column label="操作" width="320" fixed="right" align="center" class-name="fixed-op-col">
               <template #default="{ row }">
                 <div class="op-row">
                   <el-button link size="small" type="primary" @click="openWebTerminal(row)">终端</el-button>
-                  <el-button link size="small" type="success" @click="openHostLogs(row)">日志</el-button>
+                  <el-button link size="small" type="primary" @click="openHostOps(row, 'systemd')">服务</el-button>
+                  <el-button link size="small" type="success" @click="openHostOps(row, 'deploy')">发包</el-button>
+                  <el-button link size="small" @click="openHostLogs(row)">日志</el-button>
                   <el-button link size="small" type="warning" @click="openDiagnose(row)">诊断</el-button>
-                  <el-button link size="small" @click="openDetail(row)">详情</el-button>
-                  <el-button link size="small" type="primary" @click="handleEdit(row)">编辑</el-button>
                   <el-dropdown trigger="click" @command="(command) => handleRowCommand(row, command)">
                     <el-button link size="small">
                       更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
                     </el-button>
                     <template #dropdown>
                       <el-dropdown-menu>
+                        <el-dropdown-item command="detail">主机详情</el-dropdown-item>
+                        <el-dropdown-item command="edit">编辑主机</el-dropdown-item>
+                        <el-dropdown-item command="systemd">Systemd 服务管理</el-dropdown-item>
+                        <el-dropdown-item command="deploy">上传 JAR/WAR/前端包</el-dropdown-item>
                         <el-dropdown-item command="terminal">Web 终端</el-dropdown-item>
                         <el-dropdown-item command="logs">实时日志</el-dropdown-item>
                         <el-dropdown-item command="test">连通性检测</el-dropdown-item>
@@ -821,6 +825,13 @@
       :host-info="activeTerminalHost"
     />
 
+    <!-- 主机 Systemd 服务可视化管理 & 传包发版 (JAR/WAR/前端) 抽屉 -->
+    <HostOpsDrawer
+      v-model="hostOpsDrawerVisible"
+      :host="hostOpsTarget"
+      :initial-tab="hostOpsTab"
+    />
+
     <!-- 1 秒 SRE 排障诊断抽屉 -->
     <el-drawer
       v-model="sreDrawerVisible"
@@ -1033,6 +1044,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import * as echarts from 'echarts'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import WebTerminalDrawer from '@/components/common/WebTerminalDrawer.vue'
+import HostOpsDrawer from '@/components/common/HostOpsDrawer.vue'
 import { cmdbHostStatusMeta } from '@/utils/status'
 import { useHostsStore } from '@/store/hosts'
 
@@ -1042,6 +1054,15 @@ const hostsStore = useHostsStore()
 
 const terminalDrawerVisible = ref(false)
 const activeTerminalHost = ref(null)
+const hostOpsDrawerVisible = ref(false)
+const hostOpsTarget = ref(null)
+const hostOpsTab = ref('systemd')
+
+const openHostOps = (row, tab = 'systemd') => {
+  hostOpsTarget.value = row
+  hostOpsTab.value = tab
+  hostOpsDrawerVisible.value = true
+}
 
 // 主机实时日志抽屉状态
 const hostLogDrawerVisible = ref(false)
@@ -2508,6 +2529,22 @@ const runHostQuickClean = async (action) => {
 }
 
 const handleRowCommand = (row, command) => {
+  if (command === 'detail') {
+    openDetail(row)
+    return
+  }
+  if (command === 'edit') {
+    handleEdit(row)
+    return
+  }
+  if (command === 'systemd') {
+    openHostOps(row, 'systemd')
+    return
+  }
+  if (command === 'deploy') {
+    openHostOps(row, 'deploy')
+    return
+  }
   if (command === 'logs') {
     openHostLogs(row)
     return
