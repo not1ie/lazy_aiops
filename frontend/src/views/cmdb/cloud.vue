@@ -5103,30 +5103,25 @@ onUnmounted(() => {
   margin-bottom: 16px;
 }
 .stat-tile {
-  background: var(--glass-bg, #ffffff);
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 2px 8px rgba(15, 23, 42, 0.03);
-  border-radius: 16px;
-  padding: 11px 13px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-xs);
+  border-radius: 8px;
+  padding: 10px 12px;
   cursor: pointer;
-  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s ease, border-color 0.2s ease, background-color 0.2s ease;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   min-width: 0;
 }
 .stat-tile:hover {
-  border-color: rgba(10, 122, 255, 0.42);
-  transform: translateY(-2px);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 8px 20px rgba(10, 122, 255, 0.1);
-}
-.stat-tile:active {
-  transform: scale(0.965);
+  border-color: var(--border-strong);
+  background: var(--surface-subtle);
 }
 .stat-tile.active {
-  border-color: #0a7aff;
-  background: linear-gradient(135deg, rgba(10, 122, 255, 0.09) 0%, rgba(79, 70, 229, 0.05) 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 4px 14px rgba(10, 122, 255, 0.14);
+  border-color: var(--brand-blue);
+  background: rgba(37, 99, 235, 0.06);
 }
 .stat-tile.tile-alert.has-alert {
   border-color: rgba(239, 68, 68, 0.35);
@@ -5520,7 +5515,7 @@ onUnmounted(() => {
 .detail-hero-name { font-size: 17px; font-weight: 700; color: var(--el-text-color-primary); word-break: break-word; }
 .detail-hero-id { font-size: 12px; color: var(--el-text-color-secondary); font-family: var(--font-mono); margin-top: 2px; }
 .detail-quick-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.detail-section { padding: 14px; border-radius: 16px; background: var(--glass-bg, rgba(255, 255, 255, 0.65)); border: 1px solid var(--glass-hairline, rgba(15, 23, 42, 0.08)); }
+.detail-section { padding: 14px; border-radius: 8px; background: var(--surface-subtle); border: 1px solid var(--border-default); }
 .detail-section-title { font-size: 13px; font-weight: 700; color: var(--el-text-color-primary); margin-bottom: 10px; }
 .renew-btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
 
