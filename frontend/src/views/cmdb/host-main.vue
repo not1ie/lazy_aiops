@@ -3739,30 +3739,31 @@ const saveDescription = async (row) => {
 }
 .host-op-btn {
   appearance: none;
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-subtle);
-  color: var(--el-text-color-regular);
+  border: 1px solid var(--border-default);
+  background: var(--surface-card);
+  color: var(--el-text-color-primary);
   font-size: 12px;
   font-weight: 500;
-  padding: 4px 11px;
-  border-radius: 999px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.06);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   white-space: nowrap;
-  transition: background-color 0.14s ease, color 0.14s ease;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 .host-op-btn:hover {
-  color: var(--el-text-color-primary);
-  background: var(--surface-hover);
+  background: var(--surface-subtle);
 }
 .host-op-btn.is-primary {
-  background: var(--tonal-blue-soft);
+  background: rgba(0, 122, 255, 0.1);
   border-color: transparent;
-  color: var(--tonal-blue-text);
+  box-shadow: none;
+  color: var(--apple-blue);
 }
 .host-op-btn.is-primary:hover {
-  background: var(--tonal-blue-bg);
+  background: rgba(0, 122, 255, 0.17);
 }
 .host-op-btn.is-more {
   background: transparent;

@@ -1,155 +1,156 @@
 /* ═══════════════════════════════════════════════════════════════════
-   LazyOps — Google Material 3 × Apple Human Interface Design System
-   Warm-cool mist canvas (#f0f4f9), pure white floating surfaces,
-   tonal blue selection pills (#d3e3fd / #0b57d0), soft natural
-   elevation, zero harsh borders, zero gimmick glow or sheen.
+   LazyOps — Native Apple macOS Sequoia Design System (HIG)
+   Authentic macOS Source List, Unified translucent toolbar, tactile
+   push buttons, inset grouped cards, Apple System Blue (#007aff),
+   and true macOS Dark Mode (#1c1c1e / #2c2c2e).
    ═══════════════════════════════════════════════════════════════════ */
 
 :root {
   color-scheme: light;
 
-  /* Google / Apple Harmonized Blue & Tonal Palette */
-  --ink-primary: #1a73e8;
-  --ink-primary-hover: #1557b0;
+  /* Apple macOS System Colors */
+  --ink-primary: #007aff;
+  --ink-primary-hover: #0066d6;
   --ink-on-primary: #ffffff;
 
-  --accent-link: #1a73e8;
-  --accent-link-hover: #1557b0;
-  --tonal-blue-bg: #d3e3fd;
-  --tonal-blue-soft: #e8f0fe;
-  --tonal-blue-text: #0b57d0;
+  --accent-link: #007aff;
+  --accent-link-hover: #0062cc;
+  --tonal-blue-bg: rgba(0, 122, 255, 0.14);
+  --tonal-blue-soft: rgba(0, 122, 255, 0.08);
+  --tonal-blue-text: #007aff;
 
-  --apple-blue: #1a73e8;
-  --brand-blue: #1a73e8;
-  --brand-royal: #1557b0;
-  --brand-indigo: #4f46e5;
-  --brand-cyan: #0077b6;
-  --brand-emerald: #188038;
-  --brand-amber: #b06000;
-  --brand-rose: #d93025;
+  --apple-blue: #007aff;
+  --brand-blue: #007aff;
+  --brand-royal: #0066d6;
+  --brand-indigo: #5856d6;
+  --brand-cyan: #32ade6;
+  --brand-emerald: #34c759;
+  --brand-amber: #ff9500;
+  --brand-rose: #ff3b30;
 
-  --el-color-primary: #1a73e8;
-  --el-color-primary-light-3: #669df6;
-  --el-color-primary-light-5: #aecbfa;
-  --el-color-primary-light-7: #d2e3fc;
-  --el-color-primary-light-9: #e8f0fe;
-  --el-color-primary-dark-2: #1557b0;
+  --el-color-primary: #007aff;
+  --el-color-primary-light-3: #4da3ff;
+  --el-color-primary-light-5: #80bdff;
+  --el-color-primary-light-7: #b3d7ff;
+  --el-color-primary-light-9: rgba(0, 122, 255, 0.09);
+  --el-color-primary-dark-2: #0062cc;
 
-  /* Google Workspace / iCloud Mist Canvas & Pure White Surfaces */
-  --page-bg: #f0f4f9;
-  --page-mesh: #f0f4f9;
+  /* macOS Sequoia Neutral Surfaces */
+  --page-bg: #f5f5f7;
+  --page-mesh: #f5f5f7;
   --surface-card: #ffffff;
-  --surface-subtle: #f8fafd;
-  --surface-hover: #edf2fa;
-  --surface-input: #f1f3f4;
+  --surface-subtle: #f5f5f7;
+  --surface-hover: rgba(0, 0, 0, 0.04);
+  --surface-input: #ffffff;
 
-  /* Whisper-Soft Borders (Subtle, never harsh) */
-  --border-subtle: rgba(60, 64, 67, 0.07);
-  --border-default: rgba(60, 64, 67, 0.11);
-  --border-strong: rgba(60, 64, 67, 0.22);
+  /* Hairline macOS Separators */
+  --border-subtle: rgba(0, 0, 0, 0.06);
+  --border-default: rgba(0, 0, 0, 0.095);
+  --border-strong: rgba(0, 0, 0, 0.18);
 
   /* Compatibility Bridges */
   --glass-bg: #ffffff;
-  --glass-bg-heavy: #ffffff;
-  --glass-bg-light: #f8fafd;
-  --glass-bg-hover: #edf2fa;
-  --glass-border: rgba(60, 64, 67, 0.1);
-  --glass-outline: rgba(60, 64, 67, 0.1);
-  --glass-hairline: rgba(60, 64, 67, 0.07);
-  --glass-specular: none;
-  --glass-blur: none;
+  --glass-bg-heavy: rgba(255, 255, 255, 0.88);
+  --glass-bg-light: #f5f5f7;
+  --glass-bg-hover: rgba(0, 0, 0, 0.04);
+  --glass-border: rgba(0, 0, 0, 0.09);
+  --glass-outline: rgba(0, 0, 0, 0.09);
+  --glass-hairline: rgba(0, 0, 0, 0.06);
+  --glass-specular: inset 0 0.5px 0 rgba(255, 255, 255, 0.85);
+  --glass-blur: blur(20px) saturate(180%);
 
-  /* Google Material 3 Soft Natural Elevation */
-  --shadow-xs: 0 1px 2px rgba(60, 64, 67, 0.06);
-  --shadow-sm: 0 1px 2px rgba(60, 64, 67, 0.08), 0 2px 6px rgba(60, 64, 67, 0.04);
-  --shadow-md: 0 2px 6px rgba(60, 64, 67, 0.08), 0 6px 16px rgba(60, 64, 67, 0.06);
-  --shadow-lg: 0 8px 28px rgba(60, 64, 67, 0.14), 0 2px 8px rgba(60, 64, 67, 0.06);
+  /* Authentic macOS Subtle Elevation */
+  --shadow-xs: 0 0.5px 1px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.09), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  --shadow-lg: 0 18px 44px rgba(0, 0, 0, 0.16), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
 
-  --ease-apple: cubic-bezier(0.2, 0, 0, 1);
-  --ease-spring: cubic-bezier(0.2, 0, 0, 1);
+  --ease-apple: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-spring: cubic-bezier(0.25, 0.1, 0.25, 1);
 
-  /* Integrated Sidebar */
-  --sidebar-bg: #f0f4f9;
-  --sidebar-text: #1f1f1f;
-  --sidebar-text-muted: #444746;
+  /* macOS Source List Sidebar */
+  --sidebar-bg: #f1f1f3;
+  --sidebar-text: #1d1d1f;
+  --sidebar-text-muted: #515154;
 
-  /* Typography — Apple SF Pro / Google Sans / PingFang SC */
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Google Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Google Sans", "PingFang SC", "Microsoft YaHei", sans-serif;
-  --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+  /* Apple Native Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Helvetica Neue", sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
 
-  /* Element Plus Semantic Overrides */
-  --el-text-color-primary: #1f1f1f;
-  --el-text-color-regular: #444746;
-  --el-text-color-secondary: #5f6368;
-  --el-text-color-placeholder: #80868b;
-  --el-border-color: rgba(60, 64, 67, 0.14);
-  --el-border-color-light: rgba(60, 64, 67, 0.09);
-  --el-border-color-lighter: rgba(60, 64, 67, 0.06);
-  --el-fill-color-light: #f1f3f4;
-  --el-fill-color-lighter: #f8fafd;
-  --el-border-radius-base: 10px;
+  /* Element Plus Overrides */
+  --el-text-color-primary: #1d1d1f;
+  --el-text-color-regular: #424245;
+  --el-text-color-secondary: #86868b;
+  --el-text-color-placeholder: #a1a1a6;
+  --el-border-color: rgba(0, 0, 0, 0.12);
+  --el-border-color-light: rgba(0, 0, 0, 0.08);
+  --el-border-color-lighter: rgba(0, 0, 0, 0.055);
+  --el-fill-color-light: #f5f5f7;
+  --el-fill-color-lighter: #fafafa;
+  --el-border-radius-base: 8px;
   --fixed-col-bg: #ffffff;
 }
 
-/* Dark Mode — Google Gemini / macOS Charcoal Dark (#131314) */
+/* Dark Mode — Authentic macOS Sequoia Dark */
 html[data-theme='dark'] {
   color-scheme: dark;
 
-  --ink-primary: #8ab4f8;
-  --ink-primary-hover: #aecbfa;
-  --ink-on-primary: #062e6f;
+  --ink-primary: #0a84ff;
+  --ink-primary-hover: #2994ff;
+  --ink-on-primary: #ffffff;
 
-  --accent-link: #8ab4f8;
-  --accent-link-hover: #aecbfa;
-  --tonal-blue-bg: #004a77;
-  --tonal-blue-soft: rgba(138, 180, 248, 0.14);
-  --tonal-blue-text: #c2e7ff;
+  --accent-link: #0a84ff;
+  --accent-link-hover: #409cff;
+  --tonal-blue-bg: rgba(10, 132, 255, 0.2);
+  --tonal-blue-soft: rgba(10, 132, 255, 0.14);
+  --tonal-blue-text: #409cff;
 
-  --apple-blue: #8ab4f8;
-  --brand-blue: #8ab4f8;
-  --brand-royal: #aecbfa;
-  --el-color-primary: #8ab4f8;
-  --el-color-primary-light-9: rgba(138, 180, 248, 0.14);
+  --apple-blue: #0a84ff;
+  --brand-blue: #0a84ff;
+  --brand-royal: #409cff;
+  --el-color-primary: #0a84ff;
+  --el-color-primary-light-9: rgba(10, 132, 255, 0.16);
 
-  --page-bg: #131314;
-  --page-mesh: #131314;
-  --surface-card: #1e1f20;
-  --surface-subtle: #242628;
-  --surface-hover: #2d2f31;
-  --surface-input: #282a2c;
+  --page-bg: #1c1c1e;
+  --page-mesh: #1c1c1e;
+  --surface-card: #262629;
+  --surface-subtle: #2c2c2e;
+  --surface-hover: rgba(255, 255, 255, 0.06);
+  --surface-input: #1e1e20;
 
-  --border-subtle: rgba(255, 255, 255, 0.06);
-  --border-default: rgba(255, 255, 255, 0.1);
-  --border-strong: rgba(255, 255, 255, 0.18);
+  --border-subtle: rgba(255, 255, 255, 0.075);
+  --border-default: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.22);
 
-  --glass-bg: #1e1f20;
-  --glass-bg-heavy: #242628;
-  --glass-bg-light: #282a2c;
-  --glass-bg-hover: #2d2f31;
-  --glass-border: rgba(255, 255, 255, 0.1);
-  --glass-outline: rgba(255, 255, 255, 0.1);
-  --glass-hairline: rgba(255, 255, 255, 0.06);
+  --glass-bg: #262629;
+  --glass-bg-heavy: rgba(38, 38, 41, 0.88);
+  --glass-bg-light: #2c2c2e;
+  --glass-bg-hover: rgba(255, 255, 255, 0.06);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-outline: rgba(255, 255, 255, 0.12);
+  --glass-hairline: rgba(255, 255, 255, 0.08);
+  --glass-specular: inset 0 0.5px 0 rgba(255, 255, 255, 0.1);
 
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.36), 0 2px 8px rgba(0, 0, 0, 0.22);
-  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.44);
-  --shadow-lg: 0 12px 36px rgba(0, 0, 0, 0.6);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.42);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.52);
+  --shadow-lg: 0 22px 54px rgba(0, 0, 0, 0.68);
 
-  --sidebar-bg: #131314;
-  --sidebar-text: #e3e3e3;
-  --sidebar-text-muted: #c4c7c5;
+  --sidebar-bg: #202022;
+  --sidebar-text: #f5f5f7;
+  --sidebar-text-muted: #98989d;
 
-  --el-text-color-primary: #e3e3e3;
-  --el-text-color-regular: #c4c7c5;
-  --el-text-color-secondary: #9aa0a6;
-  --el-text-color-placeholder: #747775;
-  --el-border-color: rgba(255, 255, 255, 0.12);
-  --el-border-color-light: rgba(255, 255, 255, 0.08);
-  --el-border-color-lighter: rgba(255, 255, 255, 0.05);
-  --el-fill-color-light: #282a2c;
-  --el-fill-color-lighter: #242628;
-  --fixed-col-bg: #1e1f20;
+  --el-text-color-primary: #f5f5f7;
+  --el-text-color-regular: #d1d1d6;
+  --el-text-color-secondary: #8e8e93;
+  --el-text-color-placeholder: #636366;
+  --el-border-color: rgba(255, 255, 255, 0.14);
+  --el-border-color-light: rgba(255, 255, 255, 0.09);
+  --el-border-color-lighter: rgba(255, 255, 255, 0.06);
+  --el-fill-color-light: #2c2c2e;
+  --el-fill-color-lighter: #262629;
+  --fixed-col-bg: #262629;
 }
 
 body {
@@ -157,8 +158,8 @@ body {
   min-height: 100vh;
   background: var(--page-bg) !important;
   font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: 13.5px;
+  line-height: 1.48;
   color: var(--el-text-color-primary);
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
@@ -175,156 +176,155 @@ code, pre, .font-mono {
 }
 
 /* ═══════════════════════════════════════
-   Soft Floating White Cards (Google Workspace / iCloud style)
+   macOS Inset Grouped Cards (12px Squircle feel, ultra-clean)
    ═══════════════════════════════════════ */
 .el-card:not(.login-card) {
   border: 1px solid var(--border-subtle) !important;
   background: var(--surface-card) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  border-radius: 16px !important;
+  border-radius: 12px !important;
   box-shadow: var(--shadow-sm) !important;
 }
 
 .el-card__header {
   border-bottom: 1px solid var(--border-subtle) !important;
-  padding: 16px 20px !important;
+  padding: 14px 18px !important;
 }
 
 .el-card__body {
-  padding: 18px 20px !important;
+  padding: 16px 18px !important;
 }
 
 /* ═══════════════════════════════════════
-   Material 3 × Apple Refined Buttons (Pill primary, soft tonal secondary)
+   Authentic macOS Push Buttons (7px radius, physical micro-bevel)
    ═══════════════════════════════════════ */
 .el-button {
   position: relative;
-  border-radius: 20px !important;
+  border-radius: 7px !important;
   font-weight: 500 !important;
   font-size: 13px;
-  letter-spacing: 0.005em;
-  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease !important;
+  letter-spacing: -0.008em;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, opacity 0.12s ease !important;
 }
 
 .el-button:not(.is-circle):not(.is-link):not(.is-text) {
-  padding-left: 16px;
-  padding-right: 16px;
+  padding-left: 13px;
+  padding-right: 13px;
 }
 .el-button--small:not(.is-circle):not(.is-link):not(.is-text) {
-  border-radius: 16px !important;
+  border-radius: 6px !important;
   font-size: 12.5px;
-  padding-left: 12px;
-  padding-right: 12px;
+  padding-left: 10px;
+  padding-right: 10px;
 }
 .el-button--large:not(.is-circle):not(.is-link):not(.is-text) {
-  border-radius: 24px !important;
-  padding-left: 22px;
-  padding-right: 22px;
+  border-radius: 8px !important;
+  padding-left: 18px;
+  padding-right: 18px;
 }
 
 .el-button:focus-visible {
-  outline: 2px solid var(--accent-link) !important;
-  outline-offset: 2px;
+  outline: none !important;
+  box-shadow: 0 0 0 3.5px rgba(0, 122, 255, 0.28) !important;
 }
 
-/* Default Secondary Button — Clean Google Outlined Pill */
+/* macOS Standard White Push Button */
 .el-button:not(.is-link):not(.is-text):not(.el-button--primary):not(.el-button--danger):not(.el-button--warning):not(.el-button--success):not(.el-button--info) {
   background: var(--surface-card) !important;
   color: var(--el-text-color-primary) !important;
-  border: 1px solid var(--border-default) !important;
-  box-shadow: none !important;
+  border: 1px solid rgba(0, 0, 0, 0.11) !important;
+  box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.08), inset 0 0.5px 0 rgba(255, 255, 255, 0.9) !important;
 }
 .el-button:not(.is-link):not(.is-text):not(.el-button--primary):not(.el-button--danger):not(.el-button--warning):not(.el-button--success):not(.el-button--info):not(.is-disabled):hover {
-  background: var(--surface-hover) !important;
-  border-color: var(--border-strong) !important;
+  background: #fafafa !important;
+  border-color: rgba(0, 0, 0, 0.16) !important;
+}
+.el-button:not(.is-link):not(.is-text):not(.el-button--primary):not(.el-button--danger):not(.el-button--warning):not(.el-button--success):not(.el-button--info):not(.is-disabled):active {
+  background: #efefef !important;
+}
+html[data-theme='dark'] .el-button:not(.is-link):not(.is-text):not(.el-button--primary):not(.el-button--danger):not(.el-button--warning):not(.el-button--success):not(.el-button--info) {
+  background: #3a3a3c !important;
+  color: #f5f5f7 !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.35), inset 0 0.5px 0 rgba(255, 255, 255, 0.12) !important;
+}
+html[data-theme='dark'] .el-button:not(.is-link):not(.is-text):not(.el-button--primary):not(.el-button--danger):not(.el-button--warning):not(.el-button--success):not(.el-button--info):not(.is-disabled):hover {
+  background: #48484a !important;
 }
 
-/* Primary Button — Warm Google / Apple Blue */
+/* macOS Default Accent Primary Button (#007aff + subtle top specular hairline) */
 .el-button--primary:not(.is-link):not(.is-text):not(.is-plain) {
   background: var(--ink-primary) !important;
-  color: var(--ink-on-primary) !important;
-  border: 1px solid transparent !important;
-  box-shadow: 0 1px 2px rgba(26, 115, 232, 0.24) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(0, 0, 0, 0.08) !important;
+  box-shadow: 0 0.5px 1px rgba(0, 122, 255, 0.32), inset 0 0.5px 0 rgba(255, 255, 255, 0.28) !important;
 }
 .el-button--primary:not(.is-link):not(.is-text):not(.is-plain):not(.is-disabled):hover {
   background: var(--ink-primary-hover) !important;
-  box-shadow: 0 2px 6px rgba(26, 115, 232, 0.3) !important;
+}
+.el-button--primary:not(.is-link):not(.is-text):not(.is-plain):not(.is-disabled):active {
+  opacity: 0.9;
 }
 
-/* Semantic Solid Buttons */
+/* Semantic macOS Solid Buttons */
 .el-button--success:not(.is-link):not(.is-text):not(.is-plain) {
-  background: #188038 !important;
+  background: #28a745 !important;
   color: #ffffff !important;
-  border: 1px solid transparent !important;
-}
-.el-button--success:not(.is-link):not(.is-text):not(.is-plain):not(.is-disabled):hover {
-  background: #137333 !important;
+  border: 1px solid rgba(0, 0, 0, 0.08) !important;
+  box-shadow: 0 0.5px 1px rgba(40, 167, 69, 0.25), inset 0 0.5px 0 rgba(255, 255, 255, 0.24) !important;
 }
 .el-button--warning:not(.is-link):not(.is-text):not(.is-plain) {
-  background: #e37400 !important;
+  background: #ff9500 !important;
   color: #ffffff !important;
-  border: 1px solid transparent !important;
-}
-.el-button--warning:not(.is-link):not(.is-text):not(.is-plain):not(.is-disabled):hover {
-  background: #c56200 !important;
+  border: 1px solid rgba(0, 0, 0, 0.08) !important;
+  box-shadow: 0 0.5px 1px rgba(255, 149, 0, 0.25), inset 0 0.5px 0 rgba(255, 255, 255, 0.24) !important;
 }
 .el-button--danger:not(.is-link):not(.is-text):not(.is-plain) {
-  background: #d93025 !important;
+  background: #ff3b30 !important;
   color: #ffffff !important;
-  border: 1px solid transparent !important;
-}
-.el-button--danger:not(.is-link):not(.is-text):not(.is-plain):not(.is-disabled):hover {
-  background: #b3261e !important;
+  border: 1px solid rgba(0, 0, 0, 0.08) !important;
+  box-shadow: 0 0.5px 1px rgba(255, 59, 48, 0.25), inset 0 0.5px 0 rgba(255, 255, 255, 0.24) !important;
 }
 .el-button--info:not(.is-link):not(.is-text):not(.is-plain) {
-  background: var(--surface-subtle) !important;
-  color: var(--el-text-color-regular) !important;
-  border: 1px solid var(--border-default) !important;
+  background: rgba(118, 118, 128, 0.12) !important;
+  color: var(--el-text-color-primary) !important;
+  border: 1px solid transparent !important;
 }
 
-/* Material 3 Tonal Buttons (Plain) */
+/* Apple Tinted Buttons (Plain) */
 .el-button--primary.is-plain:not(.is-link):not(.is-text) {
-  background: var(--tonal-blue-soft) !important;
-  color: var(--tonal-blue-text) !important;
+  background: rgba(0, 122, 255, 0.1) !important;
+  color: var(--apple-blue) !important;
   border: 1px solid transparent !important;
+  box-shadow: none !important;
 }
 .el-button--primary.is-plain:not(.is-link):not(.is-text):not(.is-disabled):hover {
-  background: var(--tonal-blue-bg) !important;
+  background: rgba(0, 122, 255, 0.16) !important;
 }
 .el-button--success.is-plain:not(.is-link):not(.is-text) {
-  background: #e6f4ea !important;
-  color: #137333 !important;
+  background: rgba(52, 199, 89, 0.12) !important;
+  color: #248a3d !important;
   border: 1px solid transparent !important;
-}
-.el-button--success.is-plain:not(.is-link):not(.is-text):not(.is-disabled):hover {
-  background: #ceead6 !important;
 }
 .el-button--warning.is-plain:not(.is-link):not(.is-text) {
-  background: #fef7e0 !important;
-  color: #b06000 !important;
+  background: rgba(255, 149, 0, 0.13) !important;
+  color: #c96a00 !important;
   border: 1px solid transparent !important;
-}
-.el-button--warning.is-plain:not(.is-link):not(.is-text):not(.is-disabled):hover {
-  background: #feefc3 !important;
 }
 .el-button--danger.is-plain:not(.is-link):not(.is-text) {
-  background: #fce8e6 !important;
-  color: #c5221f !important;
+  background: rgba(255, 59, 48, 0.11) !important;
+  color: #d70015 !important;
   border: 1px solid transparent !important;
 }
-.el-button--danger.is-plain:not(.is-link):not(.is-text):not(.is-disabled):hover {
-  background: #fad2cf !important;
-}
 .el-button--info.is-plain:not(.is-link):not(.is-text) {
-  background: var(--surface-hover) !important;
+  background: rgba(118, 118, 128, 0.1) !important;
   color: var(--el-text-color-regular) !important;
   border: 1px solid transparent !important;
 }
-
-html[data-theme='dark'] .el-button--success.is-plain:not(.is-link):not(.is-text) { color: #81c995 !important; background: rgba(129, 201, 149, 0.14) !important; }
-html[data-theme='dark'] .el-button--warning.is-plain:not(.is-link):not(.is-text) { color: #fdd663 !important; background: rgba(253, 214, 99, 0.14) !important; }
-html[data-theme='dark'] .el-button--danger.is-plain:not(.is-link):not(.is-text) { color: #f28b82 !important; background: rgba(242, 139, 130, 0.14) !important; }
+html[data-theme='dark'] .el-button--success.is-plain:not(.is-link):not(.is-text) { color: #30d158 !important; background: rgba(48, 209, 88, 0.16) !important; }
+html[data-theme='dark'] .el-button--warning.is-plain:not(.is-link):not(.is-text) { color: #ff9f0a !important; background: rgba(255, 159, 10, 0.16) !important; }
+html[data-theme='dark'] .el-button--danger.is-plain:not(.is-link):not(.is-text) { color: #ff453a !important; background: rgba(255, 69, 58, 0.16) !important; }
 
 /* Link & Text Buttons */
 .el-button.is-link,
@@ -332,10 +332,10 @@ html[data-theme='dark'] .el-button--danger.is-plain:not(.is-link):not(.is-text) 
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
-  padding: 4px 10px !important;
+  padding: 4px 8px !important;
   height: auto !important;
-  min-height: 28px;
-  border-radius: 16px !important;
+  min-height: 26px;
+  border-radius: 6px !important;
   font-weight: 500 !important;
   white-space: nowrap;
 }
@@ -344,72 +344,60 @@ html[data-theme='dark'] .el-button--danger.is-plain:not(.is-link):not(.is-text) 
   background: var(--surface-hover) !important;
 }
 .el-button.is-link.el-button--primary,
-.el-button.is-text.el-button--primary {
-  color: var(--accent-link) !important;
-}
-.el-button.is-link.el-button--primary:hover,
-.el-button.is-text.el-button--primary:hover {
-  background: var(--tonal-blue-soft) !important;
-}
+.el-button.is-text.el-button--primary { color: var(--apple-blue) !important; }
 .el-button.is-link.el-button--danger,
-.el-button.is-text.el-button--danger { color: #d93025 !important; }
-.el-button.is-link.el-button--danger:hover,
-.el-button.is-text.el-button--danger:hover { background: rgba(217, 48, 37, 0.08) !important; }
+.el-button.is-text.el-button--danger { color: #ff3b30 !important; }
 .el-button.is-link.el-button--warning,
-.el-button.is-text.el-button--warning { color: #b06000 !important; }
+.el-button.is-text.el-button--warning { color: #ff9500 !important; }
 .el-button.is-link.el-button--success,
-.el-button.is-text.el-button--success { color: #188038 !important; }
-
+.el-button.is-text.el-button--success { color: #248a3d !important; }
 html[data-theme='dark'] .el-button.is-link.el-button--danger,
-html[data-theme='dark'] .el-button.is-text.el-button--danger { color: #f28b82 !important; }
-html[data-theme='dark'] .el-button.is-link.el-button--warning,
-html[data-theme='dark'] .el-button.is-text.el-button--warning { color: #fdd663 !important; }
+html[data-theme='dark'] .el-button.is-text.el-button--danger { color: #ff453a !important; }
 html[data-theme='dark'] .el-button.is-link.el-button--success,
-html[data-theme='dark'] .el-button.is-text.el-button--success { color: #81c995 !important; }
+html[data-theme='dark'] .el-button.is-text.el-button--success { color: #30d158 !important; }
 
-.el-button.is-circle { border-radius: 50% !important; padding: 0 !important; }
+.el-button.is-circle { border-radius: 7px !important; padding: 0 !important; }
 
 /* ═══════════════════════════════════════
-   Soft Filled Inputs & Selects (Google / Apple style)
+   Native macOS Text Fields & PopUp Controls
    ═══════════════════════════════════════ */
 .el-input__wrapper,
 .el-select__wrapper {
-  border-radius: 10px !important;
+  border-radius: 7px !important;
   background: var(--surface-input) !important;
-  box-shadow: 0 0 0 1px transparent inset !important;
-  transition: box-shadow 0.16s ease, background-color 0.16s ease !important;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12) inset, 0 1px 1px rgba(0, 0, 0, 0.04) inset !important;
+  transition: box-shadow 0.14s ease !important;
 }
-.el-input__wrapper:hover,
-.el-select__wrapper:hover {
-  background: var(--surface-hover) !important;
+html[data-theme='dark'] .el-input__wrapper,
+html[data-theme='dark'] .el-select__wrapper {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14) inset !important;
 }
 .el-input__wrapper.is-focus,
 .el-select__wrapper.is-focused {
   background: var(--surface-card) !important;
-  box-shadow: 0 0 0 2px var(--accent-link) inset !important;
+  box-shadow: 0 0 0 1px var(--apple-blue) inset, 0 0 0 3.5px rgba(0, 122, 255, 0.24) !important;
 }
 
 .el-textarea__inner {
-  border-radius: 10px !important;
+  border-radius: 7px !important;
   background: var(--surface-input) !important;
-  box-shadow: 0 0 0 1px transparent inset !important;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12) inset !important;
 }
 .el-textarea__inner:focus {
-  background: var(--surface-card) !important;
-  box-shadow: 0 0 0 2px var(--accent-link) inset !important;
+  box-shadow: 0 0 0 1px var(--apple-blue) inset, 0 0 0 3.5px rgba(0, 122, 255, 0.24) !important;
 }
 
 /* ═══════════════════════════════════════
-   Tabs — Material 3 Rounded Bottom Indicator
+   Tabs — Clean Apple Underline
    ═══════════════════════════════════════ */
 .el-tabs__nav-wrap::after {
   height: 1px !important;
   background-color: var(--border-subtle) !important;
 }
 .el-tabs__active-bar {
-  height: 3px !important;
-  border-radius: 3px 3px 0 0 !important;
-  background: var(--accent-link) !important;
+  height: 2px !important;
+  border-radius: 2px !important;
+  background: var(--apple-blue) !important;
   transition: transform 0.2s var(--ease-apple), width 0.2s var(--ease-apple) !important;
 }
 .el-tabs__item {
@@ -417,49 +405,58 @@ html[data-theme='dark'] .el-button.is-text.el-button--success { color: #81c995 !
   font-size: 13.5px !important;
   color: var(--el-text-color-secondary) !important;
 }
-.el-tabs__item:hover {
-  color: var(--el-text-color-primary) !important;
-}
+.el-tabs__item:hover { color: var(--el-text-color-primary) !important; }
 .el-tabs__item.is-active {
-  color: var(--accent-link) !important;
+  color: var(--apple-blue) !important;
   font-weight: 600 !important;
 }
 
 /* ═══════════════════════════════════════
-   Clean Breathable Data Tables (Google Cloud / Apple style)
+   macOS Finder / Activity Monitor Data Tables
    ═══════════════════════════════════════ */
 .el-table {
   background: transparent !important;
   --el-table-tr-bg-color: transparent !important;
-  --el-table-header-bg-color: var(--surface-subtle) !important;
+  --el-table-header-bg-color: #fbfbfd !important;
   --el-table-border-color: var(--border-subtle) !important;
-  border-radius: 12px;
+  border-radius: 10px;
   font-variant-numeric: tabular-nums;
 }
+html[data-theme='dark'] .el-table {
+  --el-table-header-bg-color: #2c2c2e !important;
+}
 .el-table th.el-table__cell {
-  background-color: var(--surface-subtle) !important;
+  background-color: #fbfbfd !important;
   color: var(--el-text-color-secondary) !important;
-  font-size: 12px !important;
+  font-size: 11.5px !important;
   font-weight: 600 !important;
-  padding: 11px 14px !important;
+  padding: 9px 12px !important;
   border-bottom: 1px solid var(--border-subtle) !important;
   white-space: nowrap;
 }
+html[data-theme='dark'] .el-table th.el-table__cell {
+  background-color: #2c2c2e !important;
+}
 .el-table td.el-table__cell {
-  padding: 11px 14px !important;
+  padding: 10px 12px !important;
   border-bottom: 1px solid var(--border-subtle) !important;
-  transition: background-color 0.12s ease;
+  transition: background-color 0.1s ease;
 }
 .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
-  background-color: rgba(240, 244, 249, 0.45);
+  background-color: rgba(0, 0, 0, 0.018);
 }
 html[data-theme='dark'] .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
-  background-color: rgba(255, 255, 255, 0.02);
+  background-color: rgba(255, 255, 255, 0.025);
 }
 .el-table__row:hover > td,
 .el-table__body tr:hover > td.el-table__cell,
 .el-table__body tr.hover-row > td.el-table__cell {
-  background-color: var(--surface-hover) !important;
+  background-color: rgba(0, 122, 255, 0.05) !important;
+}
+html[data-theme='dark'] .el-table__row:hover > td,
+html[data-theme='dark'] .el-table__body tr:hover > td.el-table__cell,
+html[data-theme='dark'] .el-table__body tr.hover-row > td.el-table__cell {
+  background-color: rgba(10, 132, 255, 0.1) !important;
 }
 
 /* Fixed columns 100% opaque surface */
@@ -473,13 +470,23 @@ html[data-theme='dark'] .el-table--striped .el-table__body tr.el-table__row--str
 }
 .el-table th.el-table-fixed-column--right,
 .el-table th.el-table-fixed-column--left {
-  background-color: var(--surface-subtle) !important;
+  background-color: #fbfbfd !important;
+}
+html[data-theme='dark'] .el-table th.el-table-fixed-column--right,
+html[data-theme='dark'] .el-table th.el-table-fixed-column--left {
+  background-color: #2c2c2e !important;
 }
 .el-table__body tr:hover > td.el-table-fixed-column--right,
 .el-table__body tr:hover > td.el-table-fixed-column--left,
 .el-table__body tr.hover-row > td.el-table-fixed-column--right,
 .el-table__body tr.hover-row > td.el-table-fixed-column--left {
-  background-color: var(--surface-hover) !important;
+  background-color: #f2f8ff !important;
+}
+html[data-theme='dark'] .el-table__body tr:hover > td.el-table-fixed-column--right,
+html[data-theme='dark'] .el-table__body tr:hover > td.el-table-fixed-column--left,
+html[data-theme='dark'] .el-table__body tr.hover-row > td.el-table-fixed-column--right,
+html[data-theme='dark'] .el-table__body tr.hover-row > td.el-table-fixed-column--left {
+  background-color: #243040 !important;
 }
 .sftp-table.el-table th.el-table-fixed-column--right,
 .sftp-table.el-table td.el-table-fixed-column--right,
@@ -490,155 +497,179 @@ html[data-theme='dark'] .el-table--striped .el-table__body tr.el-table__row--str
   background-color: #0d1117 !important;
 }
 .el-table .el-table-fixed-column--right.is-first-column::before {
-  box-shadow: inset -8px 0 12px -8px rgba(60, 64, 67, 0.12) !important;
+  box-shadow: inset -8px 0 10px -8px rgba(0, 0, 0, 0.1) !important;
 }
 
 /* Pagination */
 .el-pagination .el-pager li,
 .el-pagination button {
-  border-radius: 50% !important;
-  min-width: 30px !important;
-  height: 30px !important;
+  border-radius: 6px !important;
+  min-width: 28px !important;
+  height: 28px !important;
   font-weight: 500 !important;
 }
 .el-pagination .el-pager li.is-active {
-  background: var(--tonal-blue-bg) !important;
-  color: var(--tonal-blue-text) !important;
-  font-weight: 600 !important;
+  background: var(--apple-blue) !important;
+  color: #ffffff !important;
 }
 
-/* Soft Material 3 Tonal Tags */
+/* Refined Apple Tags */
 .el-tag {
-  border-radius: 8px !important;
-  padding: 0 9px !important;
-  height: 24px !important;
-  line-height: 22px !important;
-  font-size: 12px !important;
+  border-radius: 6px !important;
+  padding: 0 8px !important;
+  height: 22px !important;
+  line-height: 20px !important;
+  font-size: 11.5px !important;
   font-weight: 500 !important;
   white-space: nowrap !important;
   border: none !important;
 }
-.el-tag--primary { background-color: var(--tonal-blue-soft) !important; color: var(--tonal-blue-text) !important; }
-.el-tag--success { background-color: #e6f4ea !important; color: #137333 !important; }
-.el-tag--warning { background-color: #fef7e0 !important; color: #b06000 !important; }
-.el-tag--danger { background-color: #fce8e6 !important; color: #c5221f !important; }
-.el-tag--info { background-color: var(--surface-input) !important; color: var(--el-text-color-regular) !important; }
+.el-tag--primary { background-color: rgba(0, 122, 255, 0.1) !important; color: #007aff !important; }
+.el-tag--success { background-color: rgba(52, 199, 89, 0.14) !important; color: #248a3d !important; }
+.el-tag--warning { background-color: rgba(255, 149, 0, 0.14) !important; color: #c96a00 !important; }
+.el-tag--danger { background-color: rgba(255, 59, 48, 0.12) !important; color: #d70015 !important; }
+.el-tag--info { background-color: rgba(118, 118, 128, 0.12) !important; color: var(--el-text-color-regular) !important; }
+html[data-theme='dark'] .el-tag--primary { color: #409cff !important; background-color: rgba(10, 132, 255, 0.18) !important; }
+html[data-theme='dark'] .el-tag--success { color: #30d158 !important; background-color: rgba(48, 209, 88, 0.18) !important; }
+html[data-theme='dark'] .el-tag--warning { color: #ff9f0a !important; background-color: rgba(255, 159, 10, 0.18) !important; }
+html[data-theme='dark'] .el-tag--danger { color: #ff453a !important; background-color: rgba(255, 69, 58, 0.18) !important; }
 
-html[data-theme='dark'] .el-tag--success { color: #81c995 !important; background-color: rgba(129, 201, 149, 0.14) !important; }
-html[data-theme='dark'] .el-tag--warning { color: #fdd663 !important; background-color: rgba(253, 214, 99, 0.14) !important; }
-html[data-theme='dark'] .el-tag--danger { color: #f28b82 !important; background-color: rgba(242, 139, 130, 0.14) !important; }
-
-/* Apple / Material Switch Toggle */
+/* Authentic Apple Switch (#34c759 green) */
 .el-switch__core {
-  background: #dadce0 !important;
+  background: rgba(120, 120, 128, 0.28) !important;
   border: none !important;
   border-radius: 999px !important;
 }
-html[data-theme='dark'] .el-switch__core { background: #5f6368 !important; }
-.el-switch.is-checked .el-switch__core { background: var(--accent-link) !important; }
+.el-switch.is-checked .el-switch__core {
+  background: #34c759 !important;
+}
+.el-switch__action {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22) !important;
+}
 
 /* ═══════════════════════════════════════
-   Dialogs, Drawers, Dropdowns & Toasts
+   macOS Native Sheets, Popovers & Context Menus
    ═══════════════════════════════════════ */
 .el-dialog {
-  border-radius: 22px !important;
-  background: var(--surface-card) !important;
-  border: 1px solid var(--border-subtle) !important;
+  border-radius: 14px !important;
+  background: rgba(255, 255, 255, 0.94) !important;
+  backdrop-filter: blur(28px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
+  border: 1px solid var(--border-default) !important;
   box-shadow: var(--shadow-lg) !important;
+}
+html[data-theme='dark'] .el-dialog {
+  background: rgba(38, 38, 41, 0.94) !important;
 }
 .el-dialog__header {
   border-bottom: 1px solid var(--border-subtle) !important;
-  padding: 18px 24px !important;
+  padding: 16px 20px !important;
   margin-right: 0 !important;
 }
 .el-dialog__title {
-  font-size: 16px !important;
+  font-size: 15px !important;
   font-weight: 600 !important;
   color: var(--el-text-color-primary) !important;
 }
-.el-dialog__body { padding: 20px 24px !important; }
+.el-dialog__body { padding: 18px 20px !important; }
 .el-dialog__footer {
   border-top: 1px solid var(--border-subtle) !important;
-  padding: 14px 24px !important;
+  padding: 12px 20px !important;
 }
 
 .el-drawer {
   background: var(--surface-card) !important;
-  border-left: 1px solid var(--border-subtle) !important;
-  box-shadow: -8px 0 32px rgba(60, 64, 67, 0.16) !important;
-  border-radius: 18px 0 0 18px !important;
+  border-left: 1px solid var(--border-default) !important;
+  box-shadow: -12px 0 36px rgba(0, 0, 0, 0.14) !important;
+  border-radius: 0 !important;
 }
 .el-drawer__header {
   margin-bottom: 0 !important;
-  padding: 18px 22px !important;
+  padding: 16px 20px !important;
   border-bottom: 1px solid var(--border-subtle) !important;
   color: var(--el-text-color-primary) !important;
   font-weight: 600 !important;
 }
 
+/* Native macOS Context Menu (translucent vibrancy + blue hover selection!) */
 .el-popper.is-light,
 .el-dropdown-menu {
-  background: var(--surface-card) !important;
-  border: 1px solid var(--border-subtle) !important;
-  border-radius: 14px !important;
+  background: rgba(250, 250, 252, 0.92) !important;
+  backdrop-filter: blur(24px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(190%) !important;
+  border: 1px solid var(--border-default) !important;
+  border-radius: 10px !important;
   box-shadow: var(--shadow-md) !important;
-  padding: 6px !important;
+  padding: 5px !important;
+}
+html[data-theme='dark'] .el-popper.is-light,
+html[data-theme='dark'] .el-dropdown-menu {
+  background: rgba(42, 42, 45, 0.92) !important;
 }
 .el-dropdown-menu__item {
-  border-radius: 8px !important;
+  border-radius: 6px !important;
   margin: 1px 0 !important;
-  padding: 7px 12px !important;
+  padding: 5px 11px !important;
   font-size: 13px !important;
-  color: var(--el-text-color-regular) !important;
+  color: var(--el-text-color-primary) !important;
 }
 .el-dropdown-menu__item:hover,
 .el-dropdown-menu__item:focus {
-  background: var(--surface-hover) !important;
-  color: var(--el-text-color-primary) !important;
+  background: var(--apple-blue) !important;
+  color: #ffffff !important;
 }
 .el-dropdown-menu__item--divided {
   border-top-color: var(--border-subtle) !important;
-  margin-top: 4px !important;
+  margin-top: 5px !important;
 }
 
-/* Google Snackbar-inspired Clean Toast */
+/* macOS Floating Notification Banner */
 .el-message {
-  background: var(--surface-card) !important;
-  border: 1px solid var(--border-subtle) !important;
+  background: rgba(255, 255, 255, 0.92) !important;
+  backdrop-filter: blur(20px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+  border: 1px solid var(--border-default) !important;
   border-radius: 12px !important;
   box-shadow: var(--shadow-md) !important;
   padding: 10px 16px !important;
 }
+html[data-theme='dark'] .el-message {
+  background: rgba(44, 44, 46, 0.94) !important;
+}
 .el-message .el-message__content {
   color: var(--el-text-color-primary) !important;
-  font-size: 13.5px !important;
+  font-size: 13px !important;
   font-weight: 500 !important;
 }
-.el-message--success .el-message__icon { color: #188038 !important; }
-.el-message--warning .el-message__icon { color: #e37400 !important; }
-.el-message--error .el-message__icon { color: #d93025 !important; }
-.el-message--info .el-message__icon { color: var(--accent-link) !important; }
+.el-message--success .el-message__icon { color: #34c759 !important; }
+.el-message--warning .el-message__icon { color: #ff9500 !important; }
+.el-message--error .el-message__icon { color: #ff3b30 !important; }
+.el-message--info .el-message__icon { color: var(--apple-blue) !important; }
 
 .el-popper.is-dark {
-  background: #303134 !important;
-  border: none !important;
-  border-radius: 8px !important;
+  background: rgba(28, 28, 30, 0.92) !important;
+  backdrop-filter: blur(16px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 7px !important;
   font-size: 12px !important;
-  padding: 6px 10px !important;
+  padding: 5px 9px !important;
 }
 
-/* Scrollbars */
+/* Scrollbars (macOS overlay-style thin thumb) */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: rgba(95, 99, 104, 0.28);
+  background: rgba(0, 0, 0, 0.18);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(95, 99, 104, 0.48);
+  background: rgba(0, 0, 0, 0.34);
+}
+html[data-theme='dark'] ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
 }
 
-/* Smooth Minimal Transitions */
+/* Smooth Transitions */
 .fade-page-enter-active,
 .fade-page-leave-active,
 .fade-enter-active,
@@ -647,7 +678,7 @@ html[data-theme='dark'] .el-switch__core { background: #5f6368 !important; }
 .el-overlay-fade-leave-active,
 .el-dialog-fade-enter-active,
 .el-dialog-fade-leave-active {
-  transition: opacity 0.16s ease !important;
+  transition: opacity 0.15s ease !important;
 }
 .fade-page-enter-from,
 .fade-page-leave-to,
@@ -668,7 +699,7 @@ html[data-theme='dark'] .el-switch__core { background: #5f6368 !important; }
 }
 
 /* ═══════════════════════════════════════
-   Global Page Header & Segmented Control
+   Page Header & Authentic macOS Segmented Control
    ═══════════════════════════════════════ */
 .page-card .header,
 .page-header,
@@ -682,15 +713,16 @@ html[data-theme='dark'] .el-switch__core { background: #5f6368 !important; }
 .page-card .header .title,
 .page-header h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 600;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.018em;
   color: var(--el-text-color-primary);
+  font-family: var(--font-display);
 }
 .page-card .header .desc,
 .page-header .page-desc {
   margin: 2px 0 0;
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--el-text-color-secondary);
 }
 .page-card .actions,
@@ -705,9 +737,9 @@ html[data-theme='dark'] .el-switch__core { background: #5f6368 !important; }
 .filter-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 
 .copy-endpoint,
@@ -716,38 +748,45 @@ html[data-theme='dark'] .el-switch__core { background: #5f6368 !important; }
   font-size: 12.5px;
   cursor: pointer;
   border-bottom: 1px dashed transparent;
-  transition: color 0.14s ease, border-color 0.14s ease;
+  transition: color 0.12s ease, border-color 0.12s ease;
 }
 .copy-endpoint:hover,
 .copyable-cell:hover {
-  color: var(--accent-link);
-  border-bottom-color: var(--accent-link);
+  color: var(--apple-blue);
+  border-bottom-color: var(--apple-blue);
 }
 
-/* Apple Segmented Control */
+/* Authentic macOS NSSegmentedControl */
 .el-radio-group {
   display: inline-flex;
   align-items: center;
-  background: var(--surface-input);
-  padding: 3px;
-  border-radius: 10px;
-  gap: 2px;
+  background: rgba(118, 118, 128, 0.12);
+  padding: 2px;
+  border-radius: 8px;
+  gap: 1px;
+}
+html[data-theme='dark'] .el-radio-group {
+  background: rgba(118, 118, 128, 0.24);
 }
 .el-radio-group .el-radio-button__inner {
   border: none !important;
-  border-radius: 7px !important;
+  border-radius: 6px !important;
   background: transparent !important;
-  color: var(--el-text-color-secondary) !important;
+  color: var(--el-text-color-regular) !important;
   font-weight: 500 !important;
-  font-size: 13px !important;
+  font-size: 12.5px !important;
   box-shadow: none !important;
-  padding: 5px 12px !important;
+  padding: 4px 11px !important;
 }
 .el-radio-group .el-radio-button.is-active .el-radio-button__inner {
   background: var(--surface-card) !important;
   color: var(--el-text-color-primary) !important;
   font-weight: 600 !important;
-  box-shadow: var(--shadow-xs) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0.5px 1px rgba(0, 0, 0, 0.06) !important;
+}
+html[data-theme='dark'] .el-radio-group .el-radio-button.is-active .el-radio-button__inner {
+  background: #636366 !important;
+  color: #ffffff !important;
 }
 
 .apple-money {
@@ -770,7 +809,7 @@ html[data-theme='dark'] .el-switch__core { background: #5f6368 !important; }
 }
 
 @media (max-width: 1366px) {
-  .el-card__header { padding: 14px 16px !important; }
+  .el-card__header { padding: 12px 16px !important; }
   .el-card__body { padding: 14px 16px !important; }
   .el-table .cell { padding-left: 8px !important; padding-right: 8px !important; }
 }

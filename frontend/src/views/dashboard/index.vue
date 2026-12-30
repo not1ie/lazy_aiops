@@ -738,12 +738,12 @@ onUnmounted(()=> {
   white-space: nowrap;
 }
 
-/* Clean Structural Surface Card (Google Workspace / Apple iCloud) */
+/* Native macOS Inset Grouped Card */
 .apple-card {
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);
-  border-radius: 16px;
-  padding: 18px 20px;
+  border-radius: 12px;
+  padding: 16px 18px;
   box-shadow: var(--shadow-sm);
 }
 
@@ -889,9 +889,9 @@ html[data-theme='dark'] .urgent-days-badge.is-amber { color: #fbbf24; }
   grid-template-columns: repeat(4, minmax(0, 1fr));
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);
-  border-radius: 16px;
+  border-radius: 12px;
   box-shadow: var(--shadow-sm);
-  margin-bottom: 16px;
+  margin-bottom: 14px;
   overflow: hidden;
 }
 .kpi-cell {
@@ -1450,10 +1450,10 @@ html[data-theme='dark'] .oq-risk-item {
 .sre-radar-panel {
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);
-  border-radius: 16px;
+  border-radius: 12px;
   box-shadow: var(--shadow-sm);
   overflow: hidden;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 .sre-radar-head {
   display: flex;

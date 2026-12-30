@@ -5095,27 +5095,27 @@ onUnmounted(() => {
   padding: 0 18px;
 }
 
-/* 统一 Google Material 3 柔和分类统计条 */
+/* Native macOS Grouped Category Strip */
 .stat-strip {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);
-  border-radius: 16px;
+  border-radius: 12px;
   box-shadow: var(--shadow-sm);
   overflow: hidden;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 .stat-tile {
   position: relative;
   background: transparent;
   border: none;
   border-right: 1px solid var(--border-subtle);
-  border-top: 3px solid transparent;
+  border-top: 2.5px solid transparent;
   border-radius: 0;
-  padding: 12px 13px;
+  padding: 11px 12px;
   cursor: pointer;
-  transition: background-color 0.14s ease, border-top-color 0.14s ease;
+  transition: background-color 0.12s ease, border-top-color 0.12s ease;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -5129,14 +5129,14 @@ onUnmounted(() => {
 }
 .stat-tile.active {
   background: var(--tonal-blue-soft);
-  border-top-color: var(--accent-link);
+  border-top-color: var(--apple-blue);
 }
 .stat-tile.tile-alert.has-alert {
-  background: rgba(217, 48, 37, 0.04);
+  background: rgba(255, 59, 48, 0.04);
 }
 .stat-tile.tile-alert.active {
-  background: rgba(217, 48, 37, 0.1);
-  border-top-color: #d93025;
+  background: rgba(255, 59, 48, 0.1);
+  border-top-color: #ff3b30;
 }
 .tile-top {
   display: flex;

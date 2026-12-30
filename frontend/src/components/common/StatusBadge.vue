@@ -106,14 +106,14 @@ const tooltipLines = computed(() => {
 .status-dot-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 10px;
-  border-radius: 999px;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
-  background: var(--surface-input);
+  background: rgba(118, 118, 128, 0.11);
   border: none;
   color: var(--el-text-color-regular);
 }
@@ -122,17 +122,17 @@ const tooltipLines = computed(() => {
   height: 6px;
   border-radius: 50%;
   flex-shrink: 0;
-  background: #80868b;
+  background: #8e8e93;
 }
-.status-dot-badge.is-success .sdb-dot { background: #188038; }
-.status-dot-badge.is-success { background: #e6f4ea; color: #137333; }
-.status-dot-badge.is-danger .sdb-dot { background: #d93025; }
-.status-dot-badge.is-danger { color: #c5221f; background: #fce8e6; }
-.status-dot-badge.is-warning .sdb-dot { background: #e37400; }
-.status-dot-badge.is-warning { color: #b06000; background: #fef7e0; }
-.status-dot-badge.is-primary .sdb-dot { background: var(--accent-link); }
-.status-dot-badge.is-primary { background: var(--tonal-blue-soft); color: var(--tonal-blue-text); }
-:global(html[data-theme='dark'] .status-dot-badge.is-success) { background: rgba(129, 201, 149, 0.14); color: #81c995; }
-:global(html[data-theme='dark'] .status-dot-badge.is-danger) { background: rgba(242, 139, 130, 0.14); color: #f28b82; }
-:global(html[data-theme='dark'] .status-dot-badge.is-warning) { background: rgba(253, 214, 99, 0.14); color: #fdd663; }
+.status-dot-badge.is-success .sdb-dot { background: #34c759; }
+.status-dot-badge.is-success { background: rgba(52, 199, 89, 0.13); color: #248a3d; }
+.status-dot-badge.is-danger .sdb-dot { background: #ff3b30; }
+.status-dot-badge.is-danger { color: #d70015; background: rgba(255, 59, 48, 0.12); }
+.status-dot-badge.is-warning .sdb-dot { background: #ff9500; }
+.status-dot-badge.is-warning { color: #c96a00; background: rgba(255, 149, 0, 0.14); }
+.status-dot-badge.is-primary .sdb-dot { background: var(--apple-blue); }
+.status-dot-badge.is-primary { background: rgba(0, 122, 255, 0.11); color: var(--apple-blue); }
+:global(html[data-theme='dark'] .status-dot-badge.is-success) { background: rgba(48, 209, 88, 0.16); color: #30d158; }
+:global(html[data-theme='dark'] .status-dot-badge.is-danger) { background: rgba(255, 69, 58, 0.16); color: #ff453a; }
+:global(html[data-theme='dark'] .status-dot-badge.is-warning) { background: rgba(255, 159, 10, 0.16); color: #ff9f0a; }
 </style>

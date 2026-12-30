@@ -309,32 +309,30 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 36px;
-  padding: 0 14px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 999px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--border-default);
+  border-radius: 7px;
   background: var(--surface-card);
   color: var(--el-text-color-regular);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
   box-shadow: var(--shadow-xs);
-  transition: box-shadow 0.16s ease, color 0.14s ease;
 }
 .theme-switch:hover {
-  box-shadow: var(--shadow-sm);
   color: var(--el-text-color-primary);
 }
 
 .login-shell {
-  width: min(410px, calc(100vw - 32px));
+  width: min(392px, calc(100vw - 32px));
 }
 
 .login-panel {
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);
-  border-radius: 24px;
-  padding: 36px 32px 32px;
+  border-radius: 18px;
+  padding: 34px 30px 30px;
   box-shadow: var(--shadow-md);
 }
 
