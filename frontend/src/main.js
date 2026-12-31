@@ -6,6 +6,7 @@ import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import axios from 'axios'
 import App from './App.vue'
 import router from './router'
+import './styles/tokens.css'
 import './style.css'
 import { initTheme } from './utils/theme'
 

@@ -1,720 +1,420 @@
-/* ═══════════════════════════════════════════════════════════════════
-   LazyOps — Native Apple macOS Sequoia Design System (HIG)
-   Authentic macOS Source List, Unified translucent toolbar, tactile
-   push buttons, inset grouped cards, Apple System Blue (#007aff),
-   and true macOS Dark Mode (#1c1c1e / #2c2c2e).
-   ═══════════════════════════════════════════════════════════════════ */
+/* ═══════════════════════════════════════════════════════════════════════════
+   LazyOps — Global Base & Component Surface Overrides
+   Built on src/styles/tokens.css · Linear / Dokploy / Better Stack Aesthetic
+   ═══════════════════════════════════════════════════════════════════════════ */
 
-:root {
-  color-scheme: light;
-
-  /* Apple macOS System Colors */
-  --ink-primary: #007aff;
-  --ink-primary-hover: #0066d6;
-  --ink-on-primary: #ffffff;
-
-  --accent-link: #007aff;
-  --accent-link-hover: #0062cc;
-  --tonal-blue-bg: rgba(0, 122, 255, 0.14);
-  --tonal-blue-soft: rgba(0, 122, 255, 0.08);
-  --tonal-blue-text: #007aff;
-
-  --apple-blue: #007aff;
-  --brand-blue: #007aff;
-  --brand-royal: #0066d6;
-  --brand-indigo: #5856d6;
-  --brand-cyan: #32ade6;
-  --brand-emerald: #34c759;
-  --brand-amber: #ff9500;
-  --brand-rose: #ff3b30;
-
-  --el-color-primary: #007aff;
-  --el-color-primary-light-3: #4da3ff;
-  --el-color-primary-light-5: #80bdff;
-  --el-color-primary-light-7: #b3d7ff;
-  --el-color-primary-light-9: rgba(0, 122, 255, 0.09);
-  --el-color-primary-dark-2: #0062cc;
-
-  /* macOS Sequoia Neutral Surfaces */
-  --page-bg: #f5f5f7;
-  --page-mesh: #f5f5f7;
-  --surface-card: #ffffff;
-  --surface-subtle: #f5f5f7;
-  --surface-hover: rgba(0, 0, 0, 0.04);
-  --surface-input: #ffffff;
-
-  /* Crisp Readable macOS Hairline Separators */
-  --border-subtle: rgba(15, 23, 42, 0.09);
-  --border-default: rgba(15, 23, 42, 0.14);
-  --border-strong: rgba(15, 23, 42, 0.24);
-
-  /* Compatibility Bridges */
-  --glass-bg: #ffffff;
-  --glass-bg-heavy: rgba(255, 255, 255, 0.9);
-  --glass-bg-light: #f5f5f7;
-  --glass-bg-hover: rgba(15, 23, 42, 0.045);
-  --glass-border: rgba(15, 23, 42, 0.14);
-  --glass-outline: rgba(15, 23, 42, 0.14);
-  --glass-hairline: rgba(15, 23, 42, 0.09);
-  --glass-specular: inset 0 0.5px 0 rgba(255, 255, 255, 0.85);
-  --glass-blur: blur(20px) saturate(180%);
-
-  /* Authentic macOS Subtle Elevation */
-  --shadow-xs: 0 0.5px 1px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
-  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.09), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
-  --shadow-lg: 0 18px 44px rgba(0, 0, 0, 0.16), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
-
-  --ease-apple: cubic-bezier(0.25, 0.1, 0.25, 1);
-  --ease-spring: cubic-bezier(0.25, 0.1, 0.25, 1);
-
-  /* macOS Source List Sidebar */
-  --sidebar-bg: #f1f1f3;
-  --sidebar-text: #1d1d1f;
-  --sidebar-text-muted: #515154;
-
-  /* Apple Native Typography */
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Helvetica Neue", sans-serif;
-  --font-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
-
-  /* Element Plus Overrides */
-  --el-text-color-primary: #1d1d1f;
-  --el-text-color-regular: #424245;
-  --el-text-color-secondary: #86868b;
-  --el-text-color-placeholder: #a1a1a6;
-  --el-border-color: rgba(0, 0, 0, 0.12);
-  --el-border-color-light: rgba(0, 0, 0, 0.08);
-  --el-border-color-lighter: rgba(0, 0, 0, 0.055);
-  --el-fill-color-light: #f5f5f7;
-  --el-fill-color-lighter: #fafafa;
-  --el-border-radius-base: 8px;
-  --fixed-col-bg: #ffffff;
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
-/* Dark Mode — Authentic macOS Sequoia Dark */
-html[data-theme='dark'] {
-  color-scheme: dark;
-
-  --ink-primary: #0a84ff;
-  --ink-primary-hover: #2994ff;
-  --ink-on-primary: #ffffff;
-
-  --accent-link: #0a84ff;
-  --accent-link-hover: #409cff;
-  --tonal-blue-bg: rgba(10, 132, 255, 0.2);
-  --tonal-blue-soft: rgba(10, 132, 255, 0.14);
-  --tonal-blue-text: #409cff;
-
-  --apple-blue: #0a84ff;
-  --brand-blue: #0a84ff;
-  --brand-royal: #409cff;
-  --el-color-primary: #0a84ff;
-  --el-color-primary-light-9: rgba(10, 132, 255, 0.16);
-
-  --page-bg: #1c1c1e;
-  --page-mesh: #1c1c1e;
-  --surface-card: #262629;
-  --surface-subtle: #2c2c2e;
-  --surface-hover: rgba(255, 255, 255, 0.06);
-  --surface-input: #1e1e20;
-
-  --border-subtle: rgba(255, 255, 255, 0.1);
-  --border-default: rgba(255, 255, 255, 0.15);
-  --border-strong: rgba(255, 255, 255, 0.26);
-
-  --glass-bg: #262629;
-  --glass-bg-heavy: rgba(38, 38, 41, 0.88);
-  --glass-bg-light: #2c2c2e;
-  --glass-bg-hover: rgba(255, 255, 255, 0.06);
-  --glass-border: rgba(255, 255, 255, 0.12);
-  --glass-outline: rgba(255, 255, 255, 0.12);
-  --glass-hairline: rgba(255, 255, 255, 0.08);
-  --glass-specular: inset 0 0.5px 0 rgba(255, 255, 255, 0.1);
-
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.42);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.52);
-  --shadow-lg: 0 22px 54px rgba(0, 0, 0, 0.68);
-
-  --sidebar-bg: #202022;
-  --sidebar-text: #f5f5f7;
-  --sidebar-text-muted: #98989d;
-
-  --el-text-color-primary: #f5f5f7;
-  --el-text-color-regular: #d1d1d6;
-  --el-text-color-secondary: #8e8e93;
-  --el-text-color-placeholder: #636366;
-  --el-border-color: rgba(255, 255, 255, 0.14);
-  --el-border-color-light: rgba(255, 255, 255, 0.09);
-  --el-border-color-lighter: rgba(255, 255, 255, 0.06);
-  --el-fill-color-light: #2c2c2e;
-  --el-fill-color-lighter: #262629;
-  --fixed-col-bg: #262629;
-}
-
+html,
 body {
   margin: 0;
+  padding: 0;
   min-height: 100vh;
-  background: var(--page-bg) !important;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: 13.5px;
-  line-height: 1.48;
-  color: var(--el-text-color-primary);
+  line-height: 1.5;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
 
-code, pre, .font-mono {
+/* ── Ops Monospace & Tabular Numerals ── */
+code,
+pre,
+kbd,
+.font-mono,
+.ops-mono {
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* ═══════════════════════════════════════
-   macOS Inset Grouped Cards (12px Squircle feel, ultra-clean)
-   ═══════════════════════════════════════ */
+/* ── Cards: 12px Radius, 1px Hairline Border, Zero Heavy Shadow ── */
 .el-card:not(.login-card) {
-  border: 1px solid var(--border-default) !important;
-  background: var(--surface-card) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  border-radius: 12px !important;
-  box-shadow: var(--shadow-sm) !important;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  border-radius: var(--radius-card);
+  box-shadow: none;
 }
 
 .el-card__header {
-  border-bottom: 1px solid var(--border-subtle) !important;
-  padding: 14px 18px !important;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 14px 20px;
 }
 
 .el-card__body {
-  padding: 16px 18px !important;
+  padding: 18px 20px;
 }
 
-/* ═══════════════════════════════════════
-   Authentic macOS Push Buttons (7px radius, physical micro-bevel)
-   ═══════════════════════════════════════ */
+/* ── Buttons: 8px Radius, Flat Hairline Tactility ── */
 .el-button {
-  position: relative;
-  border-radius: 7px !important;
-  font-weight: 500 !important;
+  border-radius: var(--radius-control);
+  font-weight: 500;
   font-size: 13px;
-  letter-spacing: -0.008em;
-  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, opacity 0.12s ease !important;
+  letter-spacing: -0.006em;
+  transition: background-color 0.14s var(--ease-standard),
+    border-color 0.14s var(--ease-standard),
+    color 0.14s var(--ease-standard);
 }
 
-.el-button:not(.is-circle):not(.is-link):not(.is-text) {
-  padding-left: 13px;
-  padding-right: 13px;
-}
 .el-button--small:not(.is-circle):not(.is-link):not(.is-text) {
-  border-radius: 6px !important;
+  border-radius: var(--radius-sm);
   font-size: 12.5px;
-  padding-left: 10px;
-  padding-right: 10px;
-}
-.el-button--large:not(.is-circle):not(.is-link):not(.is-text) {
-  border-radius: 8px !important;
-  padding-left: 18px;
-  padding-right: 18px;
 }
 
 .el-button:focus-visible {
-  outline: none !important;
-  box-shadow: 0 0 0 3.5px rgba(0, 122, 255, 0.28) !important;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
-/* macOS Standard White Push Button */
-.el-button:not(.is-link):not(.is-text):not(.el-button--primary):not(.el-button--danger):not(.el-button--warning):not(.el-button--success):not(.el-button--info) {
-  background: var(--surface-card) !important;
-  color: var(--el-text-color-primary) !important;
-  border: 1px solid rgba(0, 0, 0, 0.11) !important;
-  box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.08), inset 0 0.5px 0 rgba(255, 255, 255, 0.9) !important;
-}
-.el-button:not(.is-link):not(.is-text):not(.el-button--primary):not(.el-button--danger):not(.el-button--warning):not(.el-button--success):not(.el-button--info):not(.is-disabled):hover {
-  background: #fafafa !important;
-  border-color: rgba(0, 0, 0, 0.16) !important;
-}
-.el-button:not(.is-link):not(.is-text):not(.el-button--primary):not(.el-button--danger):not(.el-button--warning):not(.el-button--success):not(.el-button--info):not(.is-disabled):active {
-  background: #efefef !important;
-}
-html[data-theme='dark'] .el-button:not(.is-link):not(.is-text):not(.el-button--primary):not(.el-button--danger):not(.el-button--warning):not(.el-button--success):not(.el-button--info) {
-  background: #3a3a3c !important;
-  color: #f5f5f7 !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.35), inset 0 0.5px 0 rgba(255, 255, 255, 0.12) !important;
-}
-html[data-theme='dark'] .el-button:not(.is-link):not(.is-text):not(.el-button--primary):not(.el-button--danger):not(.el-button--warning):not(.el-button--success):not(.el-button--info):not(.is-disabled):hover {
-  background: #48484a !important;
+.el-button--default:not(.is-link):not(.is-text) {
+  background-color: var(--bg-surface);
+  border-color: var(--border-default);
+  color: var(--text-primary);
 }
 
-/* macOS Default Accent Primary Button (#007aff + subtle top specular hairline) */
+.el-button--default:not(.is-link):not(.is-text):hover {
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
 .el-button--primary:not(.is-link):not(.is-text):not(.is-plain) {
-  background: var(--ink-primary) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(0, 0, 0, 0.08) !important;
-  box-shadow: 0 0.5px 1px rgba(0, 122, 255, 0.32), inset 0 0.5px 0 rgba(255, 255, 255, 0.28) !important;
-}
-.el-button--primary:not(.is-link):not(.is-text):not(.is-plain):not(.is-disabled):hover {
-  background: var(--ink-primary-hover) !important;
-}
-.el-button--primary:not(.is-link):not(.is-text):not(.is-plain):not(.is-disabled):active {
-  opacity: 0.9;
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
 }
 
-/* Semantic macOS Solid Buttons */
-.el-button--success:not(.is-link):not(.is-text):not(.is-plain) {
-  background: #28a745 !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(0, 0, 0, 0.08) !important;
-  box-shadow: 0 0.5px 1px rgba(40, 167, 69, 0.25), inset 0 0.5px 0 rgba(255, 255, 255, 0.24) !important;
-}
-.el-button--warning:not(.is-link):not(.is-text):not(.is-plain) {
-  background: #ff9500 !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(0, 0, 0, 0.08) !important;
-  box-shadow: 0 0.5px 1px rgba(255, 149, 0, 0.25), inset 0 0.5px 0 rgba(255, 255, 255, 0.24) !important;
-}
-.el-button--danger:not(.is-link):not(.is-text):not(.is-plain) {
-  background: #ff3b30 !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(0, 0, 0, 0.08) !important;
-  box-shadow: 0 0.5px 1px rgba(255, 59, 48, 0.25), inset 0 0.5px 0 rgba(255, 255, 255, 0.24) !important;
-}
-.el-button--info:not(.is-link):not(.is-text):not(.is-plain) {
-  background: rgba(118, 118, 128, 0.12) !important;
-  color: var(--el-text-color-primary) !important;
-  border: 1px solid transparent !important;
+.el-button--primary:not(.is-link):not(.is-text):not(.is-plain):hover {
+  background-color: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
-/* Apple Tinted Buttons (Plain) */
 .el-button--primary.is-plain:not(.is-link):not(.is-text) {
-  background: rgba(0, 122, 255, 0.1) !important;
-  color: var(--apple-blue) !important;
-  border: 1px solid transparent !important;
-  box-shadow: none !important;
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
 }
-.el-button--primary.is-plain:not(.is-link):not(.is-text):not(.is-disabled):hover {
-  background: rgba(0, 122, 255, 0.16) !important;
-}
-.el-button--success.is-plain:not(.is-link):not(.is-text) {
-  background: rgba(52, 199, 89, 0.12) !important;
-  color: #248a3d !important;
-  border: 1px solid transparent !important;
-}
-.el-button--warning.is-plain:not(.is-link):not(.is-text) {
-  background: rgba(255, 149, 0, 0.13) !important;
-  color: #c96a00 !important;
-  border: 1px solid transparent !important;
-}
-.el-button--danger.is-plain:not(.is-link):not(.is-text) {
-  background: rgba(255, 59, 48, 0.11) !important;
-  color: #d70015 !important;
-  border: 1px solid transparent !important;
-}
-.el-button--info.is-plain:not(.is-link):not(.is-text) {
-  background: rgba(118, 118, 128, 0.1) !important;
-  color: var(--el-text-color-regular) !important;
-  border: 1px solid transparent !important;
-}
-html[data-theme='dark'] .el-button--success.is-plain:not(.is-link):not(.is-text) { color: #30d158 !important; background: rgba(48, 209, 88, 0.16) !important; }
-html[data-theme='dark'] .el-button--warning.is-plain:not(.is-link):not(.is-text) { color: #ff9f0a !important; background: rgba(255, 159, 10, 0.16) !important; }
-html[data-theme='dark'] .el-button--danger.is-plain:not(.is-link):not(.is-text) { color: #ff453a !important; background: rgba(255, 69, 58, 0.16) !important; }
 
-/* Link & Text Buttons */
+.el-button--primary.is-plain:not(.is-link):not(.is-text):hover {
+  background-color: var(--accent-soft-hover);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .el-button.is-link,
 .el-button.is-text {
-  background: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
-  padding: 4px 8px !important;
-  height: auto !important;
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+  height: auto;
   min-height: 26px;
-  border-radius: 6px !important;
-  font-weight: 500 !important;
-  white-space: nowrap;
 }
-.el-button.is-link:not(.is-disabled):hover,
-.el-button.is-text:not(.is-disabled):hover {
-  background: var(--surface-hover) !important;
+
+.el-button.is-link:hover,
+.el-button.is-text:hover {
+  background-color: var(--bg-hover);
 }
-.el-button.is-link.el-button--primary,
-.el-button.is-text.el-button--primary { color: var(--apple-blue) !important; }
-.el-button.is-link.el-button--danger,
-.el-button.is-text.el-button--danger { color: #ff3b30 !important; }
-.el-button.is-link.el-button--warning,
-.el-button.is-text.el-button--warning { color: #ff9500 !important; }
-.el-button.is-link.el-button--success,
-.el-button.is-text.el-button--success { color: #248a3d !important; }
-html[data-theme='dark'] .el-button.is-link.el-button--danger,
-html[data-theme='dark'] .el-button.is-text.el-button--danger { color: #ff453a !important; }
-html[data-theme='dark'] .el-button.is-link.el-button--success,
-html[data-theme='dark'] .el-button.is-text.el-button--success { color: #30d158 !important; }
 
-.el-button.is-circle { border-radius: 7px !important; padding: 0 !important; }
-
-/* ═══════════════════════════════════════
-   Native macOS Text Fields & PopUp Controls
-   ═══════════════════════════════════════ */
+/* ── Inputs & Selects: 8px Radius, Crisp 1px Border ── */
 .el-input__wrapper,
 .el-select__wrapper {
-  border-radius: 7px !important;
-  background: var(--surface-input) !important;
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.16) inset, 0 1px 1px rgba(0, 0, 0, 0.03) inset !important;
-  transition: box-shadow 0.14s ease !important;
+  border-radius: var(--radius-control);
+  background-color: var(--bg-input);
+  box-shadow: 0 0 0 1px var(--border-default) inset;
+  transition: box-shadow 0.14s var(--ease-standard), background-color 0.14s var(--ease-standard);
 }
+
 .el-input__wrapper:hover,
 .el-select__wrapper:hover {
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.28) inset !important;
+  box-shadow: 0 0 0 1px var(--border-strong) inset;
 }
-html[data-theme='dark'] .el-input__wrapper,
-html[data-theme='dark'] .el-select__wrapper {
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16) inset !important;
-}
+
 .el-input__wrapper.is-focus,
 .el-select__wrapper.is-focused {
-  background: var(--surface-card) !important;
-  box-shadow: 0 0 0 1px var(--apple-blue) inset, 0 0 0 3.5px rgba(0, 122, 255, 0.24) !important;
+  background-color: var(--bg-surface);
+  box-shadow: 0 0 0 1px var(--accent) inset, 0 0 0 3px var(--accent-soft);
 }
 
 .el-textarea__inner {
-  border-radius: 7px !important;
-  background: var(--surface-input) !important;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12) inset !important;
+  border-radius: var(--radius-control);
+  background-color: var(--bg-input);
+  box-shadow: 0 0 0 1px var(--border-default) inset;
+  color: var(--text-primary);
 }
+
 .el-textarea__inner:focus {
-  box-shadow: 0 0 0 1px var(--apple-blue) inset, 0 0 0 3.5px rgba(0, 122, 255, 0.24) !important;
+  box-shadow: 0 0 0 1px var(--accent) inset, 0 0 0 3px var(--accent-soft);
 }
 
-/* ═══════════════════════════════════════
-   Tabs — Clean Apple Underline
-   ═══════════════════════════════════════ */
-.el-tabs__nav-wrap::after {
-  height: 1px !important;
-  background-color: var(--border-subtle) !important;
-}
-.el-tabs__active-bar {
-  height: 2px !important;
-  border-radius: 2px !important;
-  background: var(--apple-blue) !important;
-  transition: transform 0.2s var(--ease-apple), width 0.2s var(--ease-apple) !important;
-}
-.el-tabs__item {
-  font-weight: 500 !important;
-  font-size: 13.5px !important;
-  color: var(--el-text-color-secondary) !important;
-}
-.el-tabs__item:hover { color: var(--el-text-color-primary) !important; }
-.el-tabs__item.is-active {
-  color: var(--apple-blue) !important;
-  font-weight: 600 !important;
-}
-
-/* ═══════════════════════════════════════
-   macOS Finder / Activity Monitor Data Tables (Crisp outer frame + clear header)
-   ═══════════════════════════════════════ */
+/* ── Data Tables: Flat Zinc Header + 1px Frame + Tabular Numerals ── */
 .el-table {
-  background: var(--surface-card) !important;
-  --el-table-tr-bg-color: transparent !important;
-  --el-table-header-bg-color: #f3f4f6 !important;
-  --el-table-border-color: var(--border-subtle) !important;
-  border: 1px solid var(--border-default) !important;
-  border-radius: 10px !important;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
   overflow: hidden;
   font-variant-numeric: tabular-nums;
-}
-.el-table::before,
-.el-table__inner-wrapper::before {
-  display: none !important;
-}
-html[data-theme='dark'] .el-table {
-  --el-table-header-bg-color: #2c2c2f !important;
-}
-.el-table th.el-table__cell {
-  background-color: #f3f4f6 !important;
-  color: #4b5563 !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  padding: 10px 12px !important;
-  border-bottom: 1px solid var(--border-default) !important;
-  white-space: nowrap;
-}
-html[data-theme='dark'] .el-table th.el-table__cell {
-  background-color: #2c2c2f !important;
-  color: #a1a1aa !important;
-}
-.el-table td.el-table__cell {
-  padding: 10px 12px !important;
-  border-bottom: 1px solid var(--border-subtle) !important;
-  transition: background-color 0.1s ease;
-}
-.el-table__body tr:last-child > td.el-table__cell {
-  border-bottom: none !important;
-}
-.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
-  background-color: rgba(0, 0, 0, 0.018);
-}
-html[data-theme='dark'] .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
-  background-color: rgba(255, 255, 255, 0.025);
-}
-.el-table__row:hover > td,
-.el-table__body tr:hover > td.el-table__cell,
-.el-table__body tr.hover-row > td.el-table__cell {
-  background-color: rgba(0, 122, 255, 0.05) !important;
-}
-html[data-theme='dark'] .el-table__row:hover > td,
-html[data-theme='dark'] .el-table__body tr:hover > td.el-table__cell,
-html[data-theme='dark'] .el-table__body tr.hover-row > td.el-table__cell {
-  background-color: rgba(10, 132, 255, 0.1) !important;
+  background-color: var(--bg-surface);
 }
 
-/* Fixed columns 100% opaque surface */
-.el-table .el-table__fixed-right,
-.el-table .el-table__fixed-left,
-.el-table .el-table-fixed-column--right,
-.el-table .el-table-fixed-column--left,
+.el-table::before,
+.el-table__inner-wrapper::before {
+  display: none;
+}
+
+.el-table th.el-table__cell {
+  background-color: var(--bg-muted);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+.el-table td.el-table__cell {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  transition: background-color 0.1s ease;
+}
+
+.el-table__body tr:last-child > td.el-table__cell {
+  border-bottom: none;
+}
+
+.el-table__row:hover > td.el-table__cell,
+.el-table__body tr.hover-row > td.el-table__cell {
+  background-color: var(--bg-hover);
+}
+
+/* Fixed Columns: Opaque Surface to Prevent Text Overlap */
 .el-table td.el-table-fixed-column--right,
 .el-table td.el-table-fixed-column--left {
-  background-color: var(--fixed-col-bg) !important;
+  background-color: var(--fixed-col-bg);
 }
+
 .el-table th.el-table-fixed-column--right,
 .el-table th.el-table-fixed-column--left {
-  background-color: #f3f4f6 !important;
+  background-color: var(--bg-muted);
 }
-html[data-theme='dark'] .el-table th.el-table-fixed-column--right,
-html[data-theme='dark'] .el-table th.el-table-fixed-column--left {
-  background-color: #2c2c2f !important;
-}
+
 .el-table__body tr:hover > td.el-table-fixed-column--right,
 .el-table__body tr:hover > td.el-table-fixed-column--left,
 .el-table__body tr.hover-row > td.el-table-fixed-column--right,
 .el-table__body tr.hover-row > td.el-table-fixed-column--left {
-  background-color: #f2f8ff !important;
-}
-html[data-theme='dark'] .el-table__body tr:hover > td.el-table-fixed-column--right,
-html[data-theme='dark'] .el-table__body tr:hover > td.el-table-fixed-column--left,
-html[data-theme='dark'] .el-table__body tr.hover-row > td.el-table-fixed-column--right,
-html[data-theme='dark'] .el-table__body tr.hover-row > td.el-table-fixed-column--left {
-  background-color: #243040 !important;
-}
-.sftp-table.el-table th.el-table-fixed-column--right,
-.sftp-table.el-table td.el-table-fixed-column--right,
-.sftp-table.el-table .el-table__body tr td.el-table-fixed-column--right,
-.sftp-table.el-table .el-table__body tr:hover > td.el-table-fixed-column--right,
-.sftp-table.el-table .el-table__body tr.hover-row > td.el-table-fixed-column--right {
-  background: #0d1117 !important;
-  background-color: #0d1117 !important;
-}
-.el-table .el-table-fixed-column--right.is-first-column::before {
-  box-shadow: inset -8px 0 10px -8px rgba(0, 0, 0, 0.1) !important;
+  background-color: var(--bg-muted);
 }
 
-/* Pagination */
+.sftp-table.el-table th.el-table-fixed-column--right,
+.sftp-table.el-table td.el-table-fixed-column--right {
+  background-color: #0d1117;
+}
+
+/* ── Tabs ── */
+.el-tabs__nav-wrap::after {
+  height: 1px;
+  background-color: var(--border-subtle);
+}
+
+.el-tabs__active-bar {
+  height: 2px;
+  background-color: var(--accent);
+}
+
+.el-tabs__item {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.el-tabs__item:hover {
+  color: var(--text-primary);
+}
+
+.el-tabs__item.is-active {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* ── Restrained Tags (1px Translucent Border) ── */
+.el-tag {
+  border-radius: var(--radius-sm);
+  height: 22px;
+  line-height: 20px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.el-tag--primary {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.el-tag--success {
+  background-color: var(--status-success-bg);
+  border-color: var(--status-success-border);
+  color: var(--status-success);
+}
+
+.el-tag--warning {
+  background-color: var(--status-warning-bg);
+  border-color: var(--status-warning-border);
+  color: var(--status-warning);
+}
+
+.el-tag--danger {
+  background-color: var(--status-danger-bg);
+  border-color: var(--status-danger-border);
+  color: var(--status-danger);
+}
+
+.el-tag--info {
+  background-color: var(--status-info-bg);
+  border-color: var(--status-info-border);
+  color: var(--status-info);
+}
+
+/* ── Segmented Radio Group ── */
+.el-radio-group {
+  display: inline-flex;
+  align-items: center;
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-subtle);
+  padding: 2px;
+  border-radius: var(--radius-control);
+  gap: 2px;
+}
+
+.el-radio-group .el-radio-button__inner {
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 500;
+  font-size: 12.5px;
+  box-shadow: none;
+  padding: 5px 12px;
+}
+
+.el-radio-group .el-radio-button.is-active .el-radio-button__inner {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+
+/* ── Pagination ── */
 .el-pagination .el-pager li,
 .el-pagination button {
-  border-radius: 6px !important;
-  min-width: 28px !important;
-  height: 28px !important;
-  font-weight: 500 !important;
+  border-radius: var(--radius-sm);
+  min-width: 28px;
+  height: 28px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
+
 .el-pagination .el-pager li.is-active {
-  background: var(--apple-blue) !important;
-  color: #ffffff !important;
+  background-color: var(--accent);
+  color: var(--accent-fg);
 }
 
-/* Refined Apple Tags */
-.el-tag {
-  border-radius: 6px !important;
-  padding: 0 8px !important;
-  height: 22px !important;
-  line-height: 20px !important;
-  font-size: 11.5px !important;
-  font-weight: 500 !important;
-  white-space: nowrap !important;
-  border: none !important;
-}
-.el-tag--primary { background-color: rgba(0, 122, 255, 0.1) !important; color: #007aff !important; }
-.el-tag--success { background-color: rgba(52, 199, 89, 0.14) !important; color: #248a3d !important; }
-.el-tag--warning { background-color: rgba(255, 149, 0, 0.14) !important; color: #c96a00 !important; }
-.el-tag--danger { background-color: rgba(255, 59, 48, 0.12) !important; color: #d70015 !important; }
-.el-tag--info { background-color: rgba(118, 118, 128, 0.12) !important; color: var(--el-text-color-regular) !important; }
-html[data-theme='dark'] .el-tag--primary { color: #409cff !important; background-color: rgba(10, 132, 255, 0.18) !important; }
-html[data-theme='dark'] .el-tag--success { color: #30d158 !important; background-color: rgba(48, 209, 88, 0.18) !important; }
-html[data-theme='dark'] .el-tag--warning { color: #ff9f0a !important; background-color: rgba(255, 159, 10, 0.18) !important; }
-html[data-theme='dark'] .el-tag--danger { color: #ff453a !important; background-color: rgba(255, 69, 58, 0.18) !important; }
-
-/* Authentic Apple Switch (#34c759 green) */
-.el-switch__core {
-  background: rgba(120, 120, 128, 0.28) !important;
-  border: none !important;
-  border-radius: 999px !important;
-}
-.el-switch.is-checked .el-switch__core {
-  background: #34c759 !important;
-}
-.el-switch__action {
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22) !important;
-}
-
-/* ═══════════════════════════════════════
-   macOS Native Sheets, Popovers & Context Menus
-   ═══════════════════════════════════════ */
+/* ── Dialogs, Drawers & Popovers ── */
 .el-dialog {
-  border-radius: 14px !important;
-  background: rgba(255, 255, 255, 0.94) !important;
-  backdrop-filter: blur(28px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
-  border: 1px solid var(--border-default) !important;
-  box-shadow: var(--shadow-lg) !important;
+  border-radius: var(--radius-modal);
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-lg);
 }
-html[data-theme='dark'] .el-dialog {
-  background: rgba(38, 38, 41, 0.94) !important;
-}
+
 .el-dialog__header {
-  border-bottom: 1px solid var(--border-subtle) !important;
-  padding: 16px 20px !important;
-  margin-right: 0 !important;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 16px 20px;
+  margin-right: 0;
 }
+
 .el-dialog__title {
-  font-size: 15px !important;
-  font-weight: 600 !important;
-  color: var(--el-text-color-primary) !important;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
 }
-.el-dialog__body { padding: 18px 20px !important; }
+
+.el-dialog__body {
+  padding: 18px 20px;
+}
+
 .el-dialog__footer {
-  border-top: 1px solid var(--border-subtle) !important;
-  padding: 12px 20px !important;
+  border-top: 1px solid var(--border-subtle);
+  padding: 12px 20px;
 }
 
 .el-drawer {
-  background: var(--surface-card) !important;
-  border-left: 1px solid var(--border-default) !important;
-  box-shadow: -12px 0 36px rgba(0, 0, 0, 0.14) !important;
-  border-radius: 0 !important;
-}
-.el-drawer__header {
-  margin-bottom: 0 !important;
-  padding: 16px 20px !important;
-  border-bottom: 1px solid var(--border-subtle) !important;
-  color: var(--el-text-color-primary) !important;
-  font-weight: 600 !important;
+  background-color: var(--bg-elevated);
+  border-left: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-lg);
 }
 
-/* Native macOS Context Menu (translucent vibrancy + blue hover selection!) */
+.el-drawer__header {
+  margin-bottom: 0;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
 .el-popper.is-light,
 .el-dropdown-menu {
-  background: rgba(250, 250, 252, 0.92) !important;
-  backdrop-filter: blur(24px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(190%) !important;
-  border: 1px solid var(--border-default) !important;
-  border-radius: 10px !important;
-  box-shadow: var(--shadow-md) !important;
-  padding: 5px !important;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  box-shadow: var(--shadow-md);
+  padding: 4px;
 }
-html[data-theme='dark'] .el-popper.is-light,
-html[data-theme='dark'] .el-dropdown-menu {
-  background: rgba(42, 42, 45, 0.92) !important;
-}
+
 .el-dropdown-menu__item {
-  border-radius: 6px !important;
-  margin: 1px 0 !important;
-  padding: 5px 11px !important;
-  font-size: 13px !important;
-  color: var(--el-text-color-primary) !important;
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--text-primary);
 }
+
 .el-dropdown-menu__item:hover,
 .el-dropdown-menu__item:focus {
-  background: var(--apple-blue) !important;
-  color: #ffffff !important;
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
 }
+
 .el-dropdown-menu__item--divided {
-  border-top-color: var(--border-subtle) !important;
-  margin-top: 5px !important;
+  border-top-color: var(--border-subtle);
+  margin-top: 4px;
 }
 
-/* macOS Floating Notification Banner */
 .el-message {
-  background: rgba(255, 255, 255, 0.92) !important;
-  backdrop-filter: blur(20px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
-  border: 1px solid var(--border-default) !important;
-  border-radius: 12px !important;
-  box-shadow: var(--shadow-md) !important;
-  padding: 10px 16px !important;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  box-shadow: var(--shadow-md);
+  padding: 10px 14px;
 }
-html[data-theme='dark'] .el-message {
-  background: rgba(44, 44, 46, 0.94) !important;
-}
+
 .el-message .el-message__content {
-  color: var(--el-text-color-primary) !important;
-  font-size: 13px !important;
-  font-weight: 500 !important;
-}
-.el-message--success .el-message__icon { color: #34c759 !important; }
-.el-message--warning .el-message__icon { color: #ff9500 !important; }
-.el-message--error .el-message__icon { color: #ff3b30 !important; }
-.el-message--info .el-message__icon { color: var(--apple-blue) !important; }
-
-.el-popper.is-dark {
-  background: rgba(28, 28, 30, 0.92) !important;
-  backdrop-filter: blur(16px) !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  border-radius: 7px !important;
-  font-size: 12px !important;
-  padding: 5px 9px !important;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
 }
 
-/* Scrollbars (macOS overlay-style thin thumb) */
-::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb {
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.18);
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.34);
-}
-html[data-theme='dark'] ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.2);
-}
-
-/* Smooth Transitions */
-.fade-page-enter-active,
-.fade-page-leave-active,
-.fade-enter-active,
-.fade-leave-active,
-.el-overlay-fade-enter-active,
-.el-overlay-fade-leave-active,
-.el-dialog-fade-enter-active,
-.el-dialog-fade-leave-active {
-  transition: opacity 0.15s ease !important;
-}
-.fade-page-enter-from,
-.fade-page-leave-to,
-.fade-enter-from,
-.fade-leave-to,
-.el-overlay-fade-enter-from,
-.el-overlay-fade-leave-to,
-.el-dialog-fade-enter-from,
-.el-dialog-fade-leave-to {
-  opacity: 0 !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-  }
-}
-
-/* ═══════════════════════════════════════
-   Page Header & Authentic macOS Segmented Control
-   ═══════════════════════════════════════ */
+/* ── Common Page Header & Filter Bar ── */
 .page-card .header,
 .page-header,
 .header-wrap {
@@ -724,21 +424,23 @@ html[data-theme='dark'] ::-webkit-scrollbar-thumb {
   gap: 12px;
   flex-wrap: wrap;
 }
+
 .page-card .header .title,
 .page-header h2 {
   margin: 0;
   font-size: 17px;
   font-weight: 600;
-  letter-spacing: -0.018em;
-  color: var(--el-text-color-primary);
-  font-family: var(--font-display);
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
 }
+
 .page-card .header .desc,
 .page-header .page-desc {
   margin: 2px 0 0;
   font-size: 12.5px;
-  color: var(--el-text-color-secondary);
+  color: var(--text-muted);
 }
+
 .page-card .actions,
 .page-actions,
 .header-actions {
@@ -747,92 +449,64 @@ html[data-theme='dark'] ::-webkit-scrollbar-thumb {
   gap: 8px;
   flex-wrap: wrap;
 }
+
 .page-card .filters,
 .filter-bar {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
+  margin-bottom: 16px;
 }
 
 .copy-endpoint,
 .copyable-cell {
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 12.5px;
   cursor: pointer;
   border-bottom: 1px dashed transparent;
   transition: color 0.12s ease, border-color 0.12s ease;
 }
+
 .copy-endpoint:hover,
 .copyable-cell:hover {
-  color: var(--apple-blue);
-  border-bottom-color: var(--apple-blue);
+  color: var(--accent);
+  border-bottom-color: var(--accent);
 }
 
-/* Authentic macOS NSSegmentedControl */
-.el-radio-group {
-  display: inline-flex;
-  align-items: center;
-  background: rgba(118, 118, 128, 0.12);
-  padding: 2px;
-  border-radius: 8px;
-  gap: 1px;
-}
-html[data-theme='dark'] .el-radio-group {
-  background: rgba(118, 118, 128, 0.24);
-}
-.el-radio-group .el-radio-button__inner {
-  border: none !important;
-  border-radius: 6px !important;
-  background: transparent !important;
-  color: var(--el-text-color-regular) !important;
-  font-weight: 500 !important;
-  font-size: 12.5px !important;
-  box-shadow: none !important;
-  padding: 4px 11px !important;
-}
-.el-radio-group .el-radio-button.is-active .el-radio-button__inner {
-  background: var(--surface-card) !important;
-  color: var(--el-text-color-primary) !important;
-  font-weight: 600 !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0.5px 1px rgba(0, 0, 0, 0.06) !important;
-}
-html[data-theme='dark'] .el-radio-group .el-radio-button.is-active .el-radio-button__inner {
-  background: #636366 !important;
-  color: #ffffff !important;
+/* ── Minimalist Scrollbars ── */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
 }
 
-.apple-money {
-  display: inline-flex;
-  align-items: baseline;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
-}
-.apple-money .am-cur {
-  font-size: 0.65em;
-  font-weight: 500;
-  color: var(--el-text-color-secondary);
-  margin-right: 2px;
-}
-.apple-money .am-int { font-weight: 600; }
-.apple-money .am-dec {
-  font-size: 0.68em;
-  font-weight: 500;
-  color: var(--el-text-color-secondary);
+::-webkit-scrollbar-track {
+  background: transparent;
 }
 
-@media (max-width: 1366px) {
-  .el-card__header { padding: 12px 16px !important; }
-  .el-card__body { padding: 14px 16px !important; }
-  .el-table .cell { padding-left: 8px !important; padding-right: 8px !important; }
+::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(113, 113, 122, 0.25);
 }
 
-@media (max-width: 768px) {
-  .page-header { flex-direction: column !important; align-items: flex-start !important; gap: 10px !important; }
-  .page-actions { width: 100%; display: flex; justify-content: space-between; }
-  .page-actions .el-button { flex: 1; margin-left: 0; }
-  .page-actions .el-button + .el-button { margin-left: 8px; }
-  .grid-layout { grid-template-columns: 1fr !important; gap: 12px !important; }
-  .el-dialog { width: 95% !important; margin-top: 8vh !important; }
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(113, 113, 122, 0.45);
+}
+
+html[data-theme='dark'] ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+html[data-theme='dark'] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms;
+    animation-duration: 0.01ms;
+  }
 }

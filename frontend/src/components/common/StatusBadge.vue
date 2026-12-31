@@ -10,12 +10,12 @@
       </div>
     </template>
     <span class="status-dot-badge" :class="`is-${type || 'info'}`">
-      <span class="sdb-dot"></span>
+      <span class="sdb-dot" aria-hidden="true"></span>
       <span>{{ text || '-' }}</span>
     </span>
   </el-tooltip>
   <span v-else class="status-dot-badge" :class="`is-${type || 'info'}`">
-    <span class="sdb-dot"></span>
+    <span class="sdb-dot" aria-hidden="true"></span>
     <span>{{ text || '-' }}</span>
   </span>
 </template>
@@ -24,50 +24,17 @@
 import { computed } from 'vue'
 
 const props = defineProps({
-  text: {
-    type: String,
-    default: ''
-  },
-  type: {
-    type: String,
-    default: 'info'
-  },
-  reason: {
-    type: String,
-    default: ''
-  },
-  source: {
-    type: String,
-    default: ''
-  },
-  checkAt: {
-    type: [String, Number, Date],
-    default: ''
-  },
-  isStale: {
-    type: Boolean,
-    default: false
-  },
-  staleText: {
-    type: String,
-    default: ''
-  },
-  updatedAt: {
-    type: [String, Number, Date],
-    default: ''
-  },
-  size: {
-    type: String,
-    default: 'default'
-  },
-  effect: {
-    type: String,
-    default: 'light'
-  },
-  placement: {
-    type: String,
-    default: 'top'
-  }
+  text: { type: String, default: '' },
+  type: { type: String, default: 'info' },
+  reason: { type: String, default: '' },
+  source: { type: String, default: '' },
+  checkAt: { type: [String, Number, Date], default: '' },
+  isStale: { type: Boolean, default: false },
+  staleText: { type: String, default: '' },
+  updatedAt: { type: [String, Number, Date], default: '' },
+  size: { type: String, default: 'default' },
+  effect: { type: String, default: 'light' },
+  placement: { type: String, default: 'top' }
 })
 
 const formatTime = (value) => {
@@ -103,36 +70,65 @@ const tooltipLines = computed(() => {
   line-height: 1.5;
   max-width: 380px;
 }
+
+/* Restrained Status Badge: translucent bg + 1px matching border + 6px dot */
 .status-dot-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   height: 22px;
   padding: 0 8px;
   border-radius: 6px;
   font-size: 12px;
   font-weight: 500;
+  line-height: 1;
   white-space: nowrap;
-  background: rgba(118, 118, 128, 0.11);
-  border: none;
-  color: var(--el-text-color-regular);
+  background-color: var(--status-info-bg);
+  border: 1px solid var(--status-info-border);
+  color: var(--status-info);
 }
+
 .sdb-dot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: 999px;
   flex-shrink: 0;
-  background: #8e8e93;
+  background-color: var(--status-info-dot);
 }
-.status-dot-badge.is-success .sdb-dot { background: #34c759; }
-.status-dot-badge.is-success { background: rgba(52, 199, 89, 0.13); color: #248a3d; }
-.status-dot-badge.is-danger .sdb-dot { background: #ff3b30; }
-.status-dot-badge.is-danger { color: #d70015; background: rgba(255, 59, 48, 0.12); }
-.status-dot-badge.is-warning .sdb-dot { background: #ff9500; }
-.status-dot-badge.is-warning { color: #c96a00; background: rgba(255, 149, 0, 0.14); }
-.status-dot-badge.is-primary .sdb-dot { background: var(--apple-blue); }
-.status-dot-badge.is-primary { background: rgba(0, 122, 255, 0.11); color: var(--apple-blue); }
-:global(html[data-theme='dark'] .status-dot-badge.is-success) { background: rgba(48, 209, 88, 0.16); color: #30d158; }
-:global(html[data-theme='dark'] .status-dot-badge.is-danger) { background: rgba(255, 69, 58, 0.16); color: #ff453a; }
-:global(html[data-theme='dark'] .status-dot-badge.is-warning) { background: rgba(255, 159, 10, 0.16); color: #ff9f0a; }
+
+.status-dot-badge.is-success {
+  background-color: var(--status-success-bg);
+  border-color: var(--status-success-border);
+  color: var(--status-success);
+}
+.status-dot-badge.is-success .sdb-dot {
+  background-color: var(--status-success-dot);
+}
+
+.status-dot-badge.is-danger {
+  background-color: var(--status-danger-bg);
+  border-color: var(--status-danger-border);
+  color: var(--status-danger);
+}
+.status-dot-badge.is-danger .sdb-dot {
+  background-color: var(--status-danger-dot);
+}
+
+.status-dot-badge.is-warning {
+  background-color: var(--status-warning-bg);
+  border-color: var(--status-warning-border);
+  color: var(--status-warning);
+}
+.status-dot-badge.is-warning .sdb-dot {
+  background-color: var(--status-warning-dot);
+}
+
+.status-dot-badge.is-primary {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+.status-dot-badge.is-primary .sdb-dot {
+  background-color: var(--accent);
+}
 </style>

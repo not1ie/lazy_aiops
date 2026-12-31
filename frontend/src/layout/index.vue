@@ -1,228 +1,275 @@
 <template>
-  <div class="layout-wrapper">
-    <!-- Main Central App Window Frame (MANGOS Reference Style) -->
-    <el-container class="layout-container" v-loading="loading">
-      <!-- Integrated Left Sidebar (Linear / Cloudflare Sectioned Control Nav) -->
-      <el-aside :width="isCollapsed ? '60px' : '228px'" class="aside" :class="{ 'is-collapsed': isCollapsed }">
-        <!-- Brand Header -->
-        <div class="logo" @click="router.push('/dashboard')" title="LazyOps 运行总览">
-          <div class="brand-mark">
-            <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" class="brand-svg">
-              <rect width="28" height="28" rx="6" fill="currentColor" />
-              <path d="M9.5 8.5V18.5H18.5" stroke="var(--brand-mark-fg)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-              <circle cx="17.5" cy="11" r="2.2" fill="#0066FF" />
-            </svg>
-          </div>
-          <span v-show="!isCollapsed" class="logo-brand-title">LazyOps</span>
+  <div class="ops-shell" v-loading="loading">
+    <!-- Left Navigation Sidebar (Linear / Supabase Style) -->
+    <aside
+      class="ops-sidebar"
+      :class="{ 'is-collapsed': isCollapsed }"
+      aria-label="主导航"
+    >
+      <!-- Brand Header -->
+      <div class="sidebar-brand" @click="router.push('/dashboard')" title="LazyOps 运行总览">
+        <span class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" class="brand-svg">
+            <rect width="24" height="24" rx="6" fill="currentColor" />
+            <path d="M8 7.5V16.5H16" stroke="var(--accent-fg)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="15.5" cy="9.5" r="1.8" fill="var(--accent-fg)" />
+          </svg>
+        </span>
+        <div v-show="!isCollapsed" class="brand-text">
+          <span class="brand-name">LazyOps</span>
+          <span class="brand-badge font-mono">OPS</span>
         </div>
+      </div>
 
-        <nav class="nav-scroll" aria-label="主导航">
-          <template v-for="menu in menuData" :key="menu.index">
-            <!-- Top-level single item (Dashboard) -->
-            <template v-if="!menu.children || menu.children.length === 0">
-              <el-tooltip v-if="isCollapsed" :content="menu.title" placement="right">
-                <button
-                  type="button"
-                  class="nav-item is-top"
-                  :class="{ 'is-active': activeMenuIndex === menu.index }"
-                  @click="handleSelect(menu.index)"
-                >
-                  <el-icon v-if="menu.icon"><component :is="menu.icon" /></el-icon>
-                </button>
-              </el-tooltip>
-              <button
-                v-else
-                type="button"
-                class="nav-item is-top"
-                :class="{ 'is-active': activeMenuIndex === menu.index }"
-                @click="handleSelect(menu.index)"
-              >
-                <el-icon v-if="menu.icon"><component :is="menu.icon" /></el-icon>
-                <span class="nav-item-label">{{ menu.title }}</span>
-              </button>
-            </template>
-
-            <!-- Sectioned group -->
-            <div v-else class="nav-group">
-              <el-popover
-                v-if="isCollapsed"
-                placement="right-start"
-                trigger="hover"
-                :width="176"
-                :show-arrow="false"
-                :offset="10"
-                popper-class="nav-collapsed-popover"
-              >
-                <template #reference>
-                  <button
-                    type="button"
-                    class="nav-item is-collapsed-group"
-                    :class="{ 'is-group-active': isGroupActive(menu) }"
-                  >
-                    <el-icon v-if="menu.icon"><component :is="menu.icon" /></el-icon>
-                  </button>
-                </template>
-                <div class="nav-pop-title">{{ menu.title }}</div>
-                <button
-                  v-for="child in menu.children"
-                  :key="child.index"
-                  type="button"
-                  class="nav-pop-item"
-                  :class="{ 'is-active': activeMenuIndex === child.index }"
-                  @click="handleSelect(child.index)"
-                >
-                  {{ child.title }}
-                </button>
-              </el-popover>
-
-              <template v-else>
-                <button
-                  type="button"
-                  class="nav-group-header"
-                  :class="{ 'is-open': isGroupOpen(menu.index), 'is-group-active': isGroupActive(menu) }"
-                  @click="toggleGroup(menu.index)"
-                >
-                  <span class="nav-group-left">
-                    <el-icon v-if="menu.icon" class="nav-group-icon"><component :is="menu.icon" /></el-icon>
-                    <span>{{ menu.title }}</span>
-                  </span>
-                  <el-icon class="nav-group-arrow"><ArrowRight /></el-icon>
-                </button>
-                <div v-show="isGroupOpen(menu.index)" class="nav-group-list">
-                  <button
-                    v-for="child in menu.children"
-                    :key="child.index"
-                    type="button"
-                    class="nav-item is-child"
-                    :class="{ 'is-active': activeMenuIndex === child.index }"
-                    @click="handleSelect(child.index)"
-                  >
-                    <span class="nav-item-label">{{ child.title }}</span>
-                  </button>
-                </div>
-              </template>
+      <!-- Navigation Sections -->
+      <nav class="sidebar-nav">
+        <template v-for="group in navGroups" :key="group.key">
+          <!-- Single Top Item (Overview -> Dashboard) -->
+          <template v-if="group.standalone">
+            <div v-if="!isCollapsed" class="nav-section-label">
+              <span>{{ group.label }}</span>
             </div>
+            <el-tooltip
+              v-for="item in group.items"
+              :key="item.index"
+              :disabled="!isCollapsed"
+              :content="item.title"
+              placement="right"
+            >
+              <button
+                type="button"
+                class="nav-link"
+                :class="{ 'is-active': activeMenuIndex === item.index }"
+                @click="handleSelect(item.index)"
+              >
+                <component :is="item.icon" class="nav-icon" :size="16" :stroke-width="1.75" />
+                <span v-show="!isCollapsed" class="nav-label">{{ item.title }}</span>
+              </button>
+            </el-tooltip>
           </template>
-        </nav>
 
-        <!-- Bottom Command Palette Trigger -->
-        <div class="sidebar-footer">
-          <el-tooltip v-if="isCollapsed" content="快捷命令面板 (⌘K)" placement="right">
-            <button type="button" class="sidebar-cmd-btn is-icon-only" @click="commandPaletteRef?.open()">
-              <el-icon><Search /></el-icon>
-            </button>
-          </el-tooltip>
-          <button v-else type="button" class="sidebar-cmd-btn" @click="commandPaletteRef?.open()">
-            <span class="sidebar-cmd-left">
-              <el-icon><Promotion /></el-icon>
-              <span>快捷命令</span>
-            </span>
-            <kbd class="sidebar-cmd-kbd">⌘K</kbd>
-          </button>
-        </div>
-      </el-aside>
-
-      <!-- Main Container Right Panel -->
-      <el-container class="right-panel">
-        <el-header class="header">
-          <div class="header-left">
-            <el-button class="icon-btn collapse-btn" :icon="isCollapsed ? 'Expand' : 'Fold'" @click="isCollapsed = !isCollapsed" />
-            <nav class="header-breadcrumb" aria-label="当前位置">
-              <span v-if="currentParentTitle" class="bc-parent">{{ currentParentTitle }}</span>
-              <span v-if="currentParentTitle" class="bc-sep">/</span>
-              <transition name="title-fade" mode="out-in">
-                <span class="page-title-label" :key="currentTitle">{{ currentTitle }}</span>
-              </transition>
-            </nav>
-          </div>
-
-          <div class="header-right">
-            <!-- Global Command Search -->
-            <button type="button" class="search-spotlight-btn" @click="commandPaletteRef?.open()">
-              <el-icon><Search /></el-icon>
-              <span class="spotlight-placeholder">搜索资产、命令或页面...</span>
-              <kbd class="spotlight-kbd">⌘K</kbd>
-            </button>
-
-            <!-- AI Copilot Trigger -->
-            <button
-              type="button"
-              class="ai-copilot-trigger"
-              title="智能运维助手 (Alt+A)"
-              @click="copilotDockRef?.toggleDrawer()"
+          <!-- Grouped Section -->
+          <div v-else class="nav-section">
+            <!-- Collapsed Icon Rail with Popover -->
+            <el-popover
+              v-if="isCollapsed"
+              placement="right-start"
+              trigger="hover"
+              :width="196"
+              :show-arrow="false"
+              :offset="10"
+              popper-class="ops-nav-popover"
             >
-              <el-icon><MagicStick /></el-icon>
-              <span class="ai-trigger-label">AI 助手</span>
-              <kbd class="ai-trigger-kbd">⌥A</kbd>
-            </button>
-
-            <!-- Theme Toggle Button -->
-            <button
-              type="button"
-              class="header-icon-btn"
-              :title="isDark ? '切换至浅色模式' : '切换至深色模式'"
-              :aria-label="isDark ? '切换至浅色模式' : '切换至深色模式'"
-              @click="toggleTheme"
-            >
-              <el-icon class="theme-toggle-icon" :class="{ 'is-dark': isDark }">
-                <Sunny v-if="isDark" />
-                <Moon v-else />
-              </el-icon>
-            </button>
-
-            <!-- Alert Center Button -->
-            <button type="button" class="header-icon-btn" @click="router.push('/alert/events')" title="告警事件中心">
-              <el-icon><Bell /></el-icon>
-            </button>
-
-            <el-dropdown trigger="click" @command="handleUserCommand">
-              <div class="user-chip" :title="username">
-                <span class="user-avatar-mono">{{ (username || 'A').slice(0, 1).toUpperCase() }}</span>
-                <span class="user-name-label">{{ username }}</span>
-              </div>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="password">修改密码</el-dropdown-item>
-                  <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
-                </el-dropdown-menu>
+              <template #reference>
+                <button
+                  type="button"
+                  class="nav-link is-rail-group"
+                  :class="{ 'is-group-active': isGroupActive(group) }"
+                  :aria-label="group.label"
+                >
+                  <component :is="group.icon" class="nav-icon" :size="16" :stroke-width="1.75" />
+                </button>
               </template>
-            </el-dropdown>
-          </div>
-        </el-header>
-
-        <el-main class="main">
-          <router-view v-slot="{ Component, route }">
-            <transition name="app-route-fade" mode="out-in">
-              <div class="route-view-stage" :key="route.fullPath">
-                <component :is="Component" />
+              <div class="nav-popover-header">{{ group.label }}</div>
+              <div class="nav-popover-list">
+                <button
+                  v-for="item in group.items"
+                  :key="item.index"
+                  type="button"
+                  class="nav-popover-item"
+                  :class="{ 'is-active': activeMenuIndex === item.index }"
+                  @click="handleSelect(item.index)"
+                >
+                  <component :is="item.icon" class="nav-popover-icon" :size="14" :stroke-width="1.75" />
+                  <span>{{ item.title }}</span>
+                </button>
               </div>
-            </transition>
-          </router-view>
-        </el-main>
-      </el-container>
+            </el-popover>
 
-      <el-dialog v-model="changePasswordVisible" title="修改密码" width="480px">
-        <el-form :model="passwordForm" label-width="100px" label-position="top">
-          <el-form-item label="旧密码">
-            <el-input v-model="passwordForm.old" type="password" show-password />
-          </el-form-item>
-          <el-form-item label="新密码">
-            <el-input v-model="passwordForm.new" type="password" show-password />
-          </el-form-item>
-          <el-form-item label="确认新密码">
-            <el-input v-model="passwordForm.confirm" type="password" show-password />
-          </el-form-item>
-        </el-form>
-        <template #footer>
-          <el-button @click="changePasswordVisible = false">取消</el-button>
-          <el-button type="primary" :loading="changePasswordSubmitting" @click="submitChangePassword">确认修改</el-button>
+            <!-- Expanded Section Header + Items -->
+            <template v-else>
+              <button
+                type="button"
+                class="nav-section-trigger"
+                :class="{ 'is-open': isGroupOpen(group.key), 'is-group-active': isGroupActive(group) }"
+                @click="toggleGroup(group.key)"
+              >
+                <span class="nav-section-title">{{ group.label }}</span>
+                <ChevronRight class="nav-section-chevron" :size="13" :stroke-width="1.75" />
+              </button>
+              <div v-show="isGroupOpen(group.key)" class="nav-section-items">
+                <button
+                  v-for="item in group.items"
+                  :key="item.index"
+                  type="button"
+                  class="nav-link"
+                  :class="{ 'is-active': activeMenuIndex === item.index }"
+                  @click="handleSelect(item.index)"
+                >
+                  <component :is="item.icon" class="nav-icon" :size="16" :stroke-width="1.75" />
+                  <span class="nav-label">{{ item.title }}</span>
+                </button>
+              </div>
+            </template>
+          </div>
         </template>
-      </el-dialog>
+      </nav>
 
-      <GlobalSearch v-model="globalSearchVisible" />
-      <GlobalCommandPalette ref="commandPaletteRef" />
-      <LazyCopilotDock ref="copilotDockRef" :hide-floating-button="true" />
-    </el-container>
+      <!-- Sidebar Footer: Quick Search / Collapse -->
+      <div class="sidebar-footer">
+        <el-tooltip :disabled="!isCollapsed" content="快捷命令面板 (⌘K)" placement="right">
+          <button
+            type="button"
+            class="sidebar-cmd-trigger"
+            :class="{ 'is-compact': isCollapsed }"
+            @click="commandPaletteRef?.open()"
+          >
+            <span class="sidebar-cmd-left">
+              <Search :size="15" :stroke-width="1.75" />
+              <span v-show="!isCollapsed">快捷命令</span>
+            </span>
+            <kbd v-show="!isCollapsed" class="ops-kbd">⌘K</kbd>
+          </button>
+        </el-tooltip>
+      </div>
+    </aside>
+
+    <!-- Main Right Workspace -->
+    <div class="ops-workspace">
+      <!-- Top Header (54px) -->
+      <header class="ops-header">
+        <div class="header-left">
+          <button
+            type="button"
+            class="header-icon-btn"
+            :title="isCollapsed ? '展开侧边栏' : '折叠侧边栏'"
+            :aria-label="isCollapsed ? '展开侧边栏' : '折叠侧边栏'"
+            @click="toggleSidebar"
+          >
+            <PanelLeftOpen v-if="isCollapsed" :size="17" :stroke-width="1.75" />
+            <PanelLeftClose v-else :size="17" :stroke-width="1.75" />
+          </button>
+
+          <span class="header-divider" aria-hidden="true"></span>
+
+          <!-- Minimalist Breadcrumb -->
+          <nav class="header-breadcrumb" aria-label="当前位置">
+            <span v-if="currentParentTitle" class="bc-parent">{{ currentParentTitle }}</span>
+            <ChevronRight v-if="currentParentTitle" class="bc-sep" :size="13" :stroke-width="1.75" />
+            <transition name="title-fade" mode="out-in">
+              <span class="bc-current" :key="currentTitle">{{ currentTitle }}</span>
+            </transition>
+          </nav>
+        </div>
+
+        <div class="header-right">
+          <!-- Prominent Global Quick Search Trigger (Cmd + K) -->
+          <button
+            type="button"
+            class="header-search-btn"
+            @click="commandPaletteRef?.open()"
+          >
+            <Search :size="14" :stroke-width="1.75" class="search-icon" />
+            <span class="search-placeholder">搜索主机、容器、页面...</span>
+            <kbd class="ops-kbd">⌘K</kbd>
+          </button>
+
+          <!-- Restrained AI Copilot Trigger -->
+          <button
+            type="button"
+            class="header-ghost-btn"
+            title="智能运维助手 (Alt+A)"
+            @click="copilotDockRef?.toggleDrawer()"
+          >
+            <Sparkles :size="15" :stroke-width="1.75" />
+            <span class="ghost-label">AI 助手</span>
+          </button>
+
+          <!-- Theme Switcher -->
+          <button
+            type="button"
+            class="header-icon-btn"
+            :title="isDark ? '切换至浅色模式' : '切换至暗黑模式'"
+            :aria-label="isDark ? '切换至浅色模式' : '切换至暗黑模式'"
+            @click="toggleTheme"
+          >
+            <Sun v-if="isDark" :size="16" :stroke-width="1.75" />
+            <Moon v-else :size="16" :stroke-width="1.75" />
+          </button>
+
+          <!-- Alert Notification Entry -->
+          <button
+            type="button"
+            class="header-icon-btn"
+            title="告警事件中心"
+            aria-label="告警事件中心"
+            @click="router.push('/alert/events')"
+          >
+            <Bell :size="16" :stroke-width="1.75" />
+          </button>
+
+          <span class="header-divider" aria-hidden="true"></span>
+
+          <!-- User Avatar Dropdown -->
+          <el-dropdown trigger="click" @command="handleUserCommand">
+            <button type="button" class="user-menu-trigger" :title="username">
+              <span class="user-avatar">{{ (username || 'A').slice(0, 1).toUpperCase() }}</span>
+              <span class="user-name">{{ username }}</span>
+            </button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="password">
+                  <span class="dropdown-item-inner">
+                    <Key :size="14" :stroke-width="1.75" />
+                    <span>修改密码</span>
+                  </span>
+                </el-dropdown-item>
+                <el-dropdown-item command="logout" divided>
+                  <span class="dropdown-item-inner is-danger">
+                    <LogOut :size="14" :stroke-width="1.75" />
+                    <span>退出登录</span>
+                  </span>
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </div>
+      </header>
+
+      <!-- Main Viewport Canvas (24px Padding) -->
+      <main class="ops-main">
+        <router-view v-slot="{ Component, route }">
+          <transition name="app-route-fade" mode="out-in">
+            <div class="route-view-stage" :key="route.fullPath">
+              <component :is="Component" />
+            </div>
+          </transition>
+        </router-view>
+      </main>
+    </div>
+
+    <!-- Change Password Modal (Preserved 100%) -->
+    <el-dialog v-model="changePasswordVisible" title="修改密码" width="460px">
+      <el-form :model="passwordForm" label-width="100px" label-position="top">
+        <el-form-item label="旧密码">
+          <el-input v-model="passwordForm.old" type="password" show-password />
+        </el-form-item>
+        <el-form-item label="新密码">
+          <el-input v-model="passwordForm.new" type="password" show-password />
+        </el-form-item>
+        <el-form-item label="确认新密码">
+          <el-input v-model="passwordForm.confirm" type="password" show-password />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="changePasswordVisible = false">取消</el-button>
+        <el-button type="primary" :loading="changePasswordSubmitting" @click="submitChangePassword">确认修改</el-button>
+      </template>
+    </el-dialog>
+
+    <GlobalSearch v-model="globalSearchVisible" />
+    <GlobalCommandPalette ref="commandPaletteRef" />
+    <LazyCopilotDock ref="copilotDockRef" :hide-floating-button="true" />
   </div>
 </template>
 
@@ -230,17 +277,76 @@
 import { computed, onMounted, ref, reactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { useTheme } from '@/utils/theme'
 import axios from 'axios'
+import {
+  Activity,
+  Archive,
+  Bell,
+  BellRing,
+  Blocks,
+  BookOpen,
+  Boxes,
+  CalendarClock,
+  ChevronRight,
+  ClipboardList,
+  Clock,
+  Cloud,
+  Container,
+  Cpu,
+  Database,
+  FileCheck2,
+  FileCode2,
+  FileSearch,
+  GitBranch,
+  GitCommitHorizontal,
+  GitFork,
+  Globe,
+  HardDrive,
+  History,
+  Key,
+  KeyRound,
+  KeySquare,
+  Layers,
+  LayoutDashboard,
+  Lock,
+  LogOut,
+  Moon,
+  Network,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Radar,
+  Rocket,
+  ScrollText,
+  Search,
+  Send,
+  Server,
+  Settings2,
+  Shield,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Stethoscope,
+  Sun,
+  Terminal,
+  TriangleAlert,
+  UserCog,
+  Users,
+  Wallet,
+  Workflow,
+  Wrench
+} from 'lucide-vue-next'
+import { useTheme } from '@/utils/theme'
 import GlobalCommandPalette from '@/components/GlobalCommandPalette.vue'
 import LazyCopilotDock from '@/components/LazyCopilotDock.vue'
 import GlobalSearch from '@/components/common/GlobalSearch.vue'
+
+const SIDEBAR_STORAGE_KEY = 'lazy_sidebar_collapsed'
 
 const route = useRoute()
 const router = useRouter()
 const { isDark, toggleTheme } = useTheme()
 
-const isCollapsed = ref(false)
+const isCollapsed = ref(localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1')
 const globalSearchVisible = ref(false)
 const commandPaletteRef = ref(null)
 const copilotDockRef = ref(null)
@@ -252,110 +358,106 @@ const passwordForm = reactive({ old: '', new: '', confirm: '' })
 const username = ref('Admin')
 const roleCode = ref(localStorage.getItem('role_code') || '')
 
-const currentTitle = computed(() => {
-  return route.meta?.title || '仪表盘'
-})
+const toggleSidebar = () => {
+  isCollapsed.value = !isCollapsed.value
+  localStorage.setItem(SIDEBAR_STORAGE_KEY, isCollapsed.value ? '1' : '0')
+}
 
-const currentParentTitle = computed(() => {
-  const path = route.path
-  for (const menu of menuData.value) {
-    if (menu.children && menu.children.some((c) => c.index === path)) {
-      return menu.title
-    }
+const currentTitle = computed(() => route.meta?.title || '仪表盘')
+
+const rawGroups = [
+  {
+    key: 'overview',
+    label: '概览',
+    icon: LayoutDashboard,
+    standalone: true,
+    items: [
+      { index: '/dashboard', title: '仪表盘', icon: LayoutDashboard, perm: 'dashboard' }
+    ]
+  },
+  {
+    key: 'infra',
+    label: '资产与网络',
+    icon: Server,
+    items: [
+      { index: '/host', title: '主机管理', icon: Server, perm: 'cmdb' },
+      { index: '/cmdb/cloud', title: '云资源', icon: Cloud, perm: 'cmdb' },
+      { index: '/cmdb/database', title: '数据库资产', icon: Database, perm: 'cmdb' },
+      { index: '/esxi', title: '虚拟化 (ESXi)', icon: HardDrive, perm: 'cmdb' },
+      { index: '/cmdb/network-devices', title: '网络与防火墙', icon: Network, perm: 'cmdb' },
+      { index: '/cmdb/topology', title: '服务拓扑', icon: GitFork, perm: 'cmdb' },
+      { index: '/cmdb/credential', title: '凭据管理', icon: KeyRound, perm: 'cmdb' }
+    ]
+  },
+  {
+    key: 'containers',
+    label: '容器与编排',
+    icon: Boxes,
+    items: [
+      { index: '/k8s/clusters', title: 'K8s 集群', icon: Boxes, perm: 'k8s' },
+      { index: '/docker', title: 'Docker 容器', icon: Container, perm: 'docker' },
+      { index: '/k8s/workloads', title: '工作负载', icon: Layers, perm: 'k8s' },
+      { index: '/k8s/pods', title: 'Pods', icon: Cpu, perm: 'k8s' },
+      { index: '/k8s/services', title: '服务发现', icon: Globe, perm: 'k8s' },
+      { index: '/cicd/pipelines', title: '流水线', icon: GitBranch, perm: 'cicd' },
+      { index: '/cicd/releases', title: '发布管理', icon: Rocket, perm: 'cicd' }
+    ]
+  },
+  {
+    key: 'observability',
+    label: '可观测性',
+    icon: Activity,
+    items: [
+      { index: '/monitor/hosts', title: '主机监控', icon: Activity, perm: 'monitor' },
+      { index: '/ops/blackbox', title: '业务拨测', icon: Radar, perm: 'cmdb' },
+      { index: '/alert/events', title: '告警事件', icon: BellRing, perm: 'alert' },
+      { index: '/alert/history', title: '告警复盘', icon: History, perm: 'alert' },
+      { index: '/remediation/logs', title: '故障自愈', icon: Wrench, perm: 'remediation' },
+      { index: '/oncall/schedules', title: '值班排班', icon: CalendarClock, perm: 'oncall' },
+      { index: '/notify/channels', title: '通知渠道', icon: Send, perm: 'notify' },
+      { index: '/domain/ssl', title: '域名证书', icon: ShieldCheck, perm: 'domain' },
+      { index: '/monitor/metrics', title: '数据源配置', icon: SlidersHorizontal, perm: 'monitor' },
+      { index: '/log/query', title: '日志查询', icon: FileSearch, perm: 'log' },
+      { index: '/log/library', title: '日志库', icon: ScrollText, perm: 'log' },
+      { index: '/log/alerts', title: '日志告警', icon: TriangleAlert, perm: 'log' },
+      { index: '/log/permissions', title: '日志权限', icon: Lock, perm: 'log' }
+    ]
+  },
+  {
+    key: 'automation',
+    label: '自动化与 AI',
+    icon: Terminal,
+    items: [
+      { index: '/executor', title: '批量执行', icon: Terminal, perm: 'executor' },
+      { index: '/task/schedules', title: '任务调度', icon: Clock, perm: 'task' },
+      { index: '/ops/backups', title: '自动备份', icon: Archive, perm: 'cmdb' },
+      { index: '/ops/timeline', title: '变更时间线', icon: GitCommitHorizontal, perm: 'cmdb' },
+      { index: '/workorder/orders', title: '运维工单', icon: ClipboardList, perm: 'workorder' },
+      { index: '/workflow/workflows', title: '运维编排', icon: Workflow, perm: 'workflow' },
+      { index: '/ansible/playbooks', title: 'Ansible 管理', icon: FileCode2, perm: 'ansible' },
+      { index: '/ai/assistant', title: 'AI 智能助手', icon: Sparkles, perm: 'ai' },
+      { index: '/ai/ops', title: '故障诊断', icon: Stethoscope, perm: 'ai' },
+      { index: '/knowledge/docs', title: 'AI 知识库', icon: BookOpen, perm: 'knowledge' },
+      { index: '/ai-skills', title: 'AI 技能管理', icon: Blocks, perm: 'ai' },
+      { index: '/ai/config', title: '模型接入配置', icon: Settings2, perm: 'ai' }
+    ]
+  },
+  {
+    key: 'security',
+    label: '安全与审计',
+    icon: Shield,
+    items: [
+      { index: '/jump/assets', title: '堡垒机接入', icon: Shield, perm: 'jump:asset' },
+      { index: '/sqlaudit/requests', title: 'SQL 审计', icon: FileCheck2, perm: 'sqlaudit' },
+      { index: '/system/users', title: '用户管理', icon: Users, perm: 'system:user' },
+      { index: '/system/roles', title: '角色管理', icon: UserCog, perm: 'system:role' },
+      { index: '/system/menus', title: '权限管理', icon: KeySquare, perm: 'system:permission' },
+      { index: '/cost/overview', title: '成本分析', icon: Wallet, perm: 'cost' }
+    ]
   }
-  return ''
-})
+]
 
-const menuData = computed(() => {
-  const allMenus = [
-    { index: '/dashboard', title: '仪表盘', icon: 'Menu', perm: 'dashboard' },
-    { 
-      index: 'asset', title: '资产管理', icon: 'Coin', perm: 'cmdb',
-      children: [
-        { index: '/host', title: '主机管理', perm: 'cmdb' },
-        { index: '/cmdb/credential', title: '凭据管理', perm: 'cmdb' },
-        { index: '/cmdb/database', title: '数据库资产', perm: 'cmdb' },
-        { index: '/cmdb/cloud', title: '云资源', perm: 'cmdb' },
-        { index: '/esxi', title: '虚拟化 (ESXi)', perm: 'cmdb' },
-        { index: '/cmdb/network-devices', title: '网络与防火墙', perm: 'cmdb' },
-        { index: '/cmdb/topology', title: '服务拓扑', perm: 'cmdb' },
-        { index: '/jump/assets', title: '堡垒机接入', perm: 'jump:asset' }
-      ]
-    },
-    {
-      index: 'k8s', title: '集群管理', icon: 'Platform', perm: 'k8s',
-      children: [
-        { index: '/k8s/clusters', title: 'K8s集群', perm: 'k8s' },
-        { index: '/docker', title: 'Docker容器', perm: 'docker' },
-        { index: '/k8s/workloads', title: '工作负载', perm: 'k8s' },
-        { index: '/k8s/pods', title: 'Pods', perm: 'k8s' },
-        { index: '/k8s/services', title: '服务发现', perm: 'k8s' }
-      ]
-    },
-    {
-      index: 'delivery', title: '应用发布', icon: 'Position', perm: 'cicd',
-      children: [
-        { index: '/cicd/pipelines', title: '流水线', perm: 'cicd' },
-        { index: '/cicd/releases', title: '发布管理', perm: 'cicd' }
-      ]
-    },
-    {
-      index: 'monitor', title: '监控中心', icon: 'Histogram', perm: 'monitor',
-      children: [
-        { index: '/monitor/hosts', title: '主机监控', perm: 'monitor' },
-        { index: '/ops/blackbox', title: '业务拨测', perm: 'cmdb' },
-        { index: '/monitor/metrics', title: '数据源配置', perm: 'monitor' },
-        { index: '/alert/events', title: '告警事件', perm: 'alert' },
-        { index: '/alert/history', title: '告警复盘', perm: 'alert' },
-        { index: '/remediation/logs', title: '故障自愈', perm: 'remediation' },
-        { index: '/oncall/schedules', title: '值班排班', perm: 'oncall' },
-        { index: '/notify/channels', title: '通知渠道', perm: 'notify' },
-        { index: '/domain/ssl', title: '域名证书', perm: 'domain' }
-      ]
-    },
-    {
-      index: 'log', title: '日志中心', icon: 'Document', perm: 'log',
-      children: [
-        { index: '/log/query', title: '日志查询', perm: 'log' },
-        { index: '/log/library', title: '日志库', perm: 'log' },
-        { index: '/log/alerts', title: '日志告警', perm: 'log' },
-        { index: '/log/permissions', title: '日志权限', perm: 'log' }
-      ]
-    },
-    {
-      index: 'task', title: '作业任务', icon: 'Cpu', perm: 'task',
-      children: [
-        { index: '/executor', title: '批量执行', perm: 'executor' },
-        { index: '/task/schedules', title: '任务调度', perm: 'task' },
-        { index: '/ops/backups', title: '自动备份', perm: 'cmdb' },
-        { index: '/ops/timeline', title: '变更时间线', perm: 'cmdb' },
-        { index: '/workorder/orders', title: '运维工单', perm: 'workorder' },
-        { index: '/workflow/workflows', title: '运维编排', perm: 'workflow' },
-        { index: '/ansible/playbooks', title: 'Ansible管理', perm: 'ansible' },
-        { index: '/sqlaudit/requests', title: 'SQL审计', perm: 'sqlaudit' }
-      ]
-    },
-    {
-      index: 'ai', title: 'AIOps智能', icon: 'MagicStick', perm: 'ai',
-      children: [
-        { index: '/ai/assistant', title: 'AI智能助手', perm: 'ai' },
-        { index: '/ai/config', title: '模型接入配置', perm: 'ai' },
-        { index: '/ai/ops', title: '故障诊断', perm: 'ai' },
-        { index: '/knowledge/docs', title: 'AI知识库', perm: 'knowledge' },
-        { index: '/ai-skills', title: 'AI技能管理', perm: 'ai' }
-      ]
-    },
-    {
-      index: 'system', title: '系统管理', icon: 'Setting', perm: 'system',
-      children: [
-        { index: '/system/users', title: '用户管理', perm: 'system:user' },
-        { index: '/system/roles', title: '角色管理', perm: 'system:role' },
-        { index: '/system/menus', title: '权限管理', perm: 'system:permission' },
-        { index: '/cost/overview', title: '成本分析', perm: 'cost' }
-      ]
-    }
-  ]
-
+const navGroups = computed(() => {
   let perms = []
   try {
     perms = JSON.parse(localStorage.getItem('permissions') || '[]')
@@ -363,7 +465,7 @@ const menuData = computed(() => {
   } catch (e) {
     perms = []
   }
-  
+
   const hasPerm = (code) => {
     if (!code) return true
     if (roleCode.value === 'admin') return true
@@ -383,50 +485,47 @@ const menuData = computed(() => {
     return false
   }
 
-  const filterMenu = (list) => {
-    return list.map(item => {
-      const copy = { ...item }
-      if (copy.children) {
-        copy.children = filterMenu(copy.children)
-      }
-      return copy
-    }).filter(item => {
-      if (item.children && item.children.length === 0) return false
-      return hasPerm(item.perm)
-    })
+  return rawGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => hasPerm(item.perm))
+    }))
+    .filter((group) => group.items.length > 0)
+})
+
+const currentParentTitle = computed(() => {
+  const path = route.path
+  for (const group of navGroups.value) {
+    if (group.standalone) continue
+    if (group.items.some((item) => item.index === path)) {
+      return group.label
+    }
   }
-
-  return filterMenu(allMenus)
+  return ''
 })
 
-const activeMenuIndex = computed(() => {
-  return route.path
-})
+const activeMenuIndex = computed(() => route.path)
 
-const openGroups = ref(new Set(['asset']))
+const openGroups = ref(new Set(['infra', 'containers']))
 
-const isGroupActive = (menu) => {
-  if (!menu?.children) return false
-  return menu.children.some((c) => c.index === route.path)
-}
+const isGroupActive = (group) => group.items.some((item) => item.index === route.path)
+const isGroupOpen = (key) => openGroups.value.has(key)
 
-const isGroupOpen = (groupKey) => openGroups.value.has(groupKey)
-
-const toggleGroup = (groupKey) => {
+const toggleGroup = (key) => {
   const next = new Set(openGroups.value)
-  if (next.has(groupKey)) next.delete(groupKey)
-  else next.add(groupKey)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
   openGroups.value = next
 }
 
 watch(
   () => route.path,
   (path) => {
-    for (const menu of menuData.value) {
-      if (menu.children && menu.children.some((c) => c.index === path)) {
-        if (!openGroups.value.has(menu.index)) {
+    for (const group of navGroups.value) {
+      if (!group.standalone && group.items.some((item) => item.index === path)) {
+        if (!openGroups.value.has(group.key)) {
           const next = new Set(openGroups.value)
-          next.add(menu.index)
+          next.add(group.key)
           openGroups.value = next
         }
         break
@@ -440,11 +539,15 @@ const handleSelect = (index) => {
   router.push(index)
 }
 
-const go = (path) => router.push(path)
-
 const handleUserCommand = (cmd) => {
-  if (cmd === 'password') { changePasswordVisible.value = true; return }
-  if (cmd === 'theme') { toggleTheme(); return }
+  if (cmd === 'password') {
+    changePasswordVisible.value = true
+    return
+  }
+  if (cmd === 'theme') {
+    toggleTheme()
+    return
+  }
   if (cmd === 'logout') {
     localStorage.clear()
     router.push('/login')
@@ -471,380 +574,409 @@ const submitChangePassword = async () => {
   changePasswordSubmitting.value = true
   try {
     const authHeaders = { Authorization: 'Bearer ' + localStorage.getItem('token') }
-    await axios.post('/api/v1/system/user/password', { old_password: passwordForm.old, new_password: passwordForm.new }, { headers: authHeaders })
+    await axios.post(
+      '/api/v1/system/user/password',
+      { old_password: passwordForm.old, new_password: passwordForm.new },
+      { headers: authHeaders }
+    )
     ElMessage.success('修改成功，请重新登录')
     localStorage.clear()
     router.push('/login')
   } catch (e) {
     ElMessage.error(e?.response?.data?.message || '修改失败')
-  } finally { changePasswordSubmitting.value = false }
+  } finally {
+    changePasswordSubmitting.value = false
+  }
 }
 </script>
 
 <style scoped>
-/* Direct Viewport Fill (NO outer margin or outer gradient) */
-.layout-wrapper {
-  position: relative;
+/* ── Root Application Shell ── */
+.ops-shell {
+  display: flex;
   width: 100vw;
   height: 100vh;
   overflow: hidden;
-  background: var(--page-bg) !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  box-sizing: border-box;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
 }
 
-/* Full Viewport App Window */
-.layout-container {
-  height: 100vh !important;
-  width: 100vw !important;
-  margin: 0 !important;
-  border-radius: 0 !important;
-  background: var(--page-bg) !important;
-  box-shadow: none !important;
-  overflow: hidden;
-  position: relative;
-  z-index: 10;
-}
-
-/* ── Native macOS Source List Sidebar ── */
-.aside {
-  margin: 0;
-  border-radius: 0 !important;
-  background: var(--sidebar-bg) !important;
-  box-shadow: none !important;
-  border-right: 1px solid var(--border-default) !important;
+/* ── Left Sidebar (232px / 64px Collapsed) ── */
+.ops-sidebar {
+  width: var(--layout-sidebar-width);
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  z-index: 100;
+  background-color: var(--bg-surface);
+  border-right: 1px solid var(--border-subtle);
+  transition: width 0.2s var(--ease-standard);
   overflow: hidden;
-  padding: 6px 0 8px;
-  transition: width 0.2s var(--ease-apple);
+  z-index: 30;
 }
 
-/* Logo Header */
-.logo {
-  height: 46px;
+.ops-sidebar.is-collapsed {
+  width: var(--layout-sidebar-collapsed);
+}
+
+/* Brand Header */
+.sidebar-brand {
+  height: var(--layout-header-height);
+  padding: 0 16px;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 9px;
-  padding: 0 16px;
-  border-bottom: none;
+  gap: 10px;
+  border-bottom: 1px solid var(--border-subtle);
   cursor: pointer;
   user-select: none;
   flex-shrink: 0;
 }
-.aside.is-collapsed .logo {
+
+.ops-sidebar.is-collapsed .sidebar-brand {
   justify-content: center;
   padding: 0;
-  gap: 0;
 }
-.brand-mark {
+
+.brand-logo {
   width: 26px;
   height: 26px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  color: var(--accent);
   flex-shrink: 0;
-  color: var(--apple-blue);
-  --brand-mark-fg: #ffffff;
 }
+
 .brand-svg {
   width: 26px;
   height: 26px;
   display: block;
 }
-.logo-brand-title {
-  font-family: var(--font-display);
-  font-size: 16px;
+
+.brand-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.brand-name {
+  font-size: 15px;
   font-weight: 600;
   letter-spacing: -0.02em;
-  color: var(--el-text-color-primary);
+  color: var(--text-primary);
   white-space: nowrap;
 }
 
-/* ── macOS Finder / System Settings Source List Navigation ── */
-.nav-scroll {
+.brand-badge {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+}
+
+/* Navigation Scroll Region */
+.sidebar-nav {
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 4px 10px;
+  padding: 12px 10px;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.aside.is-collapsed .nav-scroll {
-  padding: 4px 8px;
+.ops-sidebar.is-collapsed .sidebar-nav {
+  padding: 12px 10px;
+  align-items: center;
+  gap: 6px;
+}
+
+.nav-section {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ops-sidebar.is-collapsed .nav-section {
+  margin-top: 0;
+  width: 100%;
   align-items: center;
 }
 
-.nav-group {
-  margin-top: 4px;
+.nav-section-label {
+  padding: 2px 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  user-select: none;
 }
 
-.nav-group-header {
+.nav-section-trigger {
   width: 100%;
-  height: 28px;
-  padding: 0 8px;
+  height: 26px;
+  padding: 0 10px;
   border: none;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--el-text-color-secondary);
-  font-size: 11.5px;
-  font-weight: 600;
+  color: var(--text-muted);
   display: flex;
   align-items: center;
   justify-content: space-between;
   cursor: pointer;
-  transition: background-color 0.12s ease, color 0.12s ease;
+  transition: color 0.14s var(--ease-standard), background-color 0.14s var(--ease-standard);
 }
-.nav-group-header:hover {
-  background: rgba(0, 0, 0, 0.045);
-  color: var(--el-text-color-primary);
+
+.nav-section-trigger:hover {
+  color: var(--text-primary);
+  background-color: var(--bg-hover);
 }
-html[data-theme='dark'] .nav-group-header:hover {
-  background: rgba(255, 255, 255, 0.06);
+
+.nav-section-trigger.is-group-active {
+  color: var(--text-primary);
 }
-.nav-group-header.is-group-active {
-  color: var(--el-text-color-primary);
+
+.nav-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
-.nav-group-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
+
+.nav-section-chevron {
+  opacity: 0.6;
+  transition: transform 0.16s var(--ease-standard);
 }
-.nav-group-icon {
-  font-size: 14px;
-  color: var(--apple-blue);
-  opacity: 0.9;
-}
-.nav-group-arrow {
-  font-size: 10px;
-  opacity: 0.5;
-  transition: transform 0.15s ease;
-}
-.nav-group-header.is-open .nav-group-arrow {
+
+.nav-section-trigger.is-open .nav-section-chevron {
   transform: rotate(90deg);
 }
 
-.nav-group-list {
+.nav-section-items {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  margin: 2px 0 4px 0;
-  padding-left: 0;
-  border-left: none;
+  margin-top: 2px;
 }
 
-.nav-item {
+/* Nav Link Item (Translucent Active + Left 2px Accent Indicator) */
+.nav-link {
   position: relative;
   width: 100%;
-  height: 30px;
+  height: 32px;
   padding: 0 10px;
   border: none;
-  border-radius: 7px;
+  border-radius: var(--radius-control);
   background: transparent;
-  color: var(--sidebar-text);
+  color: var(--text-secondary);
   font-size: 13px;
-  font-weight: 450;
+  font-weight: 500;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   text-align: left;
   cursor: pointer;
-  transition: background-color 0.1s ease, color 0.1s ease;
+  transition: background-color 0.14s var(--ease-standard), color 0.14s var(--ease-standard);
 }
-.nav-item.is-child {
-  padding-left: 29px;
+
+.nav-link:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
 }
-.nav-item .el-icon {
-  font-size: 15px;
-  color: var(--apple-blue);
-}
-.nav-item:hover {
-  background: rgba(0, 0, 0, 0.045);
-}
-html[data-theme='dark'] .nav-item:hover {
-  background: rgba(255, 255, 255, 0.06);
-}
-.nav-item.is-top {
-  height: 32px;
-  margin-bottom: 4px;
-  font-weight: 500;
-}
-/* Authentic macOS Source List Selection */
-.nav-item.is-active {
-  background: rgba(0, 0, 0, 0.08);
-  color: var(--el-text-color-primary);
+
+.nav-link.is-active {
+  background-color: var(--bg-active);
+  color: var(--accent);
   font-weight: 600;
 }
-html[data-theme='dark'] .nav-item.is-active {
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
+
+.nav-link.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background-color: var(--accent);
 }
-.nav-item-label {
+
+.nav-icon {
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.nav-link.is-active .nav-icon {
+  opacity: 1;
+}
+
+.nav-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.aside.is-collapsed .nav-item.is-top,
-.aside.is-collapsed .nav-item.is-collapsed-group {
-  width: 36px;
-  height: 36px;
+/* Collapsed 64px Icon Rail */
+.ops-sidebar.is-collapsed .nav-link {
+  width: 40px;
+  height: 38px;
   padding: 0;
   justify-content: center;
-  margin-bottom: 3px;
-  border-radius: 8px;
-}
-.aside.is-collapsed .nav-item.is-group-active {
-  background: rgba(0, 0, 0, 0.08);
-  color: var(--apple-blue);
-}
-html[data-theme='dark'] .aside.is-collapsed .nav-item.is-group-active {
-  background: rgba(255, 255, 255, 0.12);
 }
 
-.nav-pop-title {
-  font-size: 11.5px;
+.ops-sidebar.is-collapsed .nav-link.is-group-active {
+  background-color: var(--bg-active);
+  color: var(--accent);
+}
+
+.ops-sidebar.is-collapsed .nav-link.is-group-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background-color: var(--accent);
+}
+
+/* Collapsed Popover Menu */
+.nav-popover-header {
+  padding: 6px 10px 8px;
+  font-size: 11px;
   font-weight: 600;
-  color: var(--el-text-color-secondary);
-  padding: 4px 10px 6px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
   border-bottom: 1px solid var(--border-subtle);
   margin-bottom: 4px;
 }
-.nav-pop-item {
+
+.nav-popover-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-popover-item {
   width: 100%;
-  height: 28px;
+  height: 30px;
   padding: 0 10px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--el-text-color-primary);
+  color: var(--text-secondary);
   font-size: 12.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   text-align: left;
   cursor: pointer;
-  display: block;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
-.nav-pop-item:hover {
-  background: var(--apple-blue);
-  color: #ffffff;
+
+.nav-popover-item:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
 }
-.nav-pop-item.is-active {
-  background: rgba(0, 122, 255, 0.12);
-  color: var(--apple-blue);
+
+.nav-popover-item.is-active {
+  background-color: var(--bg-active);
+  color: var(--accent);
   font-weight: 600;
 }
 
-/* Sidebar Footer Native Command Trigger */
+.nav-popover-icon {
+  flex-shrink: 0;
+}
+
+/* Sidebar Footer */
 .sidebar-footer {
-  padding: 8px 10px 6px;
+  padding: 10px;
   border-top: 1px solid var(--border-subtle);
-  margin-top: auto;
+  flex-shrink: 0;
   display: flex;
   justify-content: center;
 }
-.sidebar-cmd-btn {
+
+.sidebar-cmd-trigger {
   width: 100%;
-  height: 32px;
+  height: 34px;
   padding: 0 10px;
-  border-radius: 7px;
-  background: rgba(0, 0, 0, 0.045);
-  border: 1px solid transparent;
-  color: var(--el-text-color-regular);
+  border-radius: var(--radius-control);
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
   font-size: 12.5px;
   font-weight: 500;
   display: flex;
   align-items: center;
   justify-content: space-between;
   cursor: pointer;
-  transition: background-color 0.12s ease, color 0.12s ease;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
 }
-html[data-theme='dark'] .sidebar-cmd-btn {
-  background: rgba(255, 255, 255, 0.07);
+
+.sidebar-cmd-trigger:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
 }
-.sidebar-cmd-btn:hover {
-  background: rgba(0, 0, 0, 0.08);
-  color: var(--el-text-color-primary);
-}
-html[data-theme='dark'] .sidebar-cmd-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
-}
-.sidebar-cmd-btn.is-icon-only {
-  width: 34px;
-  height: 34px;
+
+.sidebar-cmd-trigger.is-compact {
+  width: 40px;
+  height: 36px;
   padding: 0;
   justify-content: center;
 }
+
 .sidebar-cmd-left {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-}
-.sidebar-cmd-kbd {
-  font-size: 10.5px;
-  font-family: var(--font-mono);
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--surface-card);
-  border: 1px solid var(--border-subtle);
-  color: var(--el-text-color-secondary);
+  gap: 8px;
 }
 
-/* ── Right Panel Container ── */
-.right-panel {
+/* ── Right Workspace ── */
+.ops-workspace {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  min-width: 0;
   overflow: hidden;
-  background: var(--page-bg);
+  background-color: var(--bg-canvas);
 }
 
-/* ── Native macOS Unified Translucent Titlebar ── */
-.header {
-  height: 52px;
-  padding: 0 20px 0 16px;
+/* ── Top Header (54px) ── */
+.ops-header {
+  height: var(--layout-header-height);
+  padding: 0 24px 0 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: rgba(245, 245, 247, 0.82) !important;
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border-bottom: 1px solid var(--border-subtle) !important;
-  box-shadow: none !important;
+  gap: 16px;
+  background-color: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
   z-index: 20;
-}
-html[data-theme='dark'] .header {
-  background: rgba(28, 28, 30, 0.82) !important;
 }
 
 .header-left {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 
-.collapse-btn {
-  border: none !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  color: var(--el-text-color-secondary) !important;
-  width: 30px !important;
-  height: 30px !important;
-  border-radius: 6px !important;
-  padding: 0 !important;
-}
-.collapse-btn:hover {
-  color: var(--el-text-color-primary) !important;
-  background: rgba(0, 0, 0, 0.06) !important;
-}
-html[data-theme='dark'] .collapse-btn:hover {
-  background: rgba(255, 255, 255, 0.08) !important;
+.header-divider {
+  width: 1px;
+  height: 16px;
+  background-color: var(--border-subtle);
+  flex-shrink: 0;
 }
 
 .header-breadcrumb {
@@ -853,180 +985,193 @@ html[data-theme='dark'] .collapse-btn:hover {
   gap: 6px;
   min-width: 0;
 }
+
 .bc-parent {
   font-size: 13px;
   font-weight: 500;
-  color: var(--el-text-color-secondary);
+  color: var(--text-muted);
   white-space: nowrap;
 }
+
 .bc-sep {
-  font-size: 12px;
-  color: var(--el-text-color-placeholder);
-  user-select: none;
+  color: var(--text-faint);
+  flex-shrink: 0;
 }
-.page-title-label {
-  font-size: 14.5px;
+
+.bc-current {
+  font-size: 13.5px;
   font-weight: 600;
-  letter-spacing: -0.015em;
-  color: var(--el-text-color-primary);
-  font-family: var(--font-display);
+  color: var(--text-primary);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .header-right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
-/* Native macOS Toolbar Search Field */
-.search-spotlight-btn {
+/* Global Quick Search Button (Cmd + K) */
+.header-search-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  height: 30px;
-  padding: 0 9px;
-  border-radius: 7px;
-  background: rgba(0, 0, 0, 0.05);
-  border: 1px solid rgba(0, 0, 0, 0.05);
-  color: var(--el-text-color-secondary);
-  font-size: 12.5px;
-  cursor: pointer;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
-}
-html[data-theme='dark'] .search-spotlight-btn {
-  background: rgba(255, 255, 255, 0.07);
-  border-color: rgba(255, 255, 255, 0.06);
-}
-.search-spotlight-btn:hover {
-  background: rgba(0, 0, 0, 0.075);
-  color: var(--el-text-color-primary);
-}
-html[data-theme='dark'] .search-spotlight-btn:hover {
-  background: rgba(255, 255, 255, 0.11);
-}
-.spotlight-placeholder {
-  font-size: 12.5px;
-  padding-right: 12px;
-}
-.spotlight-kbd,
-.ai-trigger-kbd {
-  font-size: 10px;
-  font-weight: 500;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--surface-card);
+  gap: 8px;
+  height: 32px;
+  min-width: 220px;
+  padding: 0 8px 0 10px;
+  border-radius: var(--radius-control);
+  background-color: var(--bg-canvas);
   border: 1px solid var(--border-subtle);
-  color: var(--el-text-color-secondary);
-  font-family: var(--font-mono);
-}
-
-/* macOS Toolbar Tinted AI Trigger */
-.ai-copilot-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 7px;
-  border: none;
-  background: rgba(0, 122, 255, 0.1);
-  color: var(--apple-blue);
+  color: var(--text-muted);
   font-size: 12.5px;
-  font-weight: 500;
   cursor: pointer;
-  transition: background-color 0.12s ease;
-  white-space: nowrap;
-}
-.ai-copilot-trigger:hover {
-  background: rgba(0, 122, 255, 0.16);
-}
-.ai-copilot-trigger .el-icon {
-  font-size: 14px;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
 }
 
-/* macOS Borderless Toolbar Icon Buttons */
-.header-icon-btn {
-  width: 30px;
-  height: 30px;
-  border-radius: 6px;
-  background: transparent;
-  border: none;
+.header-search-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.search-icon {
+  flex-shrink: 0;
+}
+
+.search-placeholder {
+  flex: 1;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ops-kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
-  padding: 0;
-  color: var(--el-text-color-secondary);
-  transition: background-color 0.12s ease, color 0.12s ease;
-}
-.header-icon-btn:hover {
-  color: var(--el-text-color-primary);
-  background: rgba(0, 0, 0, 0.06);
-}
-html[data-theme='dark'] .header-icon-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
-.theme-toggle-icon {
-  font-size: 15px;
-}
-.theme-toggle-icon.is-dark {
-  color: #ff9f0a;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+  flex-shrink: 0;
 }
 
-/* macOS Compact User Chip */
-.user-chip {
+.header-ghost-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
-  padding: 0 8px 0 4px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  background-color: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
   cursor: pointer;
-  border-radius: 7px;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.header-ghost-btn:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.header-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-control);
   background: transparent;
-  border: none;
-  transition: background-color 0.12s ease;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
-.user-chip:hover {
-  background: rgba(0, 0, 0, 0.06);
+
+.header-icon-btn:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
 }
-html[data-theme='dark'] .user-chip:hover {
-  background: rgba(255, 255, 255, 0.08);
+
+/* User Avatar Menu */
+.user-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px 0 4px;
+  border-radius: var(--radius-control);
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
 }
-.user-avatar-mono {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--apple-blue);
-  color: #ffffff;
-  font-size: 11px;
+
+.user-menu-trigger:hover {
+  background-color: var(--bg-hover);
+}
+
+.user-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background-color: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-size: 11.5px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
-.user-name-label {
-  font-size: 12.5px;
+
+.user-name {
+  font-size: 13px;
   font-weight: 500;
-  color: var(--el-text-color-primary);
-  max-width: 84px;
+  max-width: 96px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Main View Container */
-.main {
-  flex: 1;
-  padding: 16px 22px 24px !important;
-  overflow: auto;
-  box-sizing: border-box;
+.dropdown-item-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
+
+.dropdown-item-inner.is-danger {
+  color: var(--status-danger);
+}
+
+/* ── Main Content Canvas (24px Padding) ── */
+.ops-main {
+  flex: 1;
+  min-width: 0;
+  padding: var(--layout-main-padding);
+  overflow: auto;
+}
+
 .route-view-stage {
   min-height: 100%;
 }
 
-/* Clean Module Transitions */
+/* Transitions */
 .app-route-fade-enter-active {
   transition: opacity 0.14s ease;
 }
@@ -1045,5 +1190,24 @@ html[data-theme='dark'] .user-chip:hover {
 .title-fade-enter-from,
 .title-fade-leave-to {
   opacity: 0;
+}
+
+/* Responsive Header Adaptation */
+@media (max-width: 960px) {
+  .ops-header {
+    padding: 0 14px;
+  }
+  .header-search-btn {
+    min-width: auto;
+    padding: 0 8px;
+  }
+  .search-placeholder,
+  .ghost-label,
+  .user-name {
+    display: none;
+  }
+  .ops-main {
+    padding: 16px;
+  }
 }
 </style>
