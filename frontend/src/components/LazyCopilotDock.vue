@@ -48,7 +48,7 @@
         </div>
 
         <!-- 消息列表 -->
-        <div class="message-list" ref="msgListRef">
+        <div class="message-list" ref="msgListRef" @click="onDockMarkdownClick">
           <div v-for="(msg, idx) in messages" :key="idx" :class="['msg-bubble', msg.role]">
             <div class="msg-avatar">
               <el-icon><User v-if="msg.role === 'user'" /><Cpu v-else /></el-icon>
@@ -110,9 +110,12 @@ import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { ChatDotRound } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { marked } from 'marked'
-import DOMPurify from 'dompurify'
+import { renderOpsMarkdown, handleOpsCodeCopyClick } from '@/utils/opsMarkdown'
 import axios from 'axios'
+
+const onDockMarkdownClick = (event) => {
+  handleOpsCodeCopyClick(event, () => ElMessage.success('代码已复制'))
+}
 
 const props = defineProps({
   hideFloatingButton: {
@@ -149,10 +152,7 @@ function formatNow() {
   return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`
 }
 
-const renderMarkdown = (text) => {
-  if (!text) return ''
-  return DOMPurify.sanitize(marked.parse(text))
-}
+const renderMarkdown = (text) => renderOpsMarkdown(text)
 
 const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` })
 

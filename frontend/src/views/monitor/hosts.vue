@@ -92,42 +92,65 @@
       </div>
     </div>
 
-    <el-row :gutter="16" class="summary-row motion-up delay-4">
-      <el-col :span="6"><el-card class="summary-card"><div class="card-title">主机数</div><div class="card-value">{{ summary.total }}</div></el-card></el-col>
-      <el-col :span="6">
-        <el-card class="summary-card">
-          <div class="card-title">CPU 平均</div>
-          <el-progress type="dashboard" :percentage="Number(summary.avgCpu)" :color="progressColor(Number(summary.avgCpu))" />
-        </el-card>
-      </el-col>
-      <el-col :span="6">
-        <el-card class="summary-card">
-          <div class="card-title">内存 平均</div>
-          <el-progress type="dashboard" :percentage="Number(summary.avgMem)" :color="progressColor(Number(summary.avgMem))" />
-        </el-card>
-      </el-col>
-      <el-col :span="6">
-        <el-card class="summary-card">
-          <div class="card-title">磁盘 平均</div>
-          <el-progress type="dashboard" :percentage="Number(summary.avgDisk)" :color="progressColor(Number(summary.avgDisk))" />
-        </el-card>
-      </el-col>
-    </el-row>
+    <div class="bento-kpi-grid">
+      <div class="bento-kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-label">纳管监控主机</span>
+          <span class="kpi-sub font-mono">正常 {{ healthSummary.ok }} / 异常 {{ healthSummary.warn + healthSummary.critical }}</span>
+        </div>
+        <div class="kpi-value font-mono">{{ summary.total }}</div>
+        <div class="kpi-bar-track">
+          <div class="kpi-bar-fill is-ok" :style="{ width: summary.total ? `${(healthSummary.ok / summary.total) * 100}%` : '0%' }"></div>
+        </div>
+        <div class="kpi-foot font-mono">
+          <span>健康 {{ healthSummary.ok }}</span>
+          <span>预警 {{ healthSummary.warn }}</span>
+          <span>严重 {{ healthSummary.critical }}</span>
+        </div>
+      </div>
 
-    <el-row :gutter="16" class="health-row motion-up delay-5">
-      <el-col :span="6"><el-card class="summary-card"><div class="card-title">健康</div><div class="card-value health-ok">{{ healthSummary.ok }}</div></el-card></el-col>
-      <el-col :span="6"><el-card class="summary-card"><div class="card-title">预警</div><div class="card-value health-warn">{{ healthSummary.warn }}</div></el-card></el-col>
-      <el-col :span="6"><el-card class="summary-card"><div class="card-title">严重</div><div class="card-value health-critical">{{ healthSummary.critical }}</div></el-card></el-col>
-      <el-col :span="6">
-        <el-card class="summary-card">
-          <div class="card-title">当前主机</div>
-          <div class="card-sub">{{ selectedHost.instance || '-' }}</div>
-          <div class="card-mini">
-            CPU {{ selectedHost.cpu || '0.00' }}% / 内存 {{ selectedHost.memory || '0.00' }}%
-          </div>
-        </el-card>
-      </el-col>
-    </el-row>
+      <div class="bento-kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-label">CPU 平均水位</span>
+          <span class="kpi-sub font-mono">近 {{ rangeLabel }}</span>
+        </div>
+        <div class="kpi-value font-mono">{{ Number(summary.avgCpu || 0).toFixed(1) }}<span class="kpi-unit">%</span></div>
+        <div class="kpi-bar-track">
+          <div class="kpi-bar-fill" :class="Number(summary.avgCpu) >= 85 ? 'is-danger' : (Number(summary.avgCpu) >= 70 ? 'is-warn' : 'is-accent')" :style="{ width: `${Math.min(100, Number(summary.avgCpu || 0))}%` }"></div>
+        </div>
+        <div class="kpi-foot font-mono">
+          <span>当前焦点: {{ selectedHost.cpu || '0.00' }}%</span>
+        </div>
+      </div>
+
+      <div class="bento-kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-label">内存平均水位</span>
+          <span class="kpi-sub font-mono">全局均值</span>
+        </div>
+        <div class="kpi-value font-mono">{{ Number(summary.avgMem || 0).toFixed(1) }}<span class="kpi-unit">%</span></div>
+        <div class="kpi-bar-track">
+          <div class="kpi-bar-fill" :class="Number(summary.avgMem) >= 85 ? 'is-danger' : (Number(summary.avgMem) >= 70 ? 'is-warn' : 'is-ok')" :style="{ width: `${Math.min(100, Number(summary.avgMem || 0))}%` }"></div>
+        </div>
+        <div class="kpi-foot font-mono">
+          <span>当前焦点: {{ selectedHost.memory || '0.00' }}%</span>
+        </div>
+      </div>
+
+      <div class="bento-kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-label">磁盘平均水位</span>
+          <span class="kpi-sub font-mono" :title="selectedHost.instance || '-'">{{ formatHostDisplayName(selectedHost.instance) }}</span>
+        </div>
+        <div class="kpi-value font-mono">{{ Number(summary.avgDisk || 0).toFixed(1) }}<span class="kpi-unit">%</span></div>
+        <div class="kpi-bar-track">
+          <div class="kpi-bar-fill" :class="Number(summary.avgDisk) >= 85 ? 'is-danger' : (Number(summary.avgDisk) >= 70 ? 'is-warn' : 'is-accent')" :style="{ width: `${Math.min(100, Number(summary.avgDisk || 0))}%` }"></div>
+        </div>
+        <div class="kpi-foot font-mono">
+          <span>实例: {{ selectedHost.instance || '-' }}</span>
+        </div>
+      </div>
+    </div>
 
     <template v-for="panel in panels" :key="panel.id">
       <el-card v-if="panel.id === 'top' && panel.visible" class="panel-card motion-up delay-6">
@@ -167,32 +190,32 @@
       </el-card>
     </template>
 
-    <el-table :fit="true" class="motion-up delay-8" :data="filteredRows" v-loading="loading" style="width: 100%; margin-top: 12px" @row-click="selectInstance">
+    <el-table :fit="true" class="monitor-host-table" :data="filteredRows" v-loading="loading" style="width: 100%; margin-top: 16px" @row-click="selectInstance">
         <el-table-column label="主机 / 实例" min-width="240">
         <template #default="{ row }">
           <div style="display: flex; flex-direction: column;">
-            <span style="font-weight: 600; color: var(--el-text-color-primary)">{{ formatHostDisplayName(row.instance) }}</span>
-            <span style="font-size: 11px; color: var(--el-text-color-secondary)">{{ row.instance }}</span>
+            <span class="font-mono" style="font-weight: 600; color: var(--text-primary)">{{ formatHostDisplayName(row.instance) }}</span>
+            <span class="font-mono" style="font-size: 11.5px; color: var(--text-muted)">{{ row.instance }}</span>
           </div>
         </template>
       </el-table-column>
       <el-table-column v-slot="scope" v-if="columns.cpu" label="CPU(%)" width="120" sortable>
-        <span>{{ scope.row.cpu }}</span>
+        <span class="font-mono">{{ scope.row.cpu }}</span>
       </el-table-column>
       <el-table-column v-slot="scope" v-if="columns.memory" label="内存(%)" width="120" sortable>
-        <span>{{ scope.row.memory }}</span>
+        <span class="font-mono">{{ scope.row.memory }}</span>
       </el-table-column>
       <el-table-column v-slot="scope" v-if="columns.disk" label="磁盘(%)" width="120" sortable>
-        <span>{{ scope.row.disk }}</span>
+        <span class="font-mono">{{ scope.row.disk }}</span>
       </el-table-column>
       <el-table-column v-slot="scope" v-if="columns.load1" label="Load1" width="120" sortable>
-        <span>{{ scope.row.load1 }}</span>
+        <span class="font-mono">{{ scope.row.load1 }}</span>
       </el-table-column>
       <el-table-column v-slot="scope" v-if="columns.network" label="网络(MB/s)" width="140" sortable>
-        <span>{{ scope.row.network }}</span>
+        <span class="font-mono">{{ scope.row.network }}</span>
       </el-table-column>
       <el-table-column v-slot="scope" v-if="columns.uptime" label="运行时长" width="160">
-        <span>{{ scope.row.uptime }}</span>
+        <span class="font-mono">{{ scope.row.uptime }}</span>
       </el-table-column>
     </el-table>
   </el-card>
@@ -426,16 +449,49 @@ const ensureCharts = () => {
   }
 }
 
+const OPS_CHART_PALETTE = ['#2563EB', '#10B981', '#F59E0B', '#6366F1', '#0EA5E9', '#64748B']
+
 const renderChart = (chart, title, labels, series, unit) => {
   if (!chart) return chart
+  const mutedText = isDark.value ? '#A1A1AA' : '#71717A'
+  const gridLine = isDark.value ? 'rgba(255, 255, 255, 0.06)' : 'rgba(24, 24, 27, 0.06)'
+  const styledSeries = (series || []).map((s, idx) => ({
+    ...s,
+    smooth: 0.25,
+    showSymbol: false,
+    lineStyle: { width: 1.8 },
+    color: OPS_CHART_PALETTE[idx % OPS_CHART_PALETTE.length]
+  }))
   const option = {
-    title: { text: title, left: 'left', textStyle: { fontSize: 12 } },
-    tooltip: { trigger: 'axis', valueFormatter: (val) => `${Number(val).toFixed(2)} ${unit}` },
-    legend: { top: 24, type: 'scroll' },
-    grid: { left: 50, right: 20, top: 60, bottom: 30 },
-    xAxis: { type: 'category', data: labels },
-    yAxis: { type: 'value' },
-    series
+    backgroundColor: 'transparent',
+    color: OPS_CHART_PALETTE,
+    title: { text: title, left: 'left', textStyle: { fontSize: 12.5, fontWeight: 600, color: isDark.value ? '#F4F4F5' : '#18181B' } },
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: 'rgba(24, 24, 27, 0.92)',
+      borderColor: 'rgba(255, 255, 255, 0.12)',
+      borderWidth: 1,
+      textStyle: { color: '#F4F4F5', fontSize: 12 },
+      extraCssText: 'backdrop-filter: blur(10px); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);',
+      valueFormatter: (val) => `${Number(val).toFixed(2)} ${unit}`
+    },
+    legend: { top: 24, type: 'scroll', textStyle: { color: mutedText, fontSize: 11.5 } },
+    grid: { left: 48, right: 16, top: 56, bottom: 26 },
+    xAxis: {
+      type: 'category',
+      data: labels,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: mutedText, fontSize: 11 }
+    },
+    yAxis: {
+      type: 'value',
+      axisLine: { show: false },
+      axisTick: { show: false },
+      splitLine: { lineStyle: { color: gridLine, type: 'dashed' } },
+      axisLabel: { color: mutedText, fontSize: 11 }
+    },
+    series: styledSeries
   }
   try {
     chart.setOption(option, true)
@@ -507,38 +563,57 @@ const renderBarChart = (chart, title, items, valueKey, unit) => {
   const labels = items.map(item => formatHostDisplayName(item.instance))
   const rawInstances = items.map(item => item.instance)
   const data = items.map(item => Number(item[valueKey] || 0))
+  const mutedText = isDark.value ? '#A1A1AA' : '#71717A'
+  const gridLine = isDark.value ? 'rgba(255, 255, 255, 0.06)' : 'rgba(24, 24, 27, 0.06)'
 
   const option = {
-    title: { text: title, left: 'left', textStyle: { fontSize: 13, fontWeight: '600' } },
+    backgroundColor: 'transparent',
+    color: [valueKey === 'memory' ? '#10B981' : '#2563EB'],
+    title: { text: title, left: 'left', textStyle: { fontSize: 12.5, fontWeight: 600, color: isDark.value ? '#F4F4F5' : '#18181B' } },
     tooltip: {
       trigger: 'axis',
+      backgroundColor: 'rgba(24, 24, 27, 0.92)',
+      borderColor: 'rgba(255, 255, 255, 0.12)',
+      borderWidth: 1,
+      textStyle: { color: '#F4F4F5', fontSize: 12 },
+      extraCssText: 'backdrop-filter: blur(10px); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);',
       formatter: (params) => {
         if (!params || !params.length) return ''
         const p = params[0]
         const idx = p.dataIndex
         const rawInst = rawInstances[idx] || ''
         const val = Number(p.value).toFixed(2)
-        return `<div style="font-size:12px; padding:4px 6px;">
-                  <strong style="color: #409EFF">${p.name}</strong><br/>
-                  <span style="color:#909399; font-size:11px;">实例: ${rawInst}</span><br/>
-                  <span>${title.replace(/\s*Top\s*10.*/i, '')}: <b>${val} ${unit}</b></span>
+        return `<div style="font-size:12px; padding:2px 4px; font-family:var(--font-mono);">
+                  <strong style="color:#F4F4F5;">${p.name}</strong><br/>
+                  <span style="color:#A1A1AA; font-size:11px;">${rawInst}</span><br/>
+                  <span style="color:#60A5FA;">${val} ${unit}</span>
                 </div>`
       }
     },
-    grid: { left: 160, right: 30, top: 40, bottom: 25 },
-    xAxis: { type: 'value', axisLabel: { formatter: `{value}${unit}` } },
+    grid: { left: 150, right: 24, top: 38, bottom: 22 },
+    xAxis: {
+      type: 'value',
+      axisLine: { show: false },
+      axisTick: { show: false },
+      splitLine: { lineStyle: { color: gridLine, type: 'dashed' } },
+      axisLabel: { color: mutedText, fontSize: 11, formatter: `{value}${unit}` }
+    },
     yAxis: {
       type: 'category',
       data: labels,
+      axisLine: { show: false },
+      axisTick: { show: false },
       axisLabel: {
-        fontSize: 11,
-        width: 145,
+        color: mutedText,
+        fontSize: 11.5,
+        width: 136,
         overflow: 'truncate',
         interval: 0
       }
     },
     series: [{
       type: 'bar',
+      barMaxWidth: 14,
       data,
       itemStyle: {
         borderRadius: [0, 4, 4, 0]
@@ -1057,104 +1132,149 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .page-card {
-  max-width: 100%; margin: 0;
-  border-radius: 8px;
-  border: 1px solid var(--border-default);
-  background: var(--surface-card);
-  font-family: var(--font-sans);
+  max-width: 100%;
+  margin: 0;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
 }
 .page-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 16px; }
-.page-header h2 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
-.page-desc { color: #606266; margin: 4px 0 0; }
+.page-header h2 { margin: 0; font-weight: 600; letter-spacing: -0.015em; color: var(--text-primary); }
+.page-desc { color: var(--text-muted); margin: 4px 0 0; font-size: 12.5px; }
 .page-actions { display: flex; gap: 8px; }
-.prom-setup-alert { margin-bottom: 12px; border-radius: 14px; }
+.prom-setup-alert { margin-bottom: 14px; border-radius: var(--radius-control); }
 .prom-setup-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; width: 100%; }
-.motion-up { opacity: 0; transform: translateY(10px); animation: fade-up 0.42s cubic-bezier(0.21, 1, 0.35, 1) forwards; }
-.delay-1 { animation-delay: 30ms; }
-.delay-2 { animation-delay: 70ms; }
-.delay-3 { animation-delay: 110ms; }
-.delay-4 { animation-delay: 150ms; }
-.delay-5 { animation-delay: 190ms; }
-.delay-6 { animation-delay: 230ms; }
-.delay-7 { animation-delay: 270ms; }
-.delay-8 { animation-delay: 310ms; }
+
 .filter-bar {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 12px;
-  padding: 10px;
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  border-radius: 8px;
-  background: var(--surface-subtle);
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-muted);
 }
 .layout-bar {
   margin-bottom: 12px;
   padding: 10px 12px;
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
 }
-.layout-title { font-weight: 600; color: #606266; }
+.layout-title { font-weight: 600; font-size: 12.5px; color: var(--text-muted); }
 .layout-items { display: flex; gap: 8px; flex-wrap: wrap; }
-.layout-item { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px dashed #dcdfe6; border-radius: 10px; background: #fff; cursor: grab; transition: box-shadow 0.2s ease, transform 0.2s ease; }
-.layout-item:hover { transform: translateY(-1px); box-shadow: 0 6px 14px rgba(15, 23, 42, 0.08); }
-.drag-handle { font-weight: 700; color: #909399; }
+.layout-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px dashed var(--border-default);
+  border-radius: 8px;
+  background: var(--bg-canvas);
+  cursor: grab;
+}
+.drag-handle { font-weight: 700; color: var(--text-faint); }
 .layout-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.summary-row { margin-top: 8px; }
-.health-row { margin-top: 8px; }
-.summary-card { transition: transform 0.22s ease, box-shadow 0.22s ease; }
-.summary-card:hover { transform: translateY(-2px); box-shadow: 0 10px 18px rgba(15, 23, 42, 0.08); }
+
+/* 4-Column Better Stack / Netdata Bento KPI Grid */
+.bento-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 14px;
+}
+.bento-kpi-card {
+  padding: 16px 18px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.kpi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.kpi-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.kpi-sub {
+  font-size: 11px;
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 140px;
+}
+.kpi-value {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+.kpi-unit {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-muted);
+  margin-left: 2px;
+}
+.kpi-bar-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background-color: var(--bg-muted);
+  overflow: hidden;
+}
+.kpi-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+.kpi-bar-fill.is-accent { background-color: var(--accent); }
+.kpi-bar-fill.is-ok { background-color: var(--status-success-dot); }
+.kpi-bar-fill.is-warn { background-color: var(--status-warning-dot); }
+.kpi-bar-fill.is-danger { background-color: var(--status-danger-dot); }
+.kpi-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .panel-card {
   margin-top: 16px;
-  border-radius: 16px;
-  border: 1px solid var(--border-default);
-  background: var(--surface-card);
-  transition: border-color 0.14s ease;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
 }
-.panel-card:hover { transform: translateY(-2px); box-shadow: 0 12px 24px rgba(15, 23, 42, 0.08); }
-.panel-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 8px; }
-.panel-desc { color: #909399; font-size: 12px; margin: 4px 0 0; }
+.panel-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 10px; }
+.panel-header h3 { margin: 0; font-size: 14.5px; font-weight: 600; color: var(--text-primary); }
+.panel-desc { color: var(--text-muted); font-size: 12px; margin: 2px 0 0; }
 .panel-actions { display: flex; align-items: center; gap: 8px; }
-.chart-box { width: 100%; height: 260px; transition: filter 0.28s ease, transform 0.28s ease; }
-.panel-card:hover .chart-box { filter: saturate(1.04); }
-.chart-row { margin-top: 8px; }
-.card-title { color: #909399; font-size: 12px; }
-.card-value { font-size: 20px; font-weight: 600; margin-top: 6px; }
-.card-sub { margin-top: 6px; font-weight: 600; color: #303133; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card-mini { margin-top: 4px; font-size: 12px; color: #606266; }
-.health-ok { color: #67C23A; }
-.health-warn { color: #E6A23C; }
-.health-critical { color: #F56C6C; }
+.chart-box { width: 100%; height: 260px; }
+.chart-row { margin-top: 12px; }
 .w-52 { width: 220px; }
 .w-40 { width: 140px; }
-:deep(.el-card) {
-  border-radius: 16px;
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  transition: box-shadow 0.24s ease;
+
+@media (max-width: 1100px) {
+  .bento-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-:deep(.el-card:hover) { box-shadow: 0 12px 24px rgba(15, 23, 42, 0.06); }
-:deep(.el-button) { border-radius: 10px; transition: all 0.2s ease; }
-:deep(.el-button:hover) { transform: translateY(-1px); }
-:deep(.el-input__wrapper),
-:deep(.el-select__wrapper) {
-  border-radius: 10px;
-  box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.18) inset;
-}
-:deep(.el-table__body tr > td) { transition: background-color 0.2s ease; }
-:deep(.el-table__body tr:hover > td) { background: #f7fbff !important; }
-@keyframes fade-up {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .motion-up { opacity: 1; transform: none; animation: none; }
-  .summary-card,
-  .panel-card,
-  .chart-box { transition: none; }
+@media (max-width: 640px) {
+  .bento-kpi-grid { grid-template-columns: 1fr; }
 }
 </style>

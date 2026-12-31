@@ -10,6 +10,30 @@
       </div>
     </div>
 
+    <!-- 4-Column Better Stack Bento KPI Grid -->
+    <div class="alert-bento-grid">
+      <div class="alert-kpi-card">
+        <span class="kpi-label">活跃未处理</span>
+        <div class="kpi-value font-mono">{{ alertStats.firing }}</div>
+        <div class="kpi-bar"><div class="kpi-bar-fill is-danger" :style="{ width: alertStats.total ? `${(alertStats.firing / alertStats.total) * 100}%` : '0%' }"></div></div>
+      </div>
+      <div class="alert-kpi-card">
+        <span class="kpi-label">Critical 严重</span>
+        <div class="kpi-value font-mono">{{ alertStats.critical }}</div>
+        <div class="kpi-bar"><div class="kpi-bar-fill is-danger" :style="{ width: alertStats.total ? `${(alertStats.critical / alertStats.total) * 100}%` : '0%' }"></div></div>
+      </div>
+      <div class="alert-kpi-card">
+        <span class="kpi-label">Warning 警告</span>
+        <div class="kpi-value font-mono">{{ alertStats.warning }}</div>
+        <div class="kpi-bar"><div class="kpi-bar-fill is-warn" :style="{ width: alertStats.total ? `${(alertStats.warning / alertStats.total) * 100}%` : '0%' }"></div></div>
+      </div>
+      <div class="alert-kpi-card">
+        <span class="kpi-label">已确认 / 已恢复</span>
+        <div class="kpi-value font-mono">{{ alertStats.resolved }}</div>
+        <div class="kpi-bar"><div class="kpi-bar-fill is-ok" :style="{ width: alertStats.total ? `${(alertStats.resolved / alertStats.total) * 100}%` : '0%' }"></div></div>
+      </div>
+    </div>
+
     <div class="filter-bar">
       <el-select v-model="status" placeholder="状态" class="w-40" clearable @change="fetchAlerts">
         <el-option label="未处理" :value="0" />
@@ -22,81 +46,96 @@
         <el-option label="warning" value="warning" />
         <el-option label="info" value="info" />
       </el-select>
-      <el-input v-model="target" placeholder="目标包含" class="w-52" clearable @change="fetchAlerts" />
+      <el-input v-model="target" placeholder="目标主机 / IP 包含..." class="w-52" clearable @change="fetchAlerts" />
       <el-button type="primary" @click="fetchAlerts">查询</el-button>
     </div>
 
-    <el-table :fit="true" :data="alerts" stripe style="width: 100%">
-      <el-table-column prop="rule_name" label="规则" min-width="160" />
-      <el-table-column prop="target" label="目标" min-width="180" />
-      <el-table-column prop="metric" label="指标" min-width="130" />
-      <el-table-column prop="value" label="值" width="110" />
-      <el-table-column prop="severity" label="级别" width="100">
-        <template #default="scope">
-          <el-tag :type="severityTag(scope.row.severity)">{{ scope.row.severity }}</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="status" label="状态" width="120">
-        <template #default="scope">
-          <StatusBadge
-            :text="alertStatusMeta(scope.row).text"
-            :type="alertStatusMeta(scope.row).type"
-            :source="alertStatusMeta(scope.row).source"
-            :check-at="alertStatusMeta(scope.row).checkAt"
-            :is-stale="alertStatusMeta(scope.row).isStale"
-            :stale-text="alertStatusMeta(scope.row).staleText"
-            :reason="alertStatusMeta(scope.row).reason"
-          />
-        </template>
-      </el-table-column>
-      <el-table-column label="联动" min-width="180">
-        <template #default="scope">
-          <div class="linkage-wrap" v-if="scope.row.work_order_id">
-            <el-tag type="info" size="small">工单 {{ shortID(scope.row.work_order_id) }}</el-tag>
-            <el-tag v-if="scope.row.workflow_execution_id" type="success" size="small">执行 {{ shortID(scope.row.workflow_execution_id) }}</el-tag>
+    <!-- Better Stack Style High-Density Incident Stream -->
+    <div v-if="alerts.length === 0" class="incident-empty">
+      <el-empty description="当前筛选条件下暂无告警事件" />
+    </div>
+    <div v-else class="incident-stream">
+      <div
+        v-for="row in alerts"
+        :key="row.id"
+        class="incident-item"
+        :class="[`sev-${row.severity || 'info'}`, { 'is-expanded': expandedAlertId === row.id }]"
+      >
+        <div class="incident-main" @click="toggleAlertExpand(row.id)">
+          <div class="incident-left">
+            <ChevronRightIcon class="incident-chevron" :size="14" :stroke-width="1.75" />
+            <div class="incident-title-block">
+              <div class="incident-title-row">
+                <span class="incident-rule">{{ row.rule_name || '未命名告警规则' }}</span>
+                <span class="incident-sev-tag font-mono" :class="`sev-${row.severity || 'info'}`">{{ (row.severity || 'info').toUpperCase() }}</span>
+                <StatusBadge
+                  :text="alertStatusMeta(row).text"
+                  :type="alertStatusMeta(row).type"
+                  :source="alertStatusMeta(row).source"
+                  :check-at="alertStatusMeta(row).checkAt"
+                  :is-stale="alertStatusMeta(row).isStale"
+                  :stale-text="alertStatusMeta(row).staleText"
+                  :reason="alertStatusMeta(row).reason"
+                />
+              </div>
+              <div class="incident-meta-row font-mono">
+                <span class="meta-host">{{ row.target || '-' }}</span>
+                <span class="meta-sep">·</span>
+                <span>{{ row.metric || '-' }} = <strong>{{ row.value ?? '-' }}</strong></span>
+                <span class="meta-sep">·</span>
+                <span>{{ row.fired_at || '-' }}</span>
+              </div>
+            </div>
           </div>
-          <span v-else class="text-gray-400">-</span>
-        </template>
-      </el-table-column>
-      <el-table-column prop="fired_at" label="触发时间" min-width="170" />
-      <el-table-column label="操作" width="490" fixed="right">
-        <template #default="scope">
-          <el-button size="small" type="primary" plain icon="Cpu" @click="openAIModal(scope.row)">AI诊断</el-button>
-          <el-button size="small" type="warning" plain icon="MagicStick" @click="openRemediationModal(scope.row)">止血</el-button>
-          <el-button size="small" plain @click="ack(scope.row)">认领</el-button>
-          <el-dropdown trigger="click" style="margin: 0 6px;" @command="(hrs) => silenceAlert(scope.row, hrs)">
-            <el-button size="small" plain>静默</el-button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item :command="2">静默 2 小时</el-dropdown-item>
-                <el-dropdown-item :command="6">静默 6 小时</el-dropdown-item>
-                <el-dropdown-item :command="24">静默 24 小时</el-dropdown-item>
-                <el-dropdown-item :command="72">静默 72 小时</el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
-          <el-button size="small" type="success" plain @click="resolve(scope.row)">恢复</el-button>
-          <el-button size="small" @click="openDetail(scope.row)">详情</el-button>
-          <el-button
-            size="small"
-            type="info"
-            plain
-            :disabled="!!scope.row.work_order_id"
-            @click="createWorkOrder(scope.row)"
-          >
-            转工单
-          </el-button>
-          <el-button
-            v-if="scope.row.work_order_id"
-            size="small"
-            plain
-            @click="openWorkOrder(scope.row)"
-          >
-            工单
-          </el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+
+          <div class="incident-actions" @click.stop>
+            <el-button size="small" type="primary" plain @click="openAIModal(row)">AI 诊断</el-button>
+            <el-button size="small" plain @click="openRemediationModal(row)">止血</el-button>
+            <el-dropdown trigger="click">
+              <button type="button" class="ops-icon-action" aria-label="更多告警操作">
+                <MoreHorizontalIcon :size="15" :stroke-width="1.75" />
+              </button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item @click="ack(row)">认领告警</el-dropdown-item>
+                  <el-dropdown-item @click="resolve(row)">标记已恢复</el-dropdown-item>
+                  <el-dropdown-item divided @click="silenceAlert(row, 2)">静默 2 小时</el-dropdown-item>
+                  <el-dropdown-item @click="silenceAlert(row, 6)">静默 6 小时</el-dropdown-item>
+                  <el-dropdown-item @click="silenceAlert(row, 24)">静默 24 小时</el-dropdown-item>
+                  <el-dropdown-item divided :disabled="!!row.work_order_id" @click="createWorkOrder(row)">转为工单</el-dropdown-item>
+                  <el-dropdown-item v-if="row.work_order_id" @click="openWorkOrder(row)">查看联动工单</el-dropdown-item>
+                  <el-dropdown-item @click="openDetail(row)">完整事件页</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </div>
+        </div>
+
+        <!-- Inline Expandable Details & Related Host -->
+        <div v-if="expandedAlertId === row.id" class="incident-detail">
+          <div class="detail-grid">
+            <div class="detail-kv"><span class="kv-k">告警目标</span><span class="kv-v font-mono">{{ row.target || '-' }}</span></div>
+            <div class="detail-kv"><span class="kv-k">指标 / 触发值</span><span class="kv-v font-mono">{{ row.metric || '-' }} ({{ row.value ?? '-' }})</span></div>
+            <div class="detail-kv"><span class="kv-k">触发时间</span><span class="kv-v font-mono">{{ row.fired_at || '-' }}</span></div>
+            <div class="detail-kv">
+              <span class="kv-k">工单 / 自愈联动</span>
+              <span class="kv-v font-mono">
+                <template v-if="row.work_order_id">工单 {{ shortID(row.work_order_id) }}</template>
+                <template v-if="row.workflow_execution_id"> · 执行 {{ shortID(row.workflow_execution_id) }}</template>
+                <template v-if="!row.work_order_id && !row.workflow_execution_id">暂无联动记录</template>
+              </span>
+            </div>
+          </div>
+          <div v-if="row.message || row.status_reason" class="detail-msg font-mono">
+            {{ row.message || row.status_reason }}
+          </div>
+          <div class="detail-foot-actions">
+            <el-button size="small" plain @click="jumpToTargetHost(row)">定位关联主机</el-button>
+            <el-button size="small" plain @click="openDetail(row)">查看事件详情</el-button>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <!-- AI 根因诊断弹窗 -->
     <el-dialog
@@ -194,6 +233,7 @@ import { useRouter } from 'vue-router'
 import axios from 'axios'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Cpu, MagicStick, VideoPlay } from '@element-plus/icons-vue'
+import { ChevronRight as ChevronRightIcon, MoreHorizontal as MoreHorizontalIcon } from 'lucide-vue-next'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { getErrorMessage, isCancelError } from '@/utils/error'
@@ -203,6 +243,20 @@ import { useAlertsStore } from '@/store/alerts'
 
 const alertsStore = useAlertsStore()
 const alerts = ref([])
+const expandedAlertId = ref(null)
+const toggleAlertExpand = (id) => {
+  expandedAlertId.value = expandedAlertId.value === id ? null : id
+}
+const alertStats = computed(() => {
+  const list = alerts.value || []
+  return {
+    total: list.length,
+    firing: list.filter((a) => a.status === 0).length,
+    critical: list.filter((a) => a.severity === 'critical').length,
+    warning: list.filter((a) => a.severity === 'warning').length,
+    resolved: list.filter((a) => a.status === 1 || a.status === 2).length
+  }
+})
 const status = computed({
   get: () => alertsStore.status,
   set: (val) => { alertsStore.status = val }
@@ -474,12 +528,147 @@ onMounted(fetchAlerts)
 <style scoped>
 .page-card { max-width: 100%; margin: 0; }
 .page-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 16px; }
-.page-desc { color: #606266; margin: 4px 0 0; }
+.page-desc { color: var(--text-muted); margin: 4px 0 0; font-size: 12.5px; }
 .page-actions { display: flex; gap: 8px; }
-.filter-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-.w-40 { width: 160px; }
+.filter-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.w-40 { width: 150px; }
 .w-52 { width: 220px; }
-.linkage-wrap { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* 4-Column Bento KPI Strip */
+.alert-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.alert-kpi-card {
+  padding: 14px 16px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.kpi-label { font-size: 12px; font-weight: 500; color: var(--text-muted); }
+.kpi-value { font-size: 26px; font-weight: 600; line-height: 1.1; color: var(--text-primary); }
+.kpi-bar { width: 100%; height: 4px; border-radius: 999px; background-color: var(--bg-muted); overflow: hidden; }
+.kpi-bar-fill { height: 100%; border-radius: 999px; }
+.kpi-bar-fill.is-danger { background-color: var(--status-danger-dot); }
+.kpi-bar-fill.is-warn { background-color: var(--status-warning-dot); }
+.kpi-bar-fill.is-ok { background-color: var(--status-success-dot); }
+
+/* Better Stack Incident Stream */
+.incident-stream {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.incident-item {
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  border-left-width: 3px;
+  background-color: var(--bg-surface);
+  overflow: hidden;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+.incident-item.sev-critical { border-left-color: var(--status-danger-dot); }
+.incident-item.sev-warning { border-left-color: var(--status-warning-dot); }
+.incident-item.sev-info { border-left-color: var(--accent); }
+.incident-main {
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+.incident-main:hover { background-color: var(--bg-hover); }
+.incident-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+.incident-chevron {
+  margin-top: 3px;
+  color: var(--text-muted);
+  transition: transform 0.16s ease;
+  flex-shrink: 0;
+}
+.incident-item.is-expanded .incident-chevron { transform: rotate(90deg); }
+.incident-title-block { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.incident-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.incident-rule { font-size: 13.5px; font-weight: 600; color: var(--text-primary); }
+.incident-sev-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+}
+.incident-sev-tag.sev-critical { background: var(--status-danger-bg); border-color: var(--status-danger-border); color: var(--status-danger); }
+.incident-sev-tag.sev-warning { background: var(--status-warning-bg); border-color: var(--status-warning-border); color: var(--status-warning); }
+.incident-sev-tag.sev-info { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+.incident-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.meta-host { color: var(--text-secondary); font-weight: 500; }
+.meta-sep { opacity: 0.5; }
+.incident-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.ops-icon-action {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+}
+.ops-icon-action:hover { background-color: var(--bg-hover); color: var(--text-primary); }
+
+.incident-detail {
+  padding: 12px 16px 14px 38px;
+  border-top: 1px solid var(--border-subtle);
+  background-color: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+.detail-kv { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.kv-k { color: var(--text-muted); min-width: 84px; }
+.kv-v { color: var(--text-primary); }
+.detail-msg {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-subtle);
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.detail-foot-actions { display: flex; gap: 8px; }
+@media (max-width: 1024px) {
+  .alert-bento-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .detail-grid { grid-template-columns: 1fr; }
+}
 
 .ai-meta-bar {
   background: #f1f5f9;

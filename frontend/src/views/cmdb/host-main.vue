@@ -91,60 +91,67 @@
         <!-- 紧凑筛选栏（Apple 分段状态切换 + 搜索 + 列设置） -->
         <div class="host-toolbar">
           <div class="host-toolbar-left">
-            <div class="apple-segmented">
-              <button
-                type="button"
-                class="seg-item"
-                :class="{ active: statusFilter === 'all' }"
-                @click="toggleStatusFilter('all')"
-              >
-                全部 <span class="seg-num">{{ totalCount }}</span>
-              </button>
-              <button
-                type="button"
-                class="seg-item"
-                :class="{ active: statusFilter === 'online' }"
-                @click="toggleStatusFilter('online')"
-              >
-                <span class="seg-dot is-ok"></span>在线 <span class="seg-num">{{ onlineCount }}</span>
-              </button>
-              <button
-                type="button"
-                class="seg-item"
-                :class="{ active: statusFilter === 'offline' }"
-                @click="toggleStatusFilter('offline')"
-              >
-                <span class="seg-dot is-off"></span>离线 <span class="seg-num">{{ offlineCount }}</span>
-              </button>
-            </div>
             <el-input
               v-model="searchKeyword"
               placeholder="搜索主机名 / IP / 备注..."
-              prefix-icon="Search"
               clearable
               class="host-search-input"
               @clear="fetchData"
               @keyup.enter="fetchData"
-            />
+            >
+              <template #prefix>
+                <SearchIcon :size="14" :stroke-width="1.75" />
+              </template>
+            </el-input>
+            <div class="ops-filter-pills">
+              <button
+                type="button"
+                class="filter-pill"
+                :class="{ active: statusFilter === 'all' }"
+                @click="toggleStatusFilter('all')"
+              >
+                全部 <span class="pill-num font-mono">{{ totalCount }}</span>
+              </button>
+              <button
+                type="button"
+                class="filter-pill"
+                :class="{ active: statusFilter === 'online' }"
+                @click="toggleStatusFilter('online')"
+              >
+                <span class="pill-dot is-ok"></span>在线 <span class="pill-num font-mono">{{ onlineCount }}</span>
+              </button>
+              <button
+                type="button"
+                class="filter-pill"
+                :class="{ active: statusFilter === 'offline' }"
+                @click="toggleStatusFilter('offline')"
+              >
+                <span class="pill-dot is-off"></span>离线 <span class="pill-num font-mono">{{ offlineCount }}</span>
+              </button>
+            </div>
           </div>
 
-          <el-popover placement="bottom-end" title="自定义显示列" :width="200" trigger="click">
-            <template #reference>
-              <el-tooltip content="自定义显示列" placement="top">
-                <el-button icon="Setting" circle />
-              </el-tooltip>
-            </template>
-            <div class="column-setting-list" style="display: flex; flex-direction: column; gap: 8px;">
-              <el-checkbox v-model="showColumns.ip">IP地址</el-checkbox>
-              <el-checkbox v-model="showColumns.provider">云厂商</el-checkbox>
-              <el-checkbox v-model="showColumns.os">操作系统</el-checkbox>
-              <el-checkbox v-model="showColumns.cpu">CPU使用率</el-checkbox>
-              <el-checkbox v-model="showColumns.memory">内存使用率</el-checkbox>
-              <el-checkbox v-model="showColumns.disk">磁盘使用率</el-checkbox>
-              <el-checkbox v-model="showColumns.status">监控状态</el-checkbox>
-              <el-checkbox v-model="showColumns.desc">备注</el-checkbox>
-            </div>
-          </el-popover>
+          <div class="host-toolbar-right">
+            <el-popover placement="bottom-end" title="自定义显示列" :width="200" trigger="click">
+              <template #reference>
+                <el-tooltip content="自定义显示列" placement="top">
+                  <button type="button" class="ops-icon-action" aria-label="自定义显示列">
+                    <SlidersHorizontal :size="15" :stroke-width="1.75" />
+                  </button>
+                </el-tooltip>
+              </template>
+              <div class="column-setting-list" style="display: flex; flex-direction: column; gap: 8px;">
+                <el-checkbox v-model="showColumns.ip">IP地址</el-checkbox>
+                <el-checkbox v-model="showColumns.provider">云厂商</el-checkbox>
+                <el-checkbox v-model="showColumns.os">操作系统</el-checkbox>
+                <el-checkbox v-model="showColumns.cpu">CPU使用率</el-checkbox>
+                <el-checkbox v-model="showColumns.memory">内存使用率</el-checkbox>
+                <el-checkbox v-model="showColumns.disk">磁盘使用率</el-checkbox>
+                <el-checkbox v-model="showColumns.status">监控状态</el-checkbox>
+                <el-checkbox v-model="showColumns.desc">备注</el-checkbox>
+              </div>
+            </el-popover>
+          </div>
         </div>
 
         <!-- 上下文批量操作条（仅勾选主机时平滑浮现，零视觉噪音） -->
@@ -172,19 +179,20 @@
             v-loading="loading"
             style="width: 100%"
             @selection-change="selectedRows = $event"
+            @row-click="onHostRowClick"
           >
             <el-table-column type="selection" width="42" />
             <el-table-column prop="name" label="主机名" min-width="150" show-overflow-tooltip>
               <template #default="{ row }">
-                <div class="host-name-link" title="点击查看主机详情" @click="openDetail(row)">
-                  <el-icon class="host-name-icon"><Monitor /></el-icon>
-                  <span class="font-bold">{{ row.name }}</span>
+                <div class="host-name-link" title="点击查看主机详情" @click.stop="openDetail(row)">
+                  <ServerIcon class="host-name-icon" :size="15" :stroke-width="1.75" />
+                  <span class="font-bold font-mono">{{ row.name }}</span>
                 </div>
               </template>
             </el-table-column>
-            <el-table-column prop="ip" label="IP地址" min-width="132" show-overflow-tooltip v-if="showColumns.ip">
+            <el-table-column prop="ip" label="IP地址" min-width="136" show-overflow-tooltip v-if="showColumns.ip">
               <template #default="{ row }">
-                <span class="copyable-cell" title="点击复制 IP" @click.stop="copyHostIP(row.ip)">{{ row.ip || '-' }}</span>
+                <span class="copyable-cell font-mono" title="点击复制 IP" @click.stop="copyHostIP(row.ip)">{{ row.ip || '-' }}</span>
               </template>
             </el-table-column>
             <el-table-column label="云厂商" width="90" align="center" v-if="showColumns.provider">
@@ -195,31 +203,31 @@
               </template>
             </el-table-column>
             <el-table-column prop="os" label="操作系统" min-width="110" show-overflow-tooltip v-if="showColumns.os" />
-            <el-table-column label="CPU" width="96" align="center" v-if="showColumns.cpu">
+            <el-table-column label="CPU" width="108" align="center" v-if="showColumns.cpu">
               <template #default="{ row }">
-                <div class="flex items-center justify-center gap-1.5 whitespace-nowrap" style="white-space: nowrap;">
-                  <span class="font-medium" style="font-size: 13px; white-space: nowrap;">{{ hardwareUsageText(row, 'cpu', '核') }}</span>
-                  <el-tag v-if="hasMetricValue(row, 'cpu') && hardwareUsageText(row, 'cpu', '核').includes('/')" size="small" effect="light" :type="metricTagType(metricValue(row, 'cpu'))" style="font-size: 10px; padding: 0 4px; height: 18px; line-height: 18px;">
+                <div class="metric-inline font-mono">
+                  <span class="metric-spec">{{ hardwareUsageText(row, 'cpu', '核') }}</span>
+                  <el-tag v-if="hasMetricValue(row, 'cpu') && hardwareUsageText(row, 'cpu', '核').includes('/')" size="small" effect="light" :type="metricTagType(metricValue(row, 'cpu'))" class="metric-pct-tag font-mono">
                     {{ metricText(row, 'cpu') }}
                   </el-tag>
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="内存" width="96" align="center" v-if="showColumns.memory">
+            <el-table-column label="内存" width="108" align="center" v-if="showColumns.memory">
               <template #default="{ row }">
-                <div class="flex items-center justify-center gap-1.5 whitespace-nowrap" style="white-space: nowrap;">
-                  <span class="font-medium" style="font-size: 13px; white-space: nowrap;">{{ hardwareUsageText(row, 'memory', 'G') }}</span>
-                  <el-tag v-if="hasMetricValue(row, 'memory') && hardwareUsageText(row, 'memory', 'G').includes('/')" size="small" effect="light" :type="metricTagType(metricValue(row, 'memory'))" style="font-size: 10px; padding: 0 4px; height: 18px; line-height: 18px;">
+                <div class="metric-inline font-mono">
+                  <span class="metric-spec">{{ hardwareUsageText(row, 'memory', 'G') }}</span>
+                  <el-tag v-if="hasMetricValue(row, 'memory') && hardwareUsageText(row, 'memory', 'G').includes('/')" size="small" effect="light" :type="metricTagType(metricValue(row, 'memory'))" class="metric-pct-tag font-mono">
                     {{ metricText(row, 'memory') }}
                   </el-tag>
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="磁盘" width="96" align="center" v-if="showColumns.disk">
+            <el-table-column label="磁盘" width="108" align="center" v-if="showColumns.disk">
               <template #default="{ row }">
-                <div class="flex items-center justify-center gap-1.5 whitespace-nowrap" style="white-space: nowrap;">
-                  <span class="font-medium" style="font-size: 13px; white-space: nowrap;">{{ hardwareUsageText(row, 'disk', 'G') }}</span>
-                  <el-tag v-if="hasMetricValue(row, 'disk') && hardwareUsageText(row, 'disk', 'G').includes('/')" size="small" effect="light" :type="metricTagType(metricValue(row, 'disk'))" style="font-size: 10px; padding: 0 4px; height: 18px; line-height: 18px;">
+                <div class="metric-inline font-mono">
+                  <span class="metric-spec">{{ hardwareUsageText(row, 'disk', 'G') }}</span>
+                  <el-tag v-if="hasMetricValue(row, 'disk') && hardwareUsageText(row, 'disk', 'G').includes('/')" size="small" effect="light" :type="metricTagType(metricValue(row, 'disk'))" class="metric-pct-tag font-mono">
                     {{ metricText(row, 'disk') }}
                   </el-tag>
                 </div>
@@ -243,7 +251,7 @@
             </el-table-column>
             <el-table-column prop="description" label="备注 (双击编辑)" min-width="130" show-overflow-tooltip v-if="showColumns.desc">
               <template #default="{ row }">
-                <div @dblclick.stop="startEditDescription(row)" style="min-height: 24px; display: flex; align-items: center;">
+                <div @dblclick.stop="startEditDescription(row)" @click.stop style="min-height: 24px; display: flex; align-items: center;">
                   <el-input
                     v-if="editingHostId === row.id"
                     v-model="editingDescription"
@@ -258,18 +266,26 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="218" fixed="right" align="center" class-name="fixed-op-col">
+            <el-table-column label="操作" width="124" fixed="right" align="center" class-name="fixed-op-col">
               <template #default="{ row }">
-                <div class="op-row">
-                  <button type="button" class="host-op-btn is-primary" @click="openWebTerminal(row)">终端</button>
-                  <button type="button" class="host-op-btn" @click="openHostOps(row, 'systemd')">运维</button>
-                  <button type="button" class="host-op-btn" @click="openHostLogs(row)">日志</button>
+                <div class="op-row" @click.stop>
+                  <el-tooltip content="Web 终端" placement="top">
+                    <button type="button" class="ops-icon-action is-primary" aria-label="Web 终端" @click="openWebTerminal(row)">
+                      <TerminalIcon :size="15" :stroke-width="1.75" />
+                    </button>
+                  </el-tooltip>
+                  <el-tooltip content="实时日志" placement="top">
+                    <button type="button" class="ops-icon-action" aria-label="实时日志" @click="openHostLogs(row)">
+                      <FileTextIcon :size="15" :stroke-width="1.75" />
+                    </button>
+                  </el-tooltip>
                   <el-dropdown trigger="click" @command="(command) => handleRowCommand(row, command)">
-                    <button type="button" class="host-op-btn is-more">
-                      更多<el-icon style="margin-left: 2px; font-size: 11px;"><ArrowDown /></el-icon>
+                    <button type="button" class="ops-icon-action" aria-label="更多操作">
+                      <MoreHorizontalIcon :size="15" :stroke-width="1.75" />
                     </button>
                     <template #dropdown>
                       <el-dropdown-menu>
+                        <el-dropdown-item @click="openHostOps(row, 'systemd')">服务运维 (Systemd)</el-dropdown-item>
                         <el-dropdown-item command="deploy">传包发版 (JAR / WAR / 前端)</el-dropdown-item>
                         <el-dropdown-item command="diagnose">SRE 深度诊断与磁盘清理</el-dropdown-item>
                         <el-dropdown-item command="test">连通性检测</el-dropdown-item>
@@ -279,7 +295,7 @@
                         <el-dropdown-item command="tcp">TCP 连接</el-dropdown-item>
                         <el-dropdown-item command="monitor">监控图表</el-dropdown-item>
                         <el-dropdown-item divided command="delete">
-                          <span style="color: #ff3b30;">删除主机</span>
+                          <span style="color: var(--status-danger);">删除主机</span>
                         </el-dropdown-item>
                       </el-dropdown-menu>
                     </template>
@@ -316,21 +332,23 @@
 
     <el-drawer
       v-model="detailVisible"
-      :title="`主机详情 - ${detailHost?.name || '-'}`"
-      size="75%"
+      :title="`主机详情 · ${detailHost?.name || '-'}`"
+      size="58%"
+      :close-on-press-escape="true"
       append-to-body
       :destroy-on-close="false"
       class="host-detail-drawer"
     >
       <div class="detail-toolbar">
         <div class="detail-host-info">
-          <el-tag :type="hostStatusMeta(detailHost || {}).type" effect="dark">
-            {{ hostStatusMeta(detailHost || {}).text || '未知' }}
-          </el-tag>
-          <span>IP: {{ detailHost?.ip || '-' }}</span>
+          <StatusBadge
+            :text="hostStatusMeta(detailHost || {}).text || '未知'"
+            :type="hostStatusMeta(detailHost || {}).type"
+          />
+          <span class="font-mono">IP: {{ detailHost?.ip || '-' }}</span>
           <span>系统: {{ detailHost?.os || '-' }}</span>
           <span>分组: {{ detailHost?.group?.name || '-' }}</span>
-          <span>实例: {{ detailInstanceLabel || '-' }}</span>
+          <span class="font-mono">实例: {{ detailInstanceLabel || '-' }}</span>
         </div>
         <div class="detail-conn">
           <span class="conn-label">SSH:</span>
@@ -1115,11 +1133,24 @@ import axios from 'axios'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import * as echarts from 'echarts'
+import {
+  FileText as FileTextIcon,
+  MoreHorizontal as MoreHorizontalIcon,
+  Search as SearchIcon,
+  Server as ServerIcon,
+  SlidersHorizontal,
+  Terminal as TerminalIcon
+} from 'lucide-vue-next'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import WebTerminalDrawer from '@/components/common/WebTerminalDrawer.vue'
 import HostOpsDrawer from '@/components/common/HostOpsDrawer.vue'
 import { cmdbHostStatusMeta } from '@/utils/status'
 import { useHostsStore } from '@/store/hosts'
+
+const onHostRowClick = (row, column) => {
+  if (!row || column?.type === 'selection' || column?.label === '操作' || column?.property === 'description') return
+  openDetail(row)
+}
 
 const route = useRoute()
 const router = useRouter()
@@ -3648,131 +3679,103 @@ const saveDescription = async (row) => {
   width: 260px;
   max-width: 100%;
 }
-.apple-segmented {
+.ops-filter-pills {
   display: inline-flex;
   align-items: center;
-  padding: 3px;
-  border-radius: 10px;
-  background: var(--el-fill-color-light);
-  border: 1px solid var(--el-border-color-lighter);
+  padding: 2px;
+  border-radius: 8px;
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-subtle);
   gap: 2px;
 }
-.seg-item {
+.filter-pill {
   appearance: none;
   border: none;
   background: transparent;
-  color: var(--el-text-color-secondary);
+  color: var(--text-muted);
   font-size: 12.5px;
   font-weight: 500;
-  padding: 5px 11px;
-  border-radius: 7px;
+  padding: 4px 10px;
+  border-radius: 6px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  transition: all 0.16s ease;
+  transition: background-color 0.14s ease, color 0.14s ease;
   white-space: nowrap;
 }
-.seg-item:hover {
-  color: var(--el-text-color-primary);
+.filter-pill:hover {
+  color: var(--text-primary);
 }
-.seg-item.active {
-  background: var(--el-bg-color);
-  color: var(--el-text-color-primary);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+.filter-pill.active {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
 }
-.seg-num {
-  font-variant-numeric: tabular-nums;
-  opacity: 0.78;
+.pill-num {
+  font-size: 11.5px;
+  color: var(--text-muted);
 }
-.seg-dot {
+.pill-dot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: 999px;
 }
-.seg-dot.is-ok { background: #34c759; }
-.seg-dot.is-off { background: #ff9500; }
+.pill-dot.is-ok { background-color: var(--status-success-dot); }
+.pill-dot.is-off { background-color: var(--status-warning-dot); }
 
-.contextual-bulk-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 9px 14px;
-  margin-bottom: 12px;
-  border-radius: 12px;
-  background: rgba(0, 113, 227, 0.07);
-  border: 1px solid rgba(0, 113, 227, 0.22);
-}
-.bulk-count {
-  font-size: 13px;
-  color: var(--el-color-primary);
-}
-.bulk-bar-actions {
+.host-toolbar-right {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
 }
-.host-name-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  color: var(--el-text-color-primary);
-  transition: color 0.15s ease;
-}
-.host-name-link:hover {
-  color: var(--el-color-primary);
-}
-.host-name-icon {
-  color: var(--el-text-color-secondary);
-  font-size: 15px;
-}
-.op-row {
+.metric-inline {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  flex-wrap: nowrap;
+  white-space: nowrap;
 }
-.host-op-btn {
-  appearance: none;
-  border: 1px solid var(--border-default);
-  background: var(--surface-card);
-  color: var(--el-text-color-primary);
-  font-size: 12px;
+.metric-spec {
+  font-size: 12.5px;
   font-weight: 500;
-  padding: 3px 9px;
+  color: var(--text-primary);
+}
+.metric-pct-tag {
+  font-size: 10.5px;
+  padding: 0 5px;
+  height: 18px;
+  line-height: 16px;
+}
+.ops-icon-action {
+  appearance: none;
+  width: 28px;
+  height: 28px;
   border-radius: 6px;
-  box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.06);
-  cursor: pointer;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
-  white-space: nowrap;
-  transition: background-color 0.12s ease, color 0.12s ease;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
-.host-op-btn:hover {
-  background: var(--surface-subtle);
+.ops-icon-action:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
 }
-.host-op-btn.is-primary {
-  background: rgba(0, 122, 255, 0.1);
-  border-color: transparent;
-  box-shadow: none;
-  color: var(--apple-blue);
+.ops-icon-action.is-primary {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
 }
-.host-op-btn.is-primary:hover {
-  background: rgba(0, 122, 255, 0.17);
+.ops-icon-action.is-primary:hover {
+  background-color: var(--accent-soft-hover);
 }
-.host-op-btn.is-more {
-  background: transparent;
-  border-color: transparent;
-  color: var(--el-text-color-secondary);
-  padding: 3px 6px;
-}
-.host-op-btn.is-more:hover {
-  background: var(--el-fill-color-light);
-  color: var(--el-text-color-primary);
+.host-table :deep(.el-table__row) {
+  cursor: pointer;
 }
 </style>

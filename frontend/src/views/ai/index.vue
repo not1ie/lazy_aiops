@@ -73,31 +73,69 @@
                 </div>
               </template>
 
-              <el-scrollbar ref="chatScrollRef" height="240px" class="chat-area">
-                <el-empty v-if="!messages.length && !chatting" description="输入问题开始对话" :image-size="60" />
-                <div class="chat-stream">
-                  <div v-for="msg in messages" :key="msg.id" class="msg-shell" :class="msg.role === 'user' ? 'role-user' : 'role-ai'">
-                    <div class="msg-bubble">
+              <el-scrollbar ref="chatScrollRef" class="chat-area">
+                <!-- Empty State: Centered 4 Ops Prompt Cards (Linear / Vercel AI) -->
+                <div v-if="!messages.length && !chatting" class="ai-empty-stage">
+                  <div class="ai-empty-head">
+                    <SparklesIcon :size="20" :stroke-width="1.75" class="ai-empty-icon" />
+                    <h3>LazyOps 智能运维助手</h3>
+                    <p>已连接生产资产、监控指标与告警上下文，选择一个常见排查场景开始：</p>
+                  </div>
+                  <div class="ai-prompt-grid">
+                    <button
+                      v-for="card in emptyGuideCards"
+                      :key="card.title"
+                      type="button"
+                      class="ai-prompt-card"
+                      @click="applyChatPrompt(card.prompt)"
+                    >
+                      <div class="prompt-card-title">{{ card.title }}</div>
+                      <div class="prompt-card-desc">{{ card.desc }}</div>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Centered Reading Stream (max-width 800px) -->
+                <div v-else class="chat-stream" @click="onChatMarkdownClick">
+                  <div v-for="msg in messages" :key="msg.id" class="msg-row" :class="msg.role === 'user' ? 'is-user' : 'is-ai'">
+                    <div class="msg-container">
                       <div class="msg-meta">
-                        <span class="msg-role">{{ msg.role === 'user' ? '我' : 'AI 助手' }}</span>
-                        <span class="msg-time">{{ formatTime(msg.created_at) }}</span>
+                        <span class="msg-role">{{ msg.role === 'user' ? '我' : 'LazyOps AI' }}</span>
+                        <span class="msg-time font-mono">{{ formatTime(msg.created_at) }}</span>
                       </div>
-                      <div class="msg-content">{{ msg.content }}</div>
-                      <div v-if="messageMeta(msg).context_summary || messageMeta(msg).tool_calls?.length" class="msg-evidence">
-                        <div v-if="messageMeta(msg).context_summary" class="msg-evidence-line">
-                          <strong>场景摘要：</strong>{{ messageMeta(msg).context_summary }}
-                        </div>
-                        <div v-if="messageMeta(msg).tool_calls?.length" class="msg-evidence-line">
-                          <strong>已调用工具：</strong>
-                          <span
-                            v-for="tool in messageMeta(msg).tool_calls"
-                            :key="`${msg.id}-${tool.name}-${tool.status}`"
-                            class="tool-chip"
-                          >
-                            {{ tool.name }} · {{ tool.status === 'success' ? '只读成功' : tool.status }}
+
+                      <!-- Collapsible Minimalist Tool / Context Step Bar -->
+                      <details
+                        v-if="msg.role !== 'user' && (messageMeta(msg).context_summary || messageMeta(msg).tool_calls?.length)"
+                        class="ops-steps-disclosure"
+                      >
+                        <summary class="ops-steps-summary">
+                          <span class="steps-dot is-done"></span>
+                          <span>
+                            已完成 {{ (messageMeta(msg).tool_calls?.length || 0) + (messageMeta(msg).context_summary ? 1 : 0) }} 项只读排查步骤
                           </span>
+                          <ChevronRightIcon :size="13" :stroke-width="1.75" class="steps-chevron" />
+                        </summary>
+                        <div class="ops-steps-body">
+                          <div v-if="messageMeta(msg).context_summary" class="step-row">
+                            <span class="step-badge font-mono">CONTEXT</span>
+                            <span>{{ messageMeta(msg).context_summary }}</span>
+                          </div>
+                          <div
+                            v-for="tool in messageMeta(msg).tool_calls || []"
+                            :key="`${msg.id}-${tool.name}-${tool.status}`"
+                            class="step-row"
+                          >
+                            <span class="step-badge font-mono" :class="tool.status === 'success' ? 'is-ok' : 'is-warn'">
+                              {{ tool.status === 'success' ? 'OK' : tool.status }}
+                            </span>
+                            <span class="font-mono">{{ tool.name }}</span>
+                          </div>
                         </div>
-                      </div>
+                      </details>
+
+                      <div v-if="msg.role === 'user'" class="msg-content">{{ msg.content }}</div>
+                      <div v-else class="msg-content ops-md-body" v-html="renderOpsMarkdown(msg.content)"></div>
                       <div v-if="messageMeta(msg).execution_plan?.need_approval" class="execution-plan-card">
                         <div class="execution-plan-header">
                           <div>
@@ -134,9 +172,9 @@
                               <span v-if="step.requires_confirmation" class="execution-plan-step-type manual">manual-confirm</span>
                             </div>
                             <div class="execution-plan-item">{{ step.action }}</div>
-                            <div v-if="step.command_hint" class="execution-plan-code">{{ step.command_hint }}</div>
-                            <div v-if="step.url" class="execution-plan-code">{{ (step.method || 'POST').toUpperCase() }} {{ step.url }}</div>
-                            <div v-if="step.body" class="execution-plan-code">{{ step.body }}</div>
+                            <div v-if="step.command_hint" class="execution-plan-code font-mono">{{ step.command_hint }}</div>
+                            <div v-if="step.url" class="execution-plan-code font-mono">{{ (step.method || 'POST').toUpperCase() }} {{ step.url }}</div>
+                            <div v-if="step.body" class="execution-plan-code font-mono">{{ step.body }}</div>
                             <div v-if="step.risk" class="execution-plan-risk">风险：{{ step.risk }}</div>
                           </div>
                         </div>
@@ -153,12 +191,11 @@
                         </div>
                       </div>
                       <div class="msg-actions">
-                        <el-button link size="small" icon="DocumentCopy" @click="copyMessage(msg.content)">复制</el-button>
+                        <el-button link size="small" @click="copyMessage(msg.content)">复制</el-button>
                         <el-button
                           v-if="msg.role === 'user'"
                           link
                           size="small"
-                          icon="EditPen"
                           @click="reuseMessage(msg.content)"
                         >
                           再次编辑
@@ -167,14 +204,17 @@
                     </div>
                   </div>
 
-                  <div v-if="chatting" class="msg-shell role-ai">
-                    <div class="msg-bubble pending-bubble">
+                  <!-- Pending Loading Step Bar -->
+                  <div v-if="chatting" class="msg-row is-ai">
+                    <div class="msg-container">
                       <div class="msg-meta">
-                        <span class="msg-role">AI 助手</span>
-                        <span class="msg-time">正在响应</span>
+                        <span class="msg-role">LazyOps AI</span>
+                        <span class="msg-time font-mono">推理中</span>
                       </div>
-                      <div class="msg-content pending-content">正在整理回复，请稍候…</div>
-                      <div class="msg-progress">{{ chatProgressText }}</div>
+                      <div class="ops-steps-pending">
+                        <span class="steps-dot is-loading"></span>
+                        <span>{{ chatProgressText || '正在结合生产资产与监控指标进行排查分析…' }}</span>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -574,8 +614,37 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { useRoute } from 'vue-router'
 import axios from 'axios'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { ChevronRight as ChevronRightIcon, Sparkles as SparklesIcon } from 'lucide-vue-next'
 import { getErrorMessage, isCancelError } from '@/utils/error'
+import { renderOpsMarkdown, handleOpsCodeCopyClick } from '@/utils/opsMarkdown'
 import AIOpsLoopPanel from '@/components/ai/AIOpsLoopPanel.vue'
+
+const emptyGuideCards = [
+  {
+    title: '排查高负载节点',
+    desc: '检查当前 CPU / 内存 / Load 异常主机并给出止血命令',
+    prompt: '请排查当前平台中 CPU 或内存水位最高的节点，分析可能根因并给出排查与止血 Shell 命令。'
+  },
+  {
+    title: '分析近期告警趋势',
+    desc: '汇总未恢复告警的根因分布与高频故障节点',
+    prompt: '请分析近期未恢复与高频触发的告警事件，按根因和主机汇总处理优先级建议。'
+  },
+  {
+    title: '生成 Nginx 限流配置',
+    desc: '输出生产级 limit_req 限流与上游熔断配置模板',
+    prompt: '请生成一份生产级 Nginx 限流与上游熔断配置（包含 limit_req_zone、连接数限制和 502/504 容错参数）。'
+  },
+  {
+    title: '巡检临期云资源与证书',
+    desc: '盘点 14 天内到期实例与 SSL 证书续期清单',
+    prompt: '帮我整理14天内到期云资源与 SSL 证书清单，按项目分类并给出续费优先级建议。'
+  }
+]
+
+const onChatMarkdownClick = (event) => {
+  handleOpsCodeCopyClick(event, () => ElMessage.success('代码已复制'))
+}
 
 const route = useRoute()
 
@@ -1576,14 +1645,226 @@ onBeforeUnmount(() => {
 .session-title { font-weight: 700; font-size: 14px; }
 .session-time { color: var(--muted-text); font-size: 12px; margin-top: 8px; }
 .chat-area {
-  height: 210px !important;
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 16px;
-  padding: 10px 12px;
-  background: rgba(255, 255, 255, 0.36);
+  height: calc(100vh - 420px);
+  min-height: 360px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  padding: 18px 20px;
+  background-color: var(--bg-canvas);
 }
-.chat-area :deep(.el-empty) {
-  padding: 18px 0;
+
+/* Linear / Vercel AI Centered Reading Stream */
+.ai-empty-stage {
+  max-width: 780px;
+  margin: 28px auto 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.ai-empty-head {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.ai-empty-icon {
+  color: var(--accent);
+}
+.ai-empty-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.ai-empty-head p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.ai-prompt-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.ai-prompt-card {
+  appearance: none;
+  text-align: left;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+.ai-prompt-card:hover {
+  border-color: var(--border-strong);
+  background-color: var(--bg-hover);
+}
+.prompt-card-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.prompt-card-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.chat-stream {
+  max-width: 800px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.msg-row {
+  border-radius: 10px;
+  padding: 14px 16px;
+  border: 1px solid transparent;
+}
+.msg-row.is-user {
+  background-color: var(--bg-muted);
+  border-color: var(--border-subtle);
+}
+.msg-row.is-ai {
+  background-color: var(--bg-surface);
+  border-color: var(--border-subtle);
+}
+.msg-container {
+  display: flex;
+  flex-direction: column;
+}
+.msg-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.msg-role {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.msg-time {
+  color: var(--text-faint);
+  font-size: 11.5px;
+}
+.msg-content {
+  line-height: 1.7;
+  font-size: 13.5px;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+}
+.msg-content.ops-md-body {
+  white-space: normal;
+}
+.msg-content.ops-md-body :deep(p) {
+  margin: 0 0 8px;
+}
+.msg-content.ops-md-body :deep(p:last-child) {
+  margin-bottom: 0;
+}
+.msg-content.ops-md-body :deep(ul),
+.msg-content.ops-md-body :deep(ol) {
+  margin: 6px 0;
+  padding-left: 20px;
+}
+.msg-content.ops-md-body :deep(code:not(.ops-code-pre code)) {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-subtle);
+}
+
+/* Collapsible Tool / Context Step Bar */
+.ops-steps-disclosure {
+  margin-bottom: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-canvas);
+}
+.ops-steps-summary {
+  list-style: none;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+.ops-steps-summary::-webkit-details-marker { display: none; }
+.ops-steps-disclosure[open] .steps-chevron { transform: rotate(90deg); }
+.steps-chevron { margin-left: auto; transition: transform 0.14s ease; }
+.steps-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.steps-dot.is-done { background-color: var(--status-success-dot); }
+.steps-dot.is-loading {
+  background-color: var(--accent);
+  animation: ops-step-pulse 1.2s ease-in-out infinite;
+}
+@keyframes ops-step-pulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+.ops-steps-body {
+  padding: 8px 10px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.step-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.step-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.step-badge.is-ok {
+  background-color: var(--status-success-bg);
+  border-color: var(--status-success-border);
+  color: var(--status-success);
+}
+.step-badge.is-warn {
+  background-color: var(--status-warning-bg);
+  border-color: var(--status-warning-border);
+  color: var(--status-warning);
+}
+.ops-steps-pending {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px dashed var(--border-default);
+  background-color: var(--bg-canvas);
+  font-size: 12.5px;
+  color: var(--text-muted);
 }
 .chat-assist-strip {
   display: flex;
@@ -1591,7 +1872,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 10px;
+  margin-bottom: 8px;
 }
 .context-pack-compact {
   display: flex;
@@ -1600,9 +1881,9 @@ onBeforeUnmount(() => {
   gap: 10px;
   padding: 7px 12px;
   margin: 8px 0;
-  border-radius: 11px;
-  background: rgba(37, 99, 235, 0.045);
-  border: 1px solid rgba(37, 99, 235, 0.12);
+  border-radius: 8px;
+  background-color: var(--accent-soft);
+  border: 1px solid var(--accent-border);
 }
 .context-compact-left {
   display: flex;
@@ -1614,12 +1895,12 @@ onBeforeUnmount(() => {
 .context-compact-title {
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--el-text-color-primary);
+  color: var(--text-primary);
   white-space: nowrap;
 }
 .context-compact-muted {
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--text-muted);
 }
 .composer-ctx-input {
   max-width: 340px;
@@ -1628,51 +1909,6 @@ onBeforeUnmount(() => {
   font-size: 12px;
   margin-right: 8px;
   white-space: nowrap;
-}
-.chat-stream { display: flex; flex-direction: column; gap: 14px; }
-.msg-shell { display: flex; }
-.role-user { justify-content: flex-end; }
-.role-ai { justify-content: flex-start; }
-.msg-bubble {
-  max-width: min(78%, 860px);
-  padding: 14px 16px;
-  border-radius: 20px;
-  border: 1px solid var(--el-border-color-light);
-  background: rgba(255, 255, 255, 0.58);
-  box-shadow: 0 10px 22px rgba(15, 23, 42, 0.06);
-}
-.role-user .msg-bubble {
-  background: linear-gradient(180deg, rgba(36, 146, 255, 0.18) 0%, rgba(36, 146, 255, 0.1) 100%);
-  border-top-right-radius: 8px;
-}
-.role-ai .msg-bubble {
-  border-top-left-radius: 8px;
-}
-.pending-bubble {
-  border-style: dashed;
-}
-.msg-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-.msg-role { font-weight: 700; font-size: 12px; letter-spacing: 0.02em; }
-.msg-content { white-space: pre-wrap; line-height: 1.75; font-size: 14px; }
-.msg-time { color: var(--muted-text); font-size: 12px; }
-.msg-evidence {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px dashed var(--el-border-color);
-}
-.msg-evidence-line {
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--muted-text);
-}
-.tool-chip {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  margin: 4px 6px 0 0;
-  border-radius: 999px;
-  background: rgba(34, 197, 94, 0.08);
-  color: #15803d;
 }
 .execution-plan-card {
   margin-top: 12px;

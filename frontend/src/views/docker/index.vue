@@ -1,39 +1,59 @@
 <template>
   <el-card class="docker-page-card">
     <template #header>
-      <div class="header-row">
-        <div class="header-left">
-          <span class="font-bold header-title">Docker 环境列表</span>
-          <div class="header-stats">
-            <el-tag effect="plain">总环境 {{ tableData.length }}</el-tag>
-            <el-tag type="success" effect="plain">在线 {{ onlineHosts }}</el-tag>
-            <el-tag type="danger" effect="plain">离线 {{ offlineHosts }}</el-tag>
-            <el-tag type="danger" effect="plain">异常 {{ errorHosts }}</el-tag>
-            <el-tag type="warning" effect="plain">状态过期 {{ staleHosts }}</el-tag>
+      <div class="docker-header-bar">
+        <div class="docker-header-left">
+          <el-input
+            v-model="envKeyword"
+            placeholder="搜索环境名称 / 主机 IP / 版本..."
+            clearable
+            class="docker-search-input"
+          >
+            <template #prefix>
+              <SearchIcon :size="14" :stroke-width="1.75" />
+            </template>
+          </el-input>
+          <div class="ops-filter-pills">
+            <button type="button" class="filter-pill" :class="{ active: envStatusFilter === 'all' }" @click="envStatusFilter = 'all'">
+              全部 <span class="pill-num font-mono">{{ tableData.length }}</span>
+            </button>
+            <button type="button" class="filter-pill" :class="{ active: envStatusFilter === 'online' }" @click="envStatusFilter = 'online'">
+              <span class="pill-dot is-ok"></span>在线 <span class="pill-num font-mono">{{ onlineHosts }}</span>
+            </button>
+            <button type="button" class="filter-pill" :class="{ active: envStatusFilter === 'offline' }" @click="envStatusFilter = 'offline'">
+              <span class="pill-dot is-off"></span>离线 <span class="pill-num font-mono">{{ offlineHosts + errorHosts }}</span>
+            </button>
           </div>
         </div>
         <div class="header-actions">
-          <el-button type="primary" icon="Search" @click="openHostProbeDialog">从主机发现并接入</el-button>
-          <el-button plain icon="Plus" @click="handleAdd">添加环境</el-button>
-          <el-button plain icon="Refresh" @click="syncAll">刷新</el-button>
+          <el-button plain @click="syncAll">刷新</el-button>
+          <el-button plain @click="handleAdd">添加环境</el-button>
+          <el-button type="primary" @click="openHostProbeDialog">从主机发现并接入</el-button>
         </div>
       </div>
     </template>
 
     <div class="table-scroll">
-      <el-table :fit="true" :data="tableData" v-loading="loading" style="width: 100%; min-width: 1200px">
-      <el-table-column prop="name" label="名称 / 主机" min-width="180">
+      <el-table
+        class="docker-env-table"
+        :fit="true"
+        :data="filteredEnvData"
+        v-loading="loading"
+        style="width: 100%; min-width: 1060px"
+        @row-click="onEnvRowClick"
+      >
+      <el-table-column prop="name" label="名称 / 主机" min-width="200">
         <template #default="{ row }">
           <div class="flex items-center gap-2">
-            <el-icon class="text-blue-500 text-xl"><Platform /></el-icon>
+            <ContainerIcon :size="16" :stroke-width="1.75" class="env-row-icon" />
             <div>
               <div class="font-bold">{{ row.name }}</div>
-              <div v-if="row.host_ip" style="font-size: 11.5px; color: #64748b; font-family: var(--font-mono);">{{ row.host_ip }}</div>
+              <div v-if="row.host_ip" class="env-sub-mono font-mono">{{ row.host_ip }}</div>
             </div>
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="形态 / 节点角色" min-width="200">
+      <el-table-column label="形态 / 节点角色" min-width="190">
         <template #default="{ row }">
           <div style="display: flex; flex-direction: column; gap: 4px; align-items: flex-start;">
             <div style="display: flex; align-items: center; gap: 6px;">
@@ -44,11 +64,11 @@
                 {{ nodeRoleLabel(row.node_role) }}
               </el-tag>
             </div>
-            <span v-if="row.k8s_version" style="font-size: 11px; color: #64748b; font-family: var(--font-mono);">K8s {{ row.k8s_version }}</span>
+            <span v-if="row.k8s_version" class="env-sub-mono font-mono">K8s {{ row.k8s_version }}</span>
           </div>
         </template>
       </el-table-column>
-      <el-table-column prop="status" label="状态" width="120">
+      <el-table-column prop="status" label="状态" width="110">
         <template #default="{ row }">
           <StatusBadge
             :text="hostStatusMeta(row).text"
@@ -61,22 +81,49 @@
           />
         </template>
       </el-table-column>
-      <el-table-column prop="last_check_at" label="最后检测" width="180">
+      <el-table-column prop="last_check_at" label="最后检测" width="170">
         <template #default="{ row }">
-          {{ formatTime(hostStatusMeta(row).checkAt || row.last_check_at) }}
+          <span class="font-mono text-muted-sm">{{ formatTime(hostStatusMeta(row).checkAt || row.last_check_at) }}</span>
         </template>
       </el-table-column>
-      <el-table-column prop="container_count" label="容器数" width="120" align="center" />
-      <el-table-column prop="image_count" label="镜像数" width="120" align="center" />
-      <el-table-column prop="version" label="版本" width="120" />
-      <el-table-column prop="last_error" label="错误信息" width="260" show-overflow-tooltip />
-      <el-table-column label="操作" width="280" fixed="right">
+      <el-table-column prop="container_count" label="容器" width="84" align="center">
         <template #default="{ row }">
-          <el-space size="8">
-            <el-button size="small" type="primary" plain icon="Monitor" @click="handleManage(row)">管理</el-button>
-            <el-button size="small" type="warning" plain icon="FirstAidKit" @click="handleDiagnose(row)">诊断</el-button>
-            <el-button size="small" type="danger" plain icon="Delete" @click="handleDelete(row)">删除</el-button>
-          </el-space>
+          <span class="font-mono font-semibold">{{ row.container_count ?? 0 }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="image_count" label="镜像" width="84" align="center">
+        <template #default="{ row }">
+          <span class="font-mono font-semibold">{{ row.image_count ?? 0 }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="version" label="版本" width="120">
+        <template #default="{ row }">
+          <span class="font-mono text-muted-sm">{{ row.version || '-' }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="last_error" label="错误信息" min-width="200" show-overflow-tooltip />
+      <el-table-column label="操作" width="124" fixed="right" align="center">
+        <template #default="{ row }">
+          <div class="op-row" @click.stop>
+            <el-tooltip content="管理容器" placement="top">
+              <button type="button" class="ops-icon-action is-primary" aria-label="管理容器" @click="handleManage(row)">
+                <LayersIcon :size="15" :stroke-width="1.75" />
+              </button>
+            </el-tooltip>
+            <el-dropdown trigger="click">
+              <button type="button" class="ops-icon-action" aria-label="更多操作">
+                <MoreHorizontalIcon :size="15" :stroke-width="1.75" />
+              </button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item @click="handleDiagnose(row)">环境诊断</el-dropdown-item>
+                  <el-dropdown-item divided @click="handleDelete(row)">
+                    <span style="color: var(--status-danger);">删除环境</span>
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </div>
         </template>
       </el-table-column>
       </el-table>
@@ -190,8 +237,8 @@
       </template>
     </el-dialog>
 
-    <!-- 管理抽屉 -->
-    <el-drawer v-model="manageVisible" size="100%" :with-header="false" :append-to-body="true" class="docker-manage-drawer">
+    <!-- 管理抽屉 (60% 右侧滑出 + ESC 快速关闭) -->
+    <el-drawer v-model="manageVisible" size="60%" :close-on-press-escape="true" :with-header="false" :append-to-body="true" class="docker-manage-drawer">
       <div class="drawer-header">
         <div>
           <div class="drawer-title">{{ activeHost?.name || 'Docker 环境' }}</div>
@@ -258,43 +305,81 @@
             ref="containerTableRef"
             :data="filteredContainers"
             v-loading="containersLoading"
-            style="width: 100%; min-width: 1880px"
+            style="width: 100%; min-width: 1120px"
             :row-key="row => row.id"
             @selection-change="onContainerSelectionChange"
           >
-            <el-table-column type="selection" width="48" />
-            <el-table-column prop="names" label="名称" min-width="200" />
-            <el-table-column prop="image" label="镜像" min-width="180" />
-            <el-table-column prop="ports" label="端口" min-width="160" />
-            <el-table-column prop="state" label="状态" width="120" />
-            <el-table-column prop="status" label="详情" min-width="180" />
-            <el-table-column label="资源" min-width="200">
+            <el-table-column type="selection" width="44" />
+            <el-table-column prop="names" label="容器 / ID" min-width="200" show-overflow-tooltip>
               <template #default="{ row }">
-                <div class="text-xs">
+                <div class="font-bold font-mono">{{ row.names }}</div>
+                <div class="env-sub-mono font-mono">{{ (row.id || '').slice(0, 12) }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column prop="image" label="镜像" min-width="180" show-overflow-tooltip>
+              <template #default="{ row }">
+                <span class="font-mono text-muted-sm">{{ row.image || '-' }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="ports" label="端口" min-width="140" show-overflow-tooltip>
+              <template #default="{ row }">
+                <span class="font-mono text-muted-sm">{{ row.ports || '-' }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="state" label="状态" width="108">
+              <template #default="{ row }">
+                <StatusBadge
+                  :text="row.state || '-'"
+                  :type="containerStateBadgeType(row.state)"
+                  :reason="row.status"
+                />
+              </template>
+            </el-table-column>
+            <el-table-column label="资源水位" min-width="160">
+              <template #default="{ row }">
+                <div class="text-xs font-mono">
                   <div>CPU {{ getContainerStats(row).cpu }}</div>
                   <div>MEM {{ getContainerStats(row).mem }}</div>
-                  <div>NET {{ getContainerStats(row).net }}</div>
                 </div>
               </template>
             </el-table-column>
-            <el-table-column prop="created" label="创建时间" width="170">
+            <el-table-column prop="created" label="创建时间" width="160">
               <template #default="{ row }">
-                {{ formatTime(row.created) }}
+                <span class="font-mono text-muted-sm">{{ formatTime(row.created) }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="520" fixed="right">
+            <el-table-column label="操作" width="124" fixed="right" align="center">
               <template #default="{ row }">
-                <el-space wrap :size="[8, 8]">
-                  <el-button size="small" @click="openLogs(row)">日志</el-button>
-                  <el-button size="small" type="primary" plain @click="openInspect(row)">详情</el-button>
-                  <el-button size="small" type="info" plain :disabled="!isContainerRunning(row)" @click="openExec(row)">执行命令</el-button>
-                  <el-button size="small" type="success" plain :disabled="!isContainerRunning(row)" @click="openTerminal(row)">终端</el-button>
-                  <el-button size="small" type="primary" plain :disabled="!isContainerRunning(row)" @click="openStatsChart(row)">趋势</el-button>
-                  <el-button size="small" type="success" plain @click="containerAction(row, 'start')">启动</el-button>
-                  <el-button size="small" type="warning" plain @click="containerAction(row, 'stop')">停止</el-button>
-                  <el-button size="small" type="primary" plain @click="containerAction(row, 'restart')">重启</el-button>
-                  <el-button size="small" type="danger" plain @click="containerAction(row, 'remove')">删除</el-button>
-                </el-space>
+                <div class="op-row" @click.stop>
+                  <el-tooltip content="Web 终端" placement="top">
+                    <button type="button" class="ops-icon-action is-primary" :disabled="!isContainerRunning(row)" aria-label="Web 终端" @click="openTerminal(row)">
+                      <TerminalIcon :size="15" :stroke-width="1.75" />
+                    </button>
+                  </el-tooltip>
+                  <el-tooltip content="查看日志" placement="top">
+                    <button type="button" class="ops-icon-action" aria-label="查看日志" @click="openLogs(row)">
+                      <FileTextIcon :size="15" :stroke-width="1.75" />
+                    </button>
+                  </el-tooltip>
+                  <el-dropdown trigger="click">
+                    <button type="button" class="ops-icon-action" aria-label="更多操作">
+                      <MoreHorizontalIcon :size="15" :stroke-width="1.75" />
+                    </button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item @click="openInspect(row)">容器详情 (Inspect)</el-dropdown-item>
+                        <el-dropdown-item :disabled="!isContainerRunning(row)" @click="openExec(row)">执行命令</el-dropdown-item>
+                        <el-dropdown-item :disabled="!isContainerRunning(row)" @click="openStatsChart(row)">资源趋势</el-dropdown-item>
+                        <el-dropdown-item divided @click="containerAction(row, 'start')">启动</el-dropdown-item>
+                        <el-dropdown-item @click="containerAction(row, 'stop')">停止</el-dropdown-item>
+                        <el-dropdown-item @click="containerAction(row, 'restart')">重启</el-dropdown-item>
+                        <el-dropdown-item divided @click="containerAction(row, 'remove')">
+                          <span style="color: var(--status-danger);">删除容器</span>
+                        </el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
+                </div>
               </template>
             </el-table-column>
             </el-table>
@@ -1716,9 +1801,33 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Terminal } from 'xterm'
 import { FitAddon } from 'xterm-addon-fit'
 import * as echarts from 'echarts'
+import {
+  Container as ContainerIcon,
+  FileText as FileTextIcon,
+  Layers as LayersIcon,
+  MoreHorizontal as MoreHorizontalIcon,
+  Search as SearchIcon,
+  Terminal as TerminalIcon
+} from 'lucide-vue-next'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import { dockerHostStatusMeta } from '@/utils/status'
 import 'xterm/css/xterm.css'
+
+const envKeyword = ref('')
+const envStatusFilter = ref('all')
+
+const containerStateBadgeType = (state) => {
+  const s = String(state || '').toLowerCase()
+  if (s === 'running') return 'success'
+  if (s === 'exited' || s === 'dead') return 'danger'
+  if (s === 'paused' || s === 'restarting') return 'warning'
+  return 'info'
+}
+
+const onEnvRowClick = (row, column) => {
+  if (!row || column?.label === '操作') return
+  handleManage(row)
+}
 
 const loading = ref(false)
 const tableData = ref([])
@@ -1730,6 +1839,16 @@ const onlineHosts = computed(() => (tableData.value || []).filter((item) => host
 const staleHosts = computed(() => (tableData.value || []).filter((item) => hostStatusMeta(item).key === 'stale').length)
 const offlineHosts = computed(() => (tableData.value || []).filter((item) => hostStatusMeta(item).key === 'offline').length)
 const errorHosts = computed(() => (tableData.value || []).filter((item) => hostStatusMeta(item).key === 'error').length)
+const filteredEnvData = computed(() => {
+  const kw = envKeyword.value.trim().toLowerCase()
+  return (tableData.value || []).filter((item) => {
+    const statusKey = hostStatusMeta(item).key
+    if (envStatusFilter.value === 'online' && statusKey !== 'online') return false
+    if (envStatusFilter.value === 'offline' && statusKey === 'online') return false
+    if (!kw) return true
+    return [item.name, item.host_ip, item.version, item.node_role].some((v) => String(v || '').toLowerCase().includes(kw))
+  })
+})
 
 const manageVisible = ref(false)
 const manageTab = ref('overview')
@@ -5751,31 +5870,96 @@ onUnmounted(() => {
 .docker-page-card {
   max-width: 100%;
   margin: 0 auto;
-  border-radius: 8px;
-  border: 1px solid var(--border-default);
-  background: var(--surface-card);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
 }
-.header-row {
+.docker-header-bar {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
   flex-wrap: wrap;
 }
-.header-left {
+.docker-header-left {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.header-title {
-  font-size: 18px;
-  letter-spacing: -0.2px;
-}
-.header-stats {
-  display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
   flex-wrap: wrap;
+  flex: 1;
 }
+.docker-search-input {
+  width: 260px;
+  max-width: 100%;
+}
+.ops-filter-pills {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 8px;
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-subtle);
+  gap: 2px;
+}
+.filter-pill {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background-color 0.14s ease, color 0.14s ease;
+  white-space: nowrap;
+}
+.filter-pill:hover { color: var(--text-primary); }
+.filter-pill.active {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
+}
+.pill-num { font-size: 11.5px; color: var(--text-muted); }
+.pill-dot { width: 6px; height: 6px; border-radius: 999px; }
+.pill-dot.is-ok { background-color: var(--status-success-dot); }
+.pill-dot.is-off { background-color: var(--status-danger-dot); }
+.env-row-icon { color: var(--accent); flex-shrink: 0; }
+.env-sub-mono { font-size: 11.5px; color: var(--text-muted); }
+.text-muted-sm { font-size: 12px; color: var(--text-muted); }
+.font-semibold { font-weight: 600; }
+.docker-env-table :deep(.el-table__row) { cursor: pointer; }
+.op-row { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.ops-icon-action {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.ops-icon-action:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+.ops-icon-action:disabled { opacity: 0.4; cursor: not-allowed; }
+.ops-icon-action.is-primary {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+.ops-icon-action.is-primary:hover:not(:disabled) { background-color: var(--accent-soft-hover); }
 .header-actions {
   display: flex;
   gap: 8px;
