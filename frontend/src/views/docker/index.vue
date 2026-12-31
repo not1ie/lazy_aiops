@@ -1,7 +1,18 @@
 <template>
   <el-card class="docker-page-card">
     <template #header>
-      <div class="docker-header-bar">
+      <div class="docker-page-top">
+        <div class="docker-title-block">
+          <h2 class="host-title">Docker 容器</h2>
+          <p class="host-subtitle">多主机容器运行时纳管、节点角色自动识别与实时终端日志</p>
+        </div>
+        <div class="header-actions">
+          <el-button plain @click="syncAll">刷新</el-button>
+          <el-button plain @click="handleAdd">添加环境</el-button>
+          <el-button type="primary" @click="openHostProbeDialog">从主机发现并接入</el-button>
+        </div>
+      </div>
+      <div class="docker-header-bar" style="margin-top: 14px;">
         <div class="docker-header-left">
           <el-input
             v-model="envKeyword"
@@ -25,11 +36,6 @@
             </button>
           </div>
         </div>
-        <div class="header-actions">
-          <el-button plain @click="syncAll">刷新</el-button>
-          <el-button plain @click="handleAdd">添加环境</el-button>
-          <el-button type="primary" @click="openHostProbeDialog">从主机发现并接入</el-button>
-        </div>
       </div>
     </template>
 
@@ -47,10 +53,9 @@
         <OpsEmpty
           icon="container"
           title="暂无已接入的容器环境"
-          description="可从 CMDB 主机自动发现并识别单机 Docker / K8s 节点角色，或手动添加本机环境。"
+          description="从 CMDB 主机自动发现单机 Docker 或 K8s 节点角色，快速纳管容器。"
         >
           <el-button type="primary" size="small" @click="openHostProbeDialog">从主机发现并接入</el-button>
-          <el-button size="small" plain @click="handleAdd">添加环境</el-button>
         </OpsEmpty>
       </template>
       <el-table-column prop="name" label="名称 / 主机" min-width="200">
@@ -5896,6 +5901,17 @@ onUnmounted(() => {
   border-radius: var(--radius-card);
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface);
+}
+.docker-page-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.docker-title-block {
+  display: flex;
+  flex-direction: column;
 }
 .docker-header-bar {
   display: flex;

@@ -316,21 +316,11 @@
             </el-table-column>
           </el-table>
 
-          <div class="pagination-wrapper flex items-center justify-between" style="display: flex; align-items: center; justify-content: space-between; width: 100%;">
-            <div class="flex items-center gap-2">
-              <el-button
-                size="small"
-                :type="pageSize >= 1000 ? 'primary' : 'default'"
-                style="border-radius: 12px; font-size: 12px;"
-                @click="selectAllPage"
-              >
-                显示全部 (All)
-              </el-button>
-            </div>
+          <div class="pagination-wrapper">
             <el-pagination
               v-model:current-page="currentPage"
               v-model:page-size="pageSize"
-              :page-sizes="[10, 20, 50, 100, 500, 1000]"
+              :page-sizes="[10, 20, 50, 100]"
               layout="total, sizes, prev, pager, next, jumper"
               :total="totalHosts"
               @size-change="fetchData"
@@ -3216,8 +3206,8 @@ const saveDescription = async (row) => {
 
 .host-layout {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: 214px minmax(0, 1fr);
+  gap: 16px;
 }
 
 .host-aside {
@@ -3243,16 +3233,18 @@ const saveDescription = async (row) => {
 .group-search { margin-bottom: 10px; }
 
 .group-tree-node {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding-right: 8px;
+  gap: 8px;
+  padding-right: 6px;
 }
 
 .group-tree-label {
-  max-width: 160px;
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

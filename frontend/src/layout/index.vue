@@ -11,8 +11,8 @@
         <span class="brand-logo" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" class="brand-svg">
             <rect width="24" height="24" rx="6" fill="currentColor" />
-            <path d="M8 7.5V16.5H16" stroke="var(--accent-fg)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-            <circle cx="15.5" cy="9.5" r="1.8" fill="var(--accent-fg)" />
+            <path d="M8 7.5V16.5H16" stroke="var(--cta-fg)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="15.5" cy="9.5" r="1.8" fill="var(--cta-fg)" />
           </svg>
         </span>
         <div v-show="!isCollapsed" class="brand-text">
@@ -114,24 +114,6 @@
           </div>
         </template>
       </nav>
-
-      <!-- Sidebar Footer: Quick Search / Collapse -->
-      <div class="sidebar-footer">
-        <el-tooltip :disabled="!isCollapsed" content="快捷命令面板 (⌘K)" placement="right">
-          <button
-            type="button"
-            class="sidebar-cmd-trigger"
-            :class="{ 'is-compact': isCollapsed }"
-            @click="commandPaletteRef?.open()"
-          >
-            <span class="sidebar-cmd-left">
-              <Search :size="15" :stroke-width="1.75" />
-              <span v-show="!isCollapsed">快捷命令</span>
-            </span>
-            <kbd v-show="!isCollapsed" class="ops-kbd">⌘K</kbd>
-          </button>
-        </el-tooltip>
-      </div>
     </aside>
 
     <!-- Main Right Workspace -->
@@ -1021,7 +1003,7 @@ const submitChangePassword = async () => {
   align-items: center;
   gap: 8px;
   height: 30px;
-  min-width: 224px;
+  min-width: 260px;
   padding: 0 7px 0 10px;
   border-radius: var(--radius-control);
   background-color: var(--bg-surface);

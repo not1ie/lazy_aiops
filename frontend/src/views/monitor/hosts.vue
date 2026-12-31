@@ -35,7 +35,7 @@
       </template>
     </el-alert>
 
-    <div class="filter-bar motion-up delay-2">
+    <div class="filter-bar">
       <el-select v-model="companyFilter" placeholder="公司" class="w-40" clearable>
         <el-option v-for="item in companies" :key="item" :label="item" :value="item" />
       </el-select>
@@ -52,44 +52,46 @@
           {{ opt.label }}
         </el-radio-button>
       </el-radio-group>
-    </div>
-
-    <div class="layout-bar motion-up delay-3">
-      <div class="layout-title">面板布局</div>
-      <div class="layout-items">
-        <div
-          v-for="(panel, idx) in panels"
-          :key="panel.id"
-          class="layout-item"
-          draggable="true"
-          @dragstart="onDragStart(idx)"
-          @dragover.prevent
-          @drop="onDrop(idx)"
-        >
-          <span class="drag-handle">≡</span>
-          <el-checkbox v-model="panel.visible">{{ panel.title }}</el-checkbox>
+      <el-popover placement="bottom-end" :width="340" trigger="click">
+        <template #reference>
+          <el-button size="small" plain style="margin-left: auto;">布局与列设置</el-button>
+        </template>
+        <div class="monitor-pop-settings">
+          <div class="pop-sec-title">显示面板（支持拖拽排序）</div>
+          <div class="layout-items" style="margin-bottom: 12px;">
+            <div
+              v-for="(panel, idx) in panels"
+              :key="panel.id"
+              class="layout-item"
+              draggable="true"
+              @dragstart="onDragStart(idx)"
+              @dragover.prevent
+              @drop="onDrop(idx)"
+            >
+              <span class="drag-handle">≡</span>
+              <el-checkbox v-model="panel.visible">{{ panel.title }}</el-checkbox>
+            </div>
+          </div>
+          <div class="pop-sec-title">表格列显示</div>
+          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px;">
+            <el-checkbox v-model="columns.cpu">CPU</el-checkbox>
+            <el-checkbox v-model="columns.memory">内存</el-checkbox>
+            <el-checkbox v-model="columns.disk">磁盘</el-checkbox>
+            <el-checkbox v-model="columns.load1">Load1</el-checkbox>
+            <el-checkbox v-model="columns.network">网络</el-checkbox>
+            <el-checkbox v-model="columns.uptime">运行时长</el-checkbox>
+          </div>
+          <div class="pop-sec-title">布局模板</div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <el-input v-model="layoutName" size="small" placeholder="模板名称" style="width: 120px;" />
+            <el-button size="small" @click="saveLayout">保存</el-button>
+            <el-select v-model="selectedLayout" size="small" placeholder="加载模板" style="width: 120px;" clearable @change="applyLayout">
+              <el-option v-for="item in layouts" :key="item.name" :label="item.name" :value="item.name" />
+            </el-select>
+            <el-button size="small" type="danger" plain @click="deleteLayout" :disabled="!selectedLayout">删除</el-button>
+          </div>
         </div>
-      </div>
-      <div class="layout-actions">
-        <el-input v-model="layoutName" placeholder="模板名称" class="w-40" />
-        <el-button size="small" @click="saveLayout">保存模板</el-button>
-        <el-select v-model="selectedLayout" placeholder="加载模板" class="w-40" clearable @change="applyLayout">
-          <el-option v-for="item in layouts" :key="item.name" :label="item.name" :value="item.name" />
-        </el-select>
-        <el-button size="small" type="danger" plain @click="deleteLayout" :disabled="!selectedLayout">删除模板</el-button>
-      </div>
-    </div>
-
-    <div class="layout-bar motion-up delay-3" style="margin-top: 10px;">
-      <div class="layout-title">列隐藏设置</div>
-      <div class="layout-items" style="display: flex; gap: 16px;">
-        <el-checkbox v-model="columns.cpu">CPU</el-checkbox>
-        <el-checkbox v-model="columns.memory">内存</el-checkbox>
-        <el-checkbox v-model="columns.disk">磁盘</el-checkbox>
-        <el-checkbox v-model="columns.load1">Load1</el-checkbox>
-        <el-checkbox v-model="columns.network">网络</el-checkbox>
-        <el-checkbox v-model="columns.uptime">运行时长</el-checkbox>
-      </div>
+      </el-popover>
     </div>
 
     <OpsSkeleton v-if="loading && filteredRows.length === 0" variant="kpi" style="margin-top: 14px;" />
@@ -170,24 +172,33 @@
         </el-row>
       </el-card>
 
-      <el-card v-if="panel.id === 'trend' && panel.visible" class="panel-card motion-up delay-7" v-loading="chartLoading">
+      <el-card v-if="panel.id === 'trend' && panel.visible" class="panel-card" v-loading="chartLoading">
         <div class="panel-header">
           <div>
             <h3>主机趋势</h3>
             <p class="panel-desc">CPU / 内存 / 磁盘 / 网络（近 {{ rangeLabel }}）。</p>
           </div>
           <div class="panel-actions">
-            <el-button size="small" @click="fetchCharts">刷新趋势</el-button>
+            <el-button v-if="promConfigured" size="small" @click="fetchCharts">刷新趋势</el-button>
+            <el-button v-else size="small" plain @click="router.push('/monitor/metrics')">配置 Prometheus</el-button>
           </div>
         </div>
-        <el-row :gutter="16">
-          <el-col :span="12"><div ref="cpuChartRef" class="chart-box"></div></el-col>
-          <el-col :span="12"><div ref="memChartRef" class="chart-box"></div></el-col>
-        </el-row>
-        <el-row :gutter="16" class="chart-row">
-          <el-col :span="12"><div ref="diskChartRef" class="chart-box"></div></el-col>
-          <el-col :span="12"><div ref="netChartRef" class="chart-box"></div></el-col>
-        </el-row>
+        <OpsEmpty
+          v-if="!promConfigured"
+          icon="activity"
+          title="时序趋势图需接入 Prometheus 数据源"
+          description="当前使用 SSH 轻量采集展示实时快照，接入 Prometheus 后将自动渲染多维历史趋势曲线。"
+        />
+        <template v-else>
+          <el-row :gutter="16">
+            <el-col :span="12"><div ref="cpuChartRef" class="chart-box"></div></el-col>
+            <el-col :span="12"><div ref="memChartRef" class="chart-box"></div></el-col>
+          </el-row>
+          <el-row :gutter="16" class="chart-row">
+            <el-col :span="12"><div ref="diskChartRef" class="chart-box"></div></el-col>
+            <el-col :span="12"><div ref="netChartRef" class="chart-box"></div></el-col>
+          </el-row>
+        </template>
       </el-card>
     </template>
 
@@ -211,23 +222,23 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column v-slot="scope" v-if="columns.cpu" label="CPU(%)" width="120" sortable>
+      <el-table-column v-slot="scope" v-if="columns.cpu" label="CPU(%)" min-width="116" sortable>
         <span class="font-mono">{{ scope.row.cpu }}</span>
       </el-table-column>
-      <el-table-column v-slot="scope" v-if="columns.memory" label="内存(%)" width="120" sortable>
+      <el-table-column v-slot="scope" v-if="columns.memory" label="内存(%)" min-width="116" sortable>
         <span class="font-mono">{{ scope.row.memory }}</span>
       </el-table-column>
-      <el-table-column v-slot="scope" v-if="columns.disk" label="磁盘(%)" width="120" sortable>
+      <el-table-column v-slot="scope" v-if="columns.disk" label="磁盘(%)" min-width="116" sortable>
         <span class="font-mono">{{ scope.row.disk }}</span>
       </el-table-column>
-      <el-table-column v-slot="scope" v-if="columns.load1" label="Load1" width="120" sortable>
+      <el-table-column v-slot="scope" v-if="columns.load1" label="Load1" min-width="110" sortable>
         <span class="font-mono">{{ scope.row.load1 }}</span>
       </el-table-column>
-      <el-table-column v-slot="scope" v-if="columns.network" label="网络(MB/s)" width="140" sortable>
+      <el-table-column v-slot="scope" v-if="columns.network" label="网络(MB/s)" min-width="130" sortable>
         <span class="font-mono">{{ scope.row.network }}</span>
       </el-table-column>
-      <el-table-column v-slot="scope" v-if="columns.uptime" label="运行时长" width="160">
-        <span class="font-mono">{{ scope.row.uptime }}</span>
+      <el-table-column v-slot="scope" v-if="columns.uptime" label="运行时长" min-width="140">
+        <span class="font-mono">{{ String(scope.row.uptime || '').endsWith('ms') ? '-' : (scope.row.uptime || '-') }}</span>
       </el-table-column>
     </el-table>
   </el-card>
@@ -574,9 +585,10 @@ const formatHostDisplayName = (rawInstance) => {
 
 const renderBarChart = (chart, title, items, valueKey, unit) => {
   if (!chart) return chart
-  const labels = items.map(item => formatHostDisplayName(item.instance))
-  const rawInstances = items.map(item => item.instance)
-  const data = items.map(item => Number(item[valueKey] || 0))
+  const ordered = [...(items || [])].sort((a, b) => Number(a[valueKey] || 0) - Number(b[valueKey] || 0))
+  const labels = ordered.map(item => formatHostDisplayName(item.instance))
+  const rawInstances = ordered.map(item => item.instance)
+  const data = ordered.map(item => Number(item[valueKey] || 0))
   const mutedText = isDark.value ? '#A1A1AA' : '#71717A'
   const gridLine = isDark.value ? 'rgba(255, 255, 255, 0.06)' : 'rgba(24, 24, 27, 0.06)'
 
@@ -1282,6 +1294,12 @@ onBeforeUnmount(() => {
 .panel-actions { display: flex; align-items: center; gap: 8px; }
 .chart-box { width: 100%; height: 260px; }
 .chart-row { margin-top: 12px; }
+.pop-sec-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
 .w-52 { width: 220px; }
 .w-40 { width: 140px; }
 

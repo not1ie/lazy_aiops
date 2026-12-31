@@ -69,7 +69,6 @@
                     <div class="section-title">对话窗口</div>
                     <div class="section-meta">{{ activeSessionTitle }}</div>
                   </div>
-                  <el-button size="small" icon="Plus" plain @click="startNewSession">新会话</el-button>
                 </div>
               </template>
 
@@ -221,51 +220,23 @@
               </el-scrollbar>
 
               <div class="chat-input-shell">
-                <div class="chat-assist-strip">
-                  <div class="quick-prompts">
-                    <span class="muted">快捷提问：</span>
-                    <el-tag
-                      v-for="item in chatQuickPrompts"
-                      :key="item"
-                      size="small"
-                      effect="plain"
-                      class="prompt-tag"
-                      @click="applyChatPrompt(item)"
-                    >
-                      {{ item }}
-                    </el-tag>
-                  </div>
-                  <div class="runbook-assist">
-                    <el-select v-model="chatRunbookTemplate" size="small" class="runbook-select">
-                      <el-option v-for="item in runbookTemplates" :key="item.value" :label="item.label" :value="item.value" />
-                    </el-select>
-                    <el-button size="small" plain @click="applyRunbookTemplate">Runbook 提示词</el-button>
-                  </div>
-                </div>
-                <div class="context-pack-compact">
-                  <div class="context-compact-left">
-                    <span class="context-compact-title">自动场景上下文</span>
-                    <el-tag v-if="lastBusinessContext" size="small" effect="plain" type="primary">
-                      {{ lastBusinessContext.title || lastBusinessContext.path }}
-                    </el-tag>
-                    <span v-else class="context-compact-muted">浏览业务页后自动挂载摘要</span>
-                  </div>
-                  <div class="context-pack-actions">
-                    <el-button link size="small" :disabled="contextPackLoading" @click="refreshContextPackPreview">刷新</el-button>
-                    <el-switch v-model="autoContextEnabled" size="small" active-text="启用" />
-                  </div>
-                </div>
                 <el-input
                   ref="chatInputRef"
                   v-model="chatInput"
                   type="textarea"
                   :rows="2"
                   resize="none"
-                  placeholder="请输入你的问题，例如：如何排查某服务 CPU 持续过高？"
+                  placeholder="输入运维问题，Enter 发送（如：排查高负载节点 / 生成 Nginx 限流配置）..."
                   @keydown.enter.exact.prevent="sendChat"
                 />
                 <div class="composer-footer mt-8">
-                  <el-input v-model="chatContext" size="small" placeholder="附加环境上下文（可选）" class="composer-ctx-input" />
+                  <div class="composer-left-tools">
+                    <el-switch v-model="autoContextEnabled" size="small" active-text="场景上下文" />
+                    <el-select v-model="chatRunbookTemplate" size="small" class="runbook-select-sm" placeholder="Runbook 模板">
+                      <el-option v-for="item in runbookTemplates" :key="item.value" :label="item.label" :value="item.value" />
+                    </el-select>
+                    <el-button size="small" plain @click="applyRunbookTemplate">填入模板</el-button>
+                  </div>
                   <div class="actions-right">
                     <span class="muted composer-tip">Enter 发送</span>
                     <el-button type="primary" :loading="chatting" :disabled="chatting" @click="sendChat">{{ chatting ? '处理中...' : '发送' }}</el-button>
@@ -1640,9 +1611,11 @@ onBeforeUnmount(() => {
   border-color: var(--accent-border);
   background: var(--accent-soft);
 }
-.session-header-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.session-title { font-weight: 700; font-size: 14px; }
-.session-time { color: var(--muted-text); font-size: 12px; margin-top: 8px; }
+.session-header-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.session-header-row :deep(.el-button) { opacity: 0; transition: opacity 150ms ease; }
+.session-item:hover .session-header-row :deep(.el-button) { opacity: 1; }
+.session-title { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-time { color: var(--text-muted); font-size: 11.5px; margin-top: 4px; font-family: var(--font-mono); }
 .chat-area {
   height: calc(100vh - 420px);
   min-height: 360px;
@@ -1781,6 +1754,35 @@ onBeforeUnmount(() => {
   border-radius: 4px;
   background-color: var(--bg-muted);
   border: 1px solid var(--border-subtle);
+}
+.msg-content.ops-md-body :deep(table) {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 10px 0;
+  font-size: 12.5px;
+}
+.msg-content.ops-md-body :deep(th),
+.msg-content.ops-md-body :deep(td) {
+  padding: 7px 10px;
+  border: 1px solid var(--border-subtle);
+  white-space: nowrap;
+  text-align: left;
+}
+.msg-content.ops-md-body :deep(th) {
+  background-color: var(--bg-muted);
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.composer-left-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.runbook-select-sm {
+  width: 170px;
 }
 
 /* Collapsible Tool / Context Step Bar */

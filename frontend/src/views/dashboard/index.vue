@@ -1009,7 +1009,7 @@ const fetchAll = async () => {
       axios.get('/api/v1/cmdb/cloud/expiring-summary', { headers: h, params: { days: 30, limit: 8 } }).catch(() => null),
       axios.get('/api/v1/cmdb/cloud/billing-analysis', { headers: h }).catch(() => null),
       axios.get('/api/v1/monitor/hosts/ssh-metrics', { headers: h }).catch(() => null),
-      axios.get('/api/v1/cmdb/cloud/resources', { headers: h, params: { page: 1, page_size: 1 } }).catch(() => null),
+      axios.get('/api/v1/cmdb/cloud/resources', { headers: h, params: { page: 1, page_size: 500 } }).catch(() => null),
     ])
 
     if (ovRes?.data?.data) {
@@ -1071,8 +1071,21 @@ const fetchAll = async () => {
       }
     }
 
-    if (resListRes?.data?.code === 0 && resListRes.data.summary?.by_category) {
-      cloudByCategory.value = resListRes.data.summary.by_category
+    if (resListRes?.data?.code === 0) {
+      const byCat = resListRes.data.summary?.by_category || resListRes.data.data?.summary?.by_category
+      if (byCat && Object.keys(byCat).length > 0) {
+        cloudByCategory.value = byCat
+      } else {
+        const items = Array.isArray(resListRes.data.data)
+          ? resListRes.data.data
+          : (resListRes.data.data?.list || resListRes.data.data?.items || [])
+        const counts = {}
+        items.forEach((it) => {
+          const k = String(it.category || it.resource_type || it.type || 'other').toLowerCase()
+          counts[k] = (counts[k] || 0) + 1
+        })
+        cloudByCategory.value = counts
+      }
     }
 
     if (chartBars.value.length > 0) {
@@ -1623,6 +1636,45 @@ onUnmounted(() => {
 .cb-mint { background: var(--cb-mint); }
 .cb-lemon { background: var(--cb-lemon); }
 .cb-coral { background: var(--cb-coral); }
+
+/* Dark Mode Override: Crisp Obsidian Cards instead of blinding white slabs */
+.cb-dash-root[data-theme='dark'] .cb-tile,
+.cb-dash-root[data-theme='dark'] .cb-sky,
+.cb-dash-root[data-theme='dark'] .cb-mint,
+.cb-dash-root[data-theme='dark'] .cb-lemon,
+.cb-dash-root[data-theme='dark'] .cb-coral {
+  --cb-text: #f4f5f7;
+  --cb-muted: #8b92a1;
+  --cb-faint: #6b7280;
+  --cb-well: rgba(255, 255, 255, 0.08);
+  --cb-line: rgba(255, 255, 255, 0.08);
+  --cb-line-2: rgba(255, 255, 255, 0.14);
+  --cb-surface: #14161b;
+  --cb-up: #34d399;
+  --cb-up-soft: rgba(16, 185, 129, 0.14);
+  --cb-down: #fb7185;
+  --cb-down-soft: rgba(244, 63, 94, 0.14);
+  --cb-primary: #3b82f6;
+  --cb-c2: rgba(255, 255, 255, 0.24);
+  --cb-c3: #3b82f6;
+  background: #14161b;
+  color: #f4f5f7;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.cb-dash-root[data-theme='dark'] .cb-btn-ink {
+  background: #2563eb;
+  color: #ffffff;
+}
+.cb-dash-root[data-theme='dark'] .cb-tip {
+  background: #191b22;
+  color: #f4f5f7;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.cb-dash-root[data-theme='dark'] .cb-avg-badge {
+  background: #1b1e26;
+  color: #c9cdd6;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
 
 /* Mono light mode: first sky card is signature jet black */
 .cb-dash-root[data-palette='mono']:not([data-theme='dark']) .cb-sky,

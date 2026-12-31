@@ -15,54 +15,54 @@
       <div class="alert-kpi-card">
         <span class="kpi-label">活跃未处理</span>
         <div class="kpi-value font-mono">{{ alertStats.firing }}</div>
-        <div class="kpi-bar"><div class="kpi-bar-fill is-danger" :style="{ width: alertStats.total ? `${(alertStats.firing / alertStats.total) * 100}%` : '0%' }"></div></div>
+        <div v-if="alertStats.total > 0" class="kpi-bar"><div class="kpi-bar-fill is-danger" :style="{ width: `${(alertStats.firing / alertStats.total) * 100}%` }"></div></div>
       </div>
       <div class="alert-kpi-card">
         <span class="kpi-label">Critical 严重</span>
         <div class="kpi-value font-mono">{{ alertStats.critical }}</div>
-        <div class="kpi-bar"><div class="kpi-bar-fill is-danger" :style="{ width: alertStats.total ? `${(alertStats.critical / alertStats.total) * 100}%` : '0%' }"></div></div>
+        <div v-if="alertStats.total > 0" class="kpi-bar"><div class="kpi-bar-fill is-danger" :style="{ width: `${(alertStats.critical / alertStats.total) * 100}%` }"></div></div>
       </div>
       <div class="alert-kpi-card">
         <span class="kpi-label">Warning 警告</span>
         <div class="kpi-value font-mono">{{ alertStats.warning }}</div>
-        <div class="kpi-bar"><div class="kpi-bar-fill is-warn" :style="{ width: alertStats.total ? `${(alertStats.warning / alertStats.total) * 100}%` : '0%' }"></div></div>
+        <div v-if="alertStats.total > 0" class="kpi-bar"><div class="kpi-bar-fill is-warn" :style="{ width: `${(alertStats.warning / alertStats.total) * 100}%` }"></div></div>
       </div>
       <div class="alert-kpi-card">
         <span class="kpi-label">已确认 / 已恢复</span>
         <div class="kpi-value font-mono">{{ alertStats.resolved }}</div>
-        <div class="kpi-bar"><div class="kpi-bar-fill is-ok" :style="{ width: alertStats.total ? `${(alertStats.resolved / alertStats.total) * 100}%` : '0%' }"></div></div>
+        <div v-if="alertStats.total > 0" class="kpi-bar"><div class="kpi-bar-fill is-ok" :style="{ width: `${(alertStats.resolved / alertStats.total) * 100}%` }"></div></div>
       </div>
     </div>
 
-    <div class="filter-bar">
-      <el-select v-model="status" placeholder="状态" class="w-40" clearable @change="fetchAlerts">
-        <el-option label="未处理" :value="0" />
-        <el-option label="已确认" :value="1" />
-        <el-option label="已恢复" :value="2" />
-        <el-option label="已抑制" :value="3" />
-      </el-select>
-      <el-select v-model="severity" placeholder="级别" class="w-40" clearable @change="fetchAlerts">
-        <el-option label="critical" value="critical" />
-        <el-option label="warning" value="warning" />
-        <el-option label="info" value="info" />
-      </el-select>
-      <el-input v-model="target" placeholder="目标主机 / IP 包含..." class="w-52" clearable @change="fetchAlerts" />
-      <el-button type="primary" @click="fetchAlerts">查询</el-button>
-    </div>
+    <div class="alert-surface-card">
+      <div class="filter-bar">
+        <el-select v-model="status" placeholder="状态" class="w-40" clearable @change="fetchAlerts">
+          <el-option label="未处理" :value="0" />
+          <el-option label="已确认" :value="1" />
+          <el-option label="已恢复" :value="2" />
+          <el-option label="已抑制" :value="3" />
+        </el-select>
+        <el-select v-model="severity" placeholder="级别" class="w-40" clearable @change="fetchAlerts">
+          <el-option label="critical" value="critical" />
+          <el-option label="warning" value="warning" />
+          <el-option label="info" value="info" />
+        </el-select>
+        <el-input v-model="target" placeholder="目标主机 / IP 包含..." class="w-52" clearable @change="fetchAlerts" />
+        <el-button type="primary" @click="fetchAlerts">查询</el-button>
+      </div>
 
-    <!-- Better Stack Style High-Density Incident Stream -->
-    <OpsSkeleton v-if="alertsLoading && alerts.length === 0" variant="list" :rows="5" />
-    <div v-else-if="alerts.length === 0" class="incident-empty">
-      <OpsEmpty
-        icon="shield"
-        title="当前无活跃告警事件"
-        description="所有纳管节点与服务运行平稳，可点击刷新重新拉取或调整筛选条件。"
-      >
-        <el-button type="primary" size="small" @click="fetchAlerts">刷新告警</el-button>
-        <el-button v-if="status !== '' || severity || target" size="small" plain @click="status = ''; severity = ''; target = ''; fetchAlerts()">重置筛选</el-button>
-      </OpsEmpty>
-    </div>
-    <div v-else class="incident-stream">
+      <!-- Better Stack Style High-Density Incident Stream -->
+      <OpsSkeleton v-if="alertsLoading && alerts.length === 0" variant="list" :rows="5" />
+      <div v-else-if="alerts.length === 0" class="incident-empty">
+        <OpsEmpty
+          icon="shield"
+          title="当前无活跃告警事件"
+          description="所有纳管节点与服务运行平稳，暂无需要处理的告警。"
+        >
+          <el-button v-if="status !== '' || severity || target" size="small" plain @click="status = ''; severity = ''; target = ''; fetchAlerts()">重置筛选</el-button>
+        </OpsEmpty>
+      </div>
+      <div v-else class="incident-stream">
       <div
         v-for="row in alerts"
         :key="row.id"
@@ -143,6 +143,7 @@
           </div>
         </div>
       </div>
+    </div>
     </div>
 
     <!-- AI 根因诊断弹窗 -->
@@ -572,6 +573,13 @@ onMounted(fetchAlerts)
 .kpi-bar-fill.is-warn { background-color: var(--status-warning-dot); }
 .kpi-bar-fill.is-ok { background-color: var(--status-success-dot); }
 
+.alert-surface-card {
+  padding: 16px 18px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  box-shadow: var(--shadow-xs);
+}
 /* Better Stack Incident Stream */
 .incident-stream {
   display: flex;

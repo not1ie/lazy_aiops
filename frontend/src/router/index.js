@@ -44,7 +44,7 @@ const routes = [
       { path: 'k8s/terminal', name: 'K8sTerminal', component: () => import('@/views/k8s/terminal.vue'), meta: { title: 'WebShell', perm: 'k8s' } },
       
       // Docker & Portainer
-      { path: 'docker', name: 'Docker', component: () => import('@/views/docker/index.vue'), meta: { title: '容器控制台', perm: 'docker' } },
+      { path: 'docker', name: 'Docker', component: () => import('@/views/docker/index.vue'), meta: { title: 'Docker 容器', perm: 'docker' } },
       
       // 应用发布
       { path: 'cicd/pipelines', name: 'CICDPipelines', component: () => import('@/views/cicd/pipelines.vue'), meta: { title: '流水线', perm: 'cicd' } },
