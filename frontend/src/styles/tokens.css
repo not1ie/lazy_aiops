@@ -33,6 +33,7 @@
   --accent-soft-hover: rgba(37, 99, 235, 0.14);
   --accent-border: rgba(37, 99, 235, 0.22);
   --accent-fg: #ffffff;
+  --focus-ring: rgba(37, 99, 235, 0.18);
 
   /* ── Semantic Status Tokens (Restrained Badge Spec) ── */
   --status-success: #059669;
@@ -206,6 +207,7 @@ html[data-theme='dark'] {
   --accent-soft-hover: rgba(59, 130, 246, 0.22);
   --accent-border: rgba(59, 130, 246, 0.3);
   --accent-fg: #ffffff;
+  --focus-ring: rgba(59, 130, 246, 0.28);
 
   /* ── Semantic Status Tokens (Dark) ── */
   --status-success: #34d399;

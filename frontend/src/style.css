@@ -126,12 +126,19 @@ kbd,
 }
 
 /* ── Inputs & Selects: 8px Radius, Crisp 1px Border ── */
+/* ── Global Clickable Micro-Interaction & Focus Ring ── */
+button,
+a,
+[role='button'] {
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
 .el-input__wrapper,
 .el-select__wrapper {
   border-radius: var(--radius-control);
   background-color: var(--bg-input);
   box-shadow: 0 0 0 1px var(--border-default) inset;
-  transition: box-shadow 0.14s var(--ease-standard), background-color 0.14s var(--ease-standard);
+  transition: box-shadow 150ms var(--ease-standard), background-color 150ms var(--ease-standard);
 }
 
 .el-input__wrapper:hover,
@@ -142,7 +149,7 @@ kbd,
 .el-input__wrapper.is-focus,
 .el-select__wrapper.is-focused {
   background-color: var(--bg-surface);
-  box-shadow: 0 0 0 1px var(--accent) inset, 0 0 0 3px var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent) inset, 0 0 0 3px var(--focus-ring);
 }
 
 .el-textarea__inner {
@@ -150,10 +157,11 @@ kbd,
   background-color: var(--bg-input);
   box-shadow: 0 0 0 1px var(--border-default) inset;
   color: var(--text-primary);
+  transition: box-shadow 150ms var(--ease-standard), background-color 150ms var(--ease-standard);
 }
 
 .el-textarea__inner:focus {
-  box-shadow: 0 0 0 1px var(--accent) inset, 0 0 0 3px var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent) inset, 0 0 0 3px var(--focus-ring);
 }
 
 /* ── Data Tables: Flat Zinc Header + 1px Frame + Tabular Numerals ── */

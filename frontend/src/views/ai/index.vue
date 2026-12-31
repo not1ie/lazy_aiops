@@ -1627,19 +1627,18 @@ onBeforeUnmount(() => {
 .chat-panel :deep(.el-card__body) { padding: 12px 16px !important; }
 .chat-session-panel :deep(.el-card__body) { padding-top: 12px !important; }
 .session-item {
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 16px;
-  padding: 12px 14px;
-  margin-bottom: 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
   cursor: pointer;
-  background: rgba(255, 255, 255, 0.4);
-  transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
+  background: var(--bg-canvas);
+  transition: border-color 150ms ease, background-color 150ms ease;
 }
-.session-item:hover { transform: translateY(-1px); }
+.session-item:hover { background: var(--bg-hover); border-color: var(--border-strong); }
 .session-item.active {
-  border-color: rgba(10, 132, 255, 0.4);
-  background: rgba(10, 132, 255, 0.08);
-  box-shadow: 0 12px 28px rgba(10, 132, 255, 0.08);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
 }
 .session-header-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .session-title { font-weight: 700; font-size: 14px; }
@@ -1951,8 +1950,9 @@ onBeforeUnmount(() => {
 .execution-plan-step {
   margin-top: 8px;
   padding: 8px 10px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.65);
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
 }
 .execution-plan-step-title {
   font-weight: 700;
@@ -1996,11 +1996,11 @@ onBeforeUnmount(() => {
 .msg-progress { color: var(--muted-text); font-size: 12px; margin-top: 8px; }
 .pending-content { color: var(--el-text-color-secondary); }
 .chat-input-shell {
-  margin-top: 10px;
+  margin-top: 12px;
   padding: 12px;
-  border-radius: 16px;
-  border: 1px solid var(--el-border-color-light);
-  background: rgba(255, 255, 255, 0.44);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
 }
 .quick-prompts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 0; }
 .prompt-tag { cursor: pointer; border-radius: 999px; }

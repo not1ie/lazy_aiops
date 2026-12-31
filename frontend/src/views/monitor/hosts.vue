@@ -92,7 +92,8 @@
       </div>
     </div>
 
-    <div class="bento-kpi-grid">
+    <OpsSkeleton v-if="loading && filteredRows.length === 0" variant="kpi" style="margin-top: 14px;" />
+    <div v-else class="bento-kpi-grid">
       <div class="bento-kpi-card">
         <div class="kpi-head">
           <span class="kpi-label">纳管监控主机</span>
@@ -190,7 +191,18 @@
       </el-card>
     </template>
 
-    <el-table :fit="true" class="monitor-host-table" :data="filteredRows" v-loading="loading" style="width: 100%; margin-top: 16px" @row-click="selectInstance">
+    <OpsSkeleton v-if="loading && filteredRows.length === 0" variant="table" :rows="6" :cols="7" style="margin-top: 16px;" />
+    <el-table v-else :fit="true" class="monitor-host-table" :data="filteredRows" style="width: 100%; margin-top: 16px" @row-click="selectInstance">
+      <template #empty>
+        <OpsEmpty
+          icon="activity"
+          title="暂无主机监控指标"
+          description="可触发一次 SSH 轻量采集立即拉取实时负载，或前往配置 Prometheus 数据源。"
+        >
+          <el-button type="primary" size="small" :loading="sshCollecting" @click="triggerSSHCollect">SSH 轻量采集</el-button>
+          <el-button size="small" plain @click="router.push('/monitor/metrics')">配置 Prometheus</el-button>
+        </OpsEmpty>
+      </template>
         <el-table-column label="主机 / 实例" min-width="240">
         <template #default="{ row }">
           <div style="display: flex; flex-direction: column;">
@@ -228,6 +240,8 @@ import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'
 import { useTheme } from '@/utils/theme'
+import OpsSkeleton from '@/components/common/OpsSkeleton.vue'
+import OpsEmpty from '@/components/common/OpsEmpty.vue'
 
 const route = useRoute()
 const router = useRouter()

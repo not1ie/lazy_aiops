@@ -34,14 +34,25 @@
     </template>
 
     <div class="table-scroll">
+      <OpsSkeleton v-if="loading && filteredEnvData.length === 0" variant="table" :rows="5" :cols="7" />
       <el-table
+        v-else
         class="docker-env-table"
         :fit="true"
         :data="filteredEnvData"
-        v-loading="loading"
         style="width: 100%; min-width: 1060px"
         @row-click="onEnvRowClick"
       >
+      <template #empty>
+        <OpsEmpty
+          icon="container"
+          title="暂无已接入的容器环境"
+          description="可从 CMDB 主机自动发现并识别单机 Docker / K8s 节点角色，或手动添加本机环境。"
+        >
+          <el-button type="primary" size="small" @click="openHostProbeDialog">从主机发现并接入</el-button>
+          <el-button size="small" plain @click="handleAdd">添加环境</el-button>
+        </OpsEmpty>
+      </template>
       <el-table-column prop="name" label="名称 / 主机" min-width="200">
         <template #default="{ row }">
           <div class="flex items-center gap-2">
@@ -301,14 +312,24 @@
             </div>
           </div>
           <div class="table-scroll">
-            <el-table :fit="true"
+            <OpsSkeleton v-if="containersLoading && filteredContainers.length === 0" variant="table" :rows="5" :cols="6" />
+            <el-table v-else :fit="true"
             ref="containerTableRef"
             :data="filteredContainers"
-            v-loading="containersLoading"
             style="width: 100%; min-width: 1120px"
             :row-key="row => row.id"
             @selection-change="onContainerSelectionChange"
           >
+            <template #empty>
+              <OpsEmpty
+                icon="container"
+                title="当前环境暂无容器"
+                description="可以创建新容器或刷新实时状态。"
+              >
+                <el-button type="primary" size="small" @click="openCreateContainer">创建容器</el-button>
+                <el-button size="small" plain @click="loadContainers">刷新列表</el-button>
+              </OpsEmpty>
+            </template>
             <el-table-column type="selection" width="44" />
             <el-table-column prop="names" label="容器 / ID" min-width="200" show-overflow-tooltip>
               <template #default="{ row }">
@@ -1810,6 +1831,8 @@ import {
   Terminal as TerminalIcon
 } from 'lucide-vue-next'
 import StatusBadge from '@/components/common/StatusBadge.vue'
+import OpsSkeleton from '@/components/common/OpsSkeleton.vue'
+import OpsEmpty from '@/components/common/OpsEmpty.vue'
 import { dockerHostStatusMeta } from '@/utils/status'
 import 'xterm/css/xterm.css'
 
@@ -5990,9 +6013,9 @@ onUnmounted(() => {
   gap: 8px;
   flex-wrap: wrap;
 }
-.drawer-title { font-size: 18px; font-weight: 600; letter-spacing: -0.2px; }
-.drawer-sub { color: #606266; margin-top: 6px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.drawer-meta { color: #909399; }
+.drawer-title { font-size: 16px; font-weight: 600; color: var(--text-primary); letter-spacing: -0.015em; }
+.drawer-sub { color: var(--text-muted); margin-top: 6px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 12.5px; }
+.drawer-meta { color: var(--text-muted); font-family: var(--font-mono); }
 .w-40 { width: 140px; }
 .w-48 { width: 180px; }
 .w-28 { width: 110px; }
@@ -6000,62 +6023,48 @@ onUnmounted(() => {
 .manage-tabs :deep(.el-tabs__header) { margin-bottom: 12px; }
 .manage-tabs :deep(.el-tabs__nav-wrap::after) { display: none; }
 .manage-tabs :deep(.el-tabs__content) {
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.65);
-  border: 1px solid rgba(15, 23, 42, 0.07);
-  padding: 12px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
-}
-.manage-tabs :deep(.el-tab-pane) {
-  animation: docker-pane-enter 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  padding: 14px;
 }
 .manage-tabs :deep(.el-tabs__nav) {
-  padding: 4px;
-  border-radius: 999px;
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  background: var(--surface-subtle);
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--bg-muted);
   border: 1px solid var(--border-subtle);
 }
 .manage-tabs :deep(.el-tabs__active-bar) { display: none; }
 .manage-tabs :deep(.el-tabs__item) {
-  height: 34px;
+  height: 30px;
   margin: 0 2px;
-  padding: 0 14px;
-  border-radius: 999px;
-  color: #5b6471;
+  padding: 0 12px;
+  border-radius: 6px;
+  color: var(--text-muted);
   font-weight: 500;
-  transition: all 0.22s ease;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 .manage-tabs :deep(.el-tabs__item:hover) {
-  color: #1f2937;
-  background: rgba(255, 255, 255, 0.66);
+  color: var(--text-primary);
+  background: var(--bg-hover);
 }
 .manage-tabs :deep(.el-tabs__item.is-active) {
-  color: var(--el-text-color-primary);
+  color: var(--text-primary);
   font-weight: 600;
-  background: var(--surface-card);
-  box-shadow: var(--shadow-xs);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
 }
-.tab-toolbar { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.tab-toolbar { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 .toolbar-left { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .toolbar-right { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.tab-toolbar :deep(.el-button) {
-  border-radius: 999px;
-  border-color: rgba(148, 163, 184, 0.32);
-  background: rgba(255, 255, 255, 0.78);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
-}
-.tab-toolbar :deep(.el-button:hover) {
-  border-color: rgba(59, 130, 246, 0.5);
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.18);
-}
 .diagnose-block { display: flex; flex-direction: column; gap: 12px; }
-.diagnose-title { font-weight: 600; }
-.diagnose-pre { background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 6px; overflow: auto; max-height: 200px; }
+.diagnose-title { font-weight: 600; color: var(--text-primary); }
+.diagnose-pre { background: #111113; color: #e4e4e7; border: 1px solid rgba(255, 255, 255, 0.1); padding: 12px; border-radius: 8px; font-family: var(--font-mono); overflow: auto; max-height: 200px; }
 .log-controls { display: flex; gap: 8px; margin-bottom: 10px; }
 .terminal-container {
   height: 360px;
-  background: #0f172a;
+  background: #09090b;
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 8px;
   overflow: hidden;
   padding: 8px;
@@ -6067,13 +6076,10 @@ onUnmounted(() => {
   align-items: center;
   margin-bottom: 8px;
 }
-.terminal-title { font-weight: 600; flex: 1; }
+.terminal-title { font-weight: 600; flex: 1; color: var(--text-primary); }
 :deep(.docker-manage-drawer .el-drawer__body) {
-  padding: 16px;
-  background: var(--page-bg);
-}
-:deep(.el-table th.el-table__cell) {
-  background: #f8fafc;
+  padding: 18px 20px;
+  background: var(--bg-canvas);
 }
 
 @keyframes docker-pane-enter {

@@ -51,8 +51,16 @@
     </div>
 
     <!-- Better Stack Style High-Density Incident Stream -->
-    <div v-if="alerts.length === 0" class="incident-empty">
-      <el-empty description="当前筛选条件下暂无告警事件" />
+    <OpsSkeleton v-if="alertsLoading && alerts.length === 0" variant="list" :rows="5" />
+    <div v-else-if="alerts.length === 0" class="incident-empty">
+      <OpsEmpty
+        icon="shield"
+        title="当前无活跃告警事件"
+        description="所有纳管节点与服务运行平稳，可点击刷新重新拉取或调整筛选条件。"
+      >
+        <el-button type="primary" size="small" @click="fetchAlerts">刷新告警</el-button>
+        <el-button v-if="status !== '' || severity || target" size="small" plain @click="status = ''; severity = ''; target = ''; fetchAlerts()">重置筛选</el-button>
+      </OpsEmpty>
     </div>
     <div v-else class="incident-stream">
       <div
@@ -238,11 +246,14 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { getErrorMessage, isCancelError } from '@/utils/error'
 import StatusBadge from '@/components/common/StatusBadge.vue'
+import OpsSkeleton from '@/components/common/OpsSkeleton.vue'
+import OpsEmpty from '@/components/common/OpsEmpty.vue'
 import { monitorAlertStatusMeta } from '@/utils/status'
 import { useAlertsStore } from '@/store/alerts'
 
 const alertsStore = useAlertsStore()
 const alerts = ref([])
+const alertsLoading = ref(false)
 const expandedAlertId = ref(null)
 const toggleAlertExpand = (id) => {
   expandedAlertId.value = expandedAlertId.value === id ? null : id
@@ -292,6 +303,7 @@ const renderMarkdown = (text) => {
 }
 
 const fetchAlerts = async () => {
+  alertsLoading.value = true
   try {
     const res = await axios.get('/api/v1/alert/alerts', {
       headers: authHeaders(),
@@ -304,6 +316,8 @@ const fetchAlerts = async () => {
     alerts.value = res.data.data || []
   } catch (err) {
     ElMessage.error(getErrorMessage(err, '加载告警事件失败'))
+  } finally {
+    alertsLoading.value = false
   }
 }
 
@@ -671,31 +685,32 @@ onMounted(fetchAlerts)
 }
 
 .ai-meta-bar {
-  background: #f1f5f9;
+  background: var(--bg-muted);
+  border: 1px solid var(--border-subtle);
   padding: 10px 14px;
-  border-radius: 6px;
+  border-radius: 8px;
   margin-bottom: 14px;
   font-size: 13px;
-  color: #334155;
+  color: var(--text-secondary);
 }
 .ai-result-box {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
   padding: 14px 18px;
 }
 .ai-section {
-  color: #1e293b;
+  color: var(--text-primary);
   font-size: 13px;
-  line-height: 1.6;
+  line-height: 1.65;
 }
 .ai-section-sug {
   margin-top: 14px;
   padding-top: 14px;
-  border-top: 1px dashed #cbd5e1;
-  color: #0369a1;
+  border-top: 1px dashed var(--border-default);
+  color: var(--accent);
   font-size: 13px;
-  line-height: 1.6;
+  line-height: 1.65;
 }
 
 .rem-header {
@@ -705,12 +720,13 @@ onMounted(fetchAlerts)
 }
 .rem-meta {
   font-size: 13px;
-  color: #303133;
+  color: var(--text-primary);
 }
 .ml-4 { margin-left: 16px; }
 .rem-log-card {
   margin-bottom: 12px;
-  background-color: #f8fafc;
+  background-color: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
 }
 .log-card-header {
   display: flex;
@@ -725,25 +741,28 @@ onMounted(fetchAlerts)
 }
 .log-time {
   font-size: 12px;
-  color: #909399;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
 }
 .log-dur {
   font-size: 12px;
-  color: #409eff;
+  color: var(--accent);
+  font-family: var(--font-mono);
 }
 .log-label {
   font-size: 12px;
   font-weight: 600;
-  color: #606266;
-  margin: 6px 0 2px;
+  color: var(--text-muted);
+  margin: 6px 0 4px;
 }
-.text-danger { color: #f56c6c; }
+.text-danger { color: var(--status-danger); }
 .log-code {
-  background: #1e293b;
-  color: #e2e8f0;
+  background: #111113;
+  color: #e4e4e7;
+  border: 1px solid rgba(255, 255, 255, 0.1);
   padding: 8px 12px;
-  border-radius: 4px;
-  font-family: Consolas, monospace;
+  border-radius: 6px;
+  font-family: var(--font-mono);
   font-size: 12px;
   white-space: pre-wrap;
   word-break: break-all;

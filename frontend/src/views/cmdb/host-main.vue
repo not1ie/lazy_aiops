@@ -172,15 +172,26 @@
         </transition>
 
         <div class="table-scroll">
+          <OpsSkeleton v-if="loading && filteredTableData.length === 0" variant="table" :rows="6" :cols="7" />
           <el-table
+            v-else
             class="host-table"
             :fit="true"
             :data="filteredTableData"
-            v-loading="loading"
             style="width: 100%"
             @selection-change="selectedRows = $event"
             @row-click="onHostRowClick"
           >
+            <template #empty>
+              <OpsEmpty
+                icon="server"
+                title="暂无匹配的主机资产"
+                description="可点击下方按钮快速录入 SSH 主机，或清空筛选条件查看全部节点。"
+              >
+                <el-button type="primary" size="small" @click="handleAdd">添加主机</el-button>
+                <el-button v-if="searchKeyword || statusFilter !== 'all'" size="small" plain @click="searchKeyword = ''; toggleStatusFilter('all')">重置筛选</el-button>
+              </OpsEmpty>
+            </template>
             <el-table-column type="selection" width="42" />
             <el-table-column prop="name" label="主机名" min-width="150" show-overflow-tooltip>
               <template #default="{ row }">
@@ -1142,6 +1153,8 @@ import {
   Terminal as TerminalIcon
 } from 'lucide-vue-next'
 import StatusBadge from '@/components/common/StatusBadge.vue'
+import OpsSkeleton from '@/components/common/OpsSkeleton.vue'
+import OpsEmpty from '@/components/common/OpsEmpty.vue'
 import WebTerminalDrawer from '@/components/common/WebTerminalDrawer.vue'
 import HostOpsDrawer from '@/components/common/HostOpsDrawer.vue'
 import { cmdbHostStatusMeta } from '@/utils/status'
@@ -3297,10 +3310,10 @@ const saveDescription = async (row) => {
 }
 
 :deep(.fixed-op-col) {
-  background-color: var(--el-bg-color, #ffffff) !important;
+  background-color: var(--bg-surface);
 }
 :deep(.el-table__row:hover .fixed-op-col) {
-  background-color: var(--el-table-row-hover-bg-color, #f5f7fa) !important;
+  background-color: var(--bg-muted);
 }
 
 .group-manage-toolbar {
@@ -3386,10 +3399,10 @@ const saveDescription = async (row) => {
 }
 
 .chart-card {
-  border: 1px solid var(--el-border-color-lighter);
+  border: 1px solid var(--border-subtle);
   border-radius: 10px;
-  padding: 10px;
-  background: #fff;
+  padding: 12px;
+  background: var(--bg-surface);
 }
 
 .chart-title {
@@ -3523,15 +3536,15 @@ const saveDescription = async (row) => {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  background: #f8fafc;
+  background: var(--bg-muted);
   padding: 8px 12px;
-  border-radius: 6px;
-  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
 }
 .exec-targets-bar .label {
   font-size: 13px;
   font-weight: 600;
-  color: #475569;
+  color: var(--text-secondary);
   white-space: nowrap;
   margin-top: 2px;
 }
@@ -3549,17 +3562,18 @@ const saveDescription = async (row) => {
 }
 .preset-label {
   font-size: 12.5px;
-  color: #64748b;
+  color: var(--text-muted);
   font-weight: 600;
 }
 .preset-btn {
-  background: #f1f5f9;
-  border-color: #cbd5e1;
+  background: var(--bg-muted);
+  border-color: var(--border-default);
+  color: var(--text-primary);
   font-size: 12px;
 }
 .preset-btn:hover {
-  background: #e2e8f0;
-  color: #0284c7;
+  background: var(--bg-hover);
+  color: var(--accent);
 }
 .command-textarea :deep(textarea) {
   font-family: Consolas, monospace;
@@ -3580,9 +3594,9 @@ const saveDescription = async (row) => {
   color: #ef4444;
 }
 .exec-results-section {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
+  background: var(--bg-muted);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
   padding: 10px;
 }
 .results-summary {

@@ -427,23 +427,24 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #f8fafc;
+  background: var(--bg-muted);
+  border: 1px solid var(--border-subtle);
   padding: 8px 12px;
-  border-radius: 6px;
+  border-radius: 8px;
   margin-bottom: 8px;
   font-size: 12px;
-  color: #475569;
+  color: var(--text-secondary);
 }
 .status-dot {
   display: inline-block;
   width: 6px;
   height: 6px;
-  background: #94a3b8;
+  background: var(--status-info-dot);
   border-radius: 50%;
   margin-right: 6px;
 }
-.status-dot.is-active { background: #22c55e; }
-.config-link { color: #0284c7; text-decoration: none; font-size: 12px; }
+.status-dot.is-active { background: var(--status-success-dot); }
+.config-link { color: var(--accent); text-decoration: none; font-size: 12px; }
 
 .context-bar {
   display: flex;
@@ -451,7 +452,7 @@ onUnmounted(() => {
   gap: 6px;
   margin-bottom: 8px;
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 .sre-quick-actions {
@@ -465,12 +466,13 @@ onUnmounted(() => {
 .message-list {
   flex: 1;
   overflow-y: auto;
-  padding: 8px;
+  padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  background: #f8fafc;
-  border-radius: 8px;
+  gap: 12px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
   margin-bottom: 12px;
 }
 
@@ -479,11 +481,13 @@ onUnmounted(() => {
   gap: 10px;
 }
 .msg-avatar {
-  font-size: 20px;
+  font-size: 18px;
   margin-top: 2px;
+  color: var(--text-muted);
 }
 .msg-content {
   flex: 1;
+  min-width: 0;
 }
 .msg-header {
   display: flex;
@@ -494,44 +498,45 @@ onUnmounted(() => {
 .msg-author {
   font-size: 12px;
   font-weight: 600;
-  color: #475569;
+  color: var(--text-secondary);
 }
 .msg-time {
   font-size: 11px;
-  color: #94a3b8;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
 }
 
 .msg-text {
-  background: #ffffff;
+  background: var(--bg-surface);
   padding: 10px 14px;
-  border-radius: 8px;
-  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
   font-size: 13px;
-  line-height: 1.6;
-  color: #1e293b;
+  line-height: 1.65;
+  color: var(--text-primary);
 }
 .msg-bubble.user .msg-text {
-  background: #0284c7;
-  color: #ffffff;
-  border-color: #0284c7;
+  background: var(--bg-muted);
+  color: var(--text-primary);
+  border-color: var(--border-default);
 }
 .msg-actions {
-  margin-top: 6px;
+  margin-top: 8px;
   padding-top: 6px;
-  border-top: 1px dashed #e2e8f0;
+  border-top: 1px dashed var(--border-subtle);
 }
 
 .text-markdown :deep(h3) {
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   margin: 4px 0 8px;
-  color: #0f172a;
+  color: var(--text-primary);
 }
 .text-markdown :deep(h4) {
   font-size: 13px;
   font-weight: 600;
   margin: 6px 0 4px;
-  color: #334155;
+  color: var(--text-secondary);
 }
 .text-markdown :deep(ul), .text-markdown :deep(ol) {
   margin: 4px 0;
@@ -540,34 +545,26 @@ onUnmounted(() => {
 .text-markdown :deep(li) {
   margin: 2px 0;
 }
-.text-markdown :deep(pre) {
-  background: #0f172a;
-  color: #38bdf8;
-  padding: 8px 12px;
-  border-radius: 6px;
-  font-family: Consolas, monospace;
-  font-size: 12px;
-  overflow-x: auto;
-}
-.text-markdown :deep(code) {
-  background: #f1f5f9;
-  color: #0369a1;
-  padding: 2px 4px;
+.text-markdown :deep(code:not(.ops-code-pre code)) {
+  background: var(--bg-muted);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  padding: 1px 5px;
   border-radius: 4px;
-  font-family: Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
 }
 
 .loading-text {
   display: flex;
   align-items: center;
-  gap: 4px;
-  color: #64748b;
+  gap: 6px;
+  color: var(--text-muted);
 }
 .typing-dot {
   width: 5px;
   height: 5px;
-  background: #38bdf8;
+  background: var(--accent);
   border-radius: 50%;
   animation: typing 1.4s infinite;
 }
