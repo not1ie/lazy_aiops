@@ -8,67 +8,52 @@
             <div class="desc">多云账号接入、全品类资产分类与到期预警</div>
           </div>
           <div class="actions">
-            <el-button type="primary" icon="Plus" @click="openCreate(activeTab === 'accounts' ? 'accounts' : 'resources')">新增</el-button>
-            <el-button
-              class="sync-action-btn"
-              icon="Refresh"
-              :loading="batchSyncing"
-              :disabled="accounts.length === 0"
-              @click="handleBatchSync"
-            >
-              {{ activeTab === 'accounts' && selectedAccounts.length > 0 ? `批量同步 (${selectedAccounts.length})` : '同步全部' }}
-            </el-button>
-            <el-button
-              v-if="activeTab === 'accounts'"
-              icon="OfficeBuilding"
-              :loading="detectingCompanies"
-              :disabled="accounts.length === 0"
-              @click="handleBatchDetectCompanies"
-            >
-              识别主体
-            </el-button>
             <el-button
               v-if="activeTab === 'resources' && selectedECSResources.length > 0"
-              type="success"
               plain
-              icon="Monitor"
               @click="openAdoptDialog(selectedECSResources)"
             >
               纳管主机 ({{ selectedECSResources.length }})
             </el-button>
             <el-button
               v-if="activeTab === 'resources' && selectedResources.length > 0"
-              type="primary"
               plain
-              icon="Refresh"
               @click="openBatchAutoRenewDialog"
             >
-              批量自动续费 ({{ selectedResources.length }})
+              批量续费 ({{ selectedResources.length }})
             </el-button>
-            <el-button
-              v-if="activeTab === 'resources'"
-              type="warning"
-              plain
-              icon="Bell"
-              :loading="notifyLoading"
-              @click="openNotifyDialog"
-            >
-              到期预警
-            </el-button>
-            <el-button icon="Upload" @click="openImport">导入</el-button>
-            <el-button icon="Download" @click="exportCSV">导出</el-button>
             <el-button
               v-if="activeSelectedCount > 0"
               type="danger"
               plain
-              icon="Delete"
               @click="handleBatchDelete"
             >
               删除 ({{ activeSelectedCount }})
             </el-button>
-            <el-tooltip :content="activeTab === 'billing' ? '刷新实时账单与余额' : activeTab === 'accounts' ? '刷新云账号列表' : '刷新云端最新状态与到期时间'" placement="top">
-              <el-button circle icon="RefreshRight" :loading="refreshingStatus" @click="refreshActive" />
-            </el-tooltip>
+            <el-button
+              plain
+              :loading="batchSyncing"
+              :disabled="accounts.length === 0"
+              @click="handleBatchSync"
+            >
+              {{ activeTab === 'accounts' && selectedAccounts.length > 0 ? `同步 (${selectedAccounts.length})` : '同步全部' }}
+            </el-button>
+            <el-dropdown trigger="click">
+              <el-button plain>
+                更多操作
+                <ChevronDownIcon :size="14" :stroke-width="1.75" style="margin-left: 4px;" />
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item v-if="activeTab === 'resources'" @click="openNotifyDialog">到期预警推送</el-dropdown-item>
+                  <el-dropdown-item v-if="activeTab === 'accounts'" :disabled="accounts.length === 0" @click="handleBatchDetectCompanies">识别公司主体</el-dropdown-item>
+                  <el-dropdown-item @click="openImport">批量导入</el-dropdown-item>
+                  <el-dropdown-item @click="exportCSV">导出 CSV</el-dropdown-item>
+                  <el-dropdown-item divided @click="refreshActive">刷新云端最新状态</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+            <el-button type="primary" @click="openCreate(activeTab === 'accounts' ? 'accounts' : 'resources')">+ 新增</el-button>
           </div>
         </div>
       </template>
@@ -122,15 +107,26 @@
                     <span v-else class="muted-cell">{{ row.description || '-' }}</span>
                   </template>
                 </el-table-column>
-                <el-table-column label="操作" width="232" fixed="right" align="center">
+                <el-table-column label="操作" width="112" fixed="right" align="center">
                   <template #default="{ row }">
-                    <div class="row-actions">
-                      <button type="button" class="tbl-action is-sync" :disabled="row.syncing" @click="handleSyncAccount(row)">
-                        {{ row.syncing ? '同步中...' : '同步' }}
+                    <div class="cloud-op-cell" @click.stop>
+                      <button type="button" class="cloud-op-main" :disabled="row.syncing" @click="handleSyncAccount(row)">
+                        {{ row.syncing ? '同步中' : '同步' }}
                       </button>
-                      <button type="button" class="tbl-action is-test" @click="openTest(row)">测试</button>
-                      <button type="button" class="tbl-action is-edit" @click="openEdit('accounts', row)">编辑</button>
-                      <button type="button" class="tbl-action is-del" @click="handleDelete('accounts', row)">删除</button>
+                      <el-dropdown trigger="click">
+                        <button type="button" class="cloud-op-more" aria-label="更多账号操作">
+                          <MoreHorizontalIcon :size="15" :stroke-width="1.75" />
+                        </button>
+                        <template #dropdown>
+                          <el-dropdown-menu>
+                            <el-dropdown-item @click="openTest(row)">测试连通性</el-dropdown-item>
+                            <el-dropdown-item @click="openEdit('accounts', row)">编辑账号</el-dropdown-item>
+                            <el-dropdown-item divided @click="handleDelete('accounts', row)">
+                              <span style="color: var(--status-danger);">删除账号</span>
+                            </el-dropdown-item>
+                          </el-dropdown-menu>
+                        </template>
+                      </el-dropdown>
                     </div>
                   </template>
                 </el-table-column>
@@ -142,152 +138,57 @@
         <!-- 云资源 Tab -->
         <el-tab-pane :label="`云资源 (${resourceSummary.total})`" name="resources">
           <div class="tab-panel-stage">
-          <!-- 统一响应式分类统计与切换条（合并原重复的卡片与切换栏，自适应缩放） -->
-          <div class="stat-strip">
-            <div
-              class="stat-tile"
-              :class="{ active: resourceFilters.category === 'all' && !resourceFilters.expire_status }"
-              @click="selectCategoryCard('all')"
-            >
-              <div class="tile-top">
-                <span class="tile-dot dot-slate"></span>
-                <span class="tile-label">全部资源</span>
-              </div>
-              <div class="tile-value">{{ resourceSummary.total }}</div>
-            </div>
-            <div
-              class="stat-tile"
-              :class="{ active: resourceFilters.category === 'ecs' }"
-              @click="selectCategoryCard('ecs')"
-            >
-              <div class="tile-top">
-                <span class="tile-dot dot-blue"></span>
-                <span class="tile-label">ECS 云服务器</span>
-              </div>
-              <div class="tile-value">{{ resourceSummary.by_category.ecs || 0 }}</div>
-            </div>
-            <div
-              class="stat-tile"
-              :class="{ active: resourceFilters.category === 'rds' }"
-              @click="selectCategoryCard('rds')"
-            >
-              <div class="tile-top">
-                <span class="tile-dot dot-emerald"></span>
-                <span class="tile-label">RDS 数据库</span>
-              </div>
-              <div class="tile-value">{{ resourceSummary.by_category.rds || 0 }}</div>
-            </div>
-            <div
-              class="stat-tile"
-              :class="{ active: resourceFilters.category === 'oss' }"
-              @click="selectCategoryCard('oss')"
-            >
-              <div class="tile-top">
-                <span class="tile-dot dot-violet"></span>
-                <span class="tile-label">OSS 存储</span>
-              </div>
-              <div class="tile-value">{{ resourceSummary.by_category.oss || 0 }}</div>
-            </div>
-            <div
-              class="stat-tile"
-              :class="{ active: resourceFilters.category === 'domain' }"
-              @click="selectCategoryCard('domain')"
-            >
-              <div class="tile-top">
-                <span class="tile-dot dot-cyan"></span>
-                <span class="tile-label">域名</span>
-              </div>
-              <div class="tile-value">{{ resourceSummary.by_category.domain || 0 }}</div>
-            </div>
-            <div
-              class="stat-tile"
-              :class="{ active: resourceFilters.category === 'redis' }"
-              @click="selectCategoryCard('redis')"
-            >
-              <div class="tile-top">
-                <span class="tile-dot dot-amber"></span>
-                <span class="tile-label">Redis</span>
-              </div>
-              <div class="tile-value">{{ resourceSummary.by_category.redis || 0 }}</div>
-            </div>
-            <div
-              class="stat-tile"
-              :class="{ active: resourceFilters.category === 'slb' }"
-              @click="selectCategoryCard('slb')"
-            >
-              <div class="tile-top">
-                <span class="tile-dot dot-indigo"></span>
-                <span class="tile-label">SLB 负载</span>
-              </div>
-              <div class="tile-value">{{ resourceSummary.by_category.slb || 0 }}</div>
-            </div>
-            <div
-              class="stat-tile"
-              :class="{ active: resourceFilters.category === 'ssl' }"
-              @click="selectCategoryCard('ssl')"
-            >
-              <div class="tile-top">
-                <span class="tile-dot dot-emerald"></span>
-                <span class="tile-label">SSL 证书</span>
-              </div>
-              <div class="tile-value">{{ resourceSummary.by_category.ssl || 0 }}</div>
-            </div>
-            <div
-              v-if="(resourceSummary.by_category.other || 0) > 0"
-              class="stat-tile"
-              :class="{ active: resourceFilters.category === 'other' }"
-              @click="selectCategoryCard('other')"
-            >
-              <div class="tile-top">
-                <span class="tile-dot dot-slate"></span>
-                <span class="tile-label">其他</span>
-              </div>
-              <div class="tile-value">{{ resourceSummary.by_category.other || 0 }}</div>
-            </div>
-            <div
-              class="stat-tile tile-alert"
-              :class="{ active: resourceFilters.expire_status === 'alert' && !resourceFilters.auto_renew, 'has-alert': resourceSummary.alert_count > 0 }"
-              @click="selectExpireAlertCard"
-            >
-              <div class="tile-top">
-                <span class="tile-dot dot-red"></span>
-                <span class="tile-label">临期 / 已过期</span>
-              </div>
-              <div class="tile-value text-danger">
-                {{ resourceSummary.alert_count }}
-                <span v-if="resourceSummary.expired_count > 0" class="tile-sub">已过期 {{ resourceSummary.expired_count }}</span>
-              </div>
-            </div>
-            <div
-              class="stat-tile tile-alert"
-              :class="{ active: resourceFilters.expire_status === 'alert' && resourceFilters.auto_renew === 'manual', 'has-alert': (resourceSummary.manual_alert_count || 0) > 0 }"
-              @click="selectManualAlertCard"
-            >
-              <div class="tile-top">
-                <span class="tile-dot dot-amber"></span>
-                <span class="tile-label">待人工续费</span>
-              </div>
-              <div class="tile-value text-danger">
-                {{ resourceSummary.manual_alert_count || 0 }}
-                <span class="tile-sub">未开自动续费</span>
-              </div>
-            </div>
+          <!-- Mobbin Vercel/Neon Compact Horizontal Category Pill Strip -->
+          <div class="cloud-pill-strip">
+            <button type="button" class="cloud-cat-pill" :class="{ active: resourceFilters.category === 'all' && !resourceFilters.expire_status }" @click="selectCategoryCard('all')">
+              全部 <span class="cat-num font-mono">{{ resourceSummary.total }}</span>
+            </button>
+            <button type="button" class="cloud-cat-pill" :class="{ active: resourceFilters.category === 'ecs' }" @click="selectCategoryCard('ecs')">
+              ECS <span class="cat-num font-mono">{{ resourceSummary.by_category.ecs || 0 }}</span>
+            </button>
+            <button type="button" class="cloud-cat-pill" :class="{ active: resourceFilters.category === 'rds' }" @click="selectCategoryCard('rds')">
+              RDS <span class="cat-num font-mono">{{ resourceSummary.by_category.rds || 0 }}</span>
+            </button>
+            <button type="button" class="cloud-cat-pill" :class="{ active: resourceFilters.category === 'oss' }" @click="selectCategoryCard('oss')">
+              OSS <span class="cat-num font-mono">{{ resourceSummary.by_category.oss || 0 }}</span>
+            </button>
+            <button type="button" class="cloud-cat-pill" :class="{ active: resourceFilters.category === 'domain' }" @click="selectCategoryCard('domain')">
+              域名 <span class="cat-num font-mono">{{ resourceSummary.by_category.domain || 0 }}</span>
+            </button>
+            <button type="button" class="cloud-cat-pill" :class="{ active: resourceFilters.category === 'redis' }" @click="selectCategoryCard('redis')">
+              Redis <span class="cat-num font-mono">{{ resourceSummary.by_category.redis || 0 }}</span>
+            </button>
+            <button type="button" class="cloud-cat-pill" :class="{ active: resourceFilters.category === 'slb' }" @click="selectCategoryCard('slb')">
+              SLB <span class="cat-num font-mono">{{ resourceSummary.by_category.slb || 0 }}</span>
+            </button>
+            <button type="button" class="cloud-cat-pill" :class="{ active: resourceFilters.category === 'ssl' }" @click="selectCategoryCard('ssl')">
+              SSL <span class="cat-num font-mono">{{ resourceSummary.by_category.ssl || 0 }}</span>
+            </button>
+            <span class="cat-sep" aria-hidden="true"></span>
+            <button type="button" class="cloud-cat-pill is-warn" :class="{ active: resourceFilters.expire_status === 'alert' && !resourceFilters.auto_renew }" @click="selectExpireAlertCard">
+              <span class="cat-dot is-danger"></span>临期/过期 <span class="cat-num font-mono">{{ resourceSummary.alert_count }}</span>
+            </button>
+            <button type="button" class="cloud-cat-pill is-warn" :class="{ active: resourceFilters.expire_status === 'alert' && resourceFilters.auto_renew === 'manual' }" @click="selectManualAlertCard">
+              <span class="cat-dot is-amber"></span>待续费 <span class="cat-num font-mono">{{ resourceSummary.manual_alert_count || 0 }}</span>
+            </button>
           </div>
 
-          <!-- 紧凑筛选工具栏（自适应缩放换行） -->
-          <div class="filters">
-            <el-select v-model="resourceFilters.company" placeholder="全部公司主体" clearable class="filter-select-sm">
-              <el-option v-for="c in companyOptions" :key="c" :label="c" :value="c" />
-              <el-option label="未归属主体" value="__unassigned__" />
-            </el-select>
-            <el-select v-model="resourceFilters.account_id" placeholder="全部云账号" clearable class="filter-select-account">
-              <el-option v-for="acc in accounts" :key="acc.id" :label="`${acc.name} (${providerMap[acc.provider] || acc.provider})`" :value="acc.id" />
-            </el-select>
-            <el-select v-model="resourceFilters.project" placeholder="全部项目" clearable filterable class="filter-select-sm">
+          <!-- Single-Row Compact Filter Bar (Search + Popover Filters) -->
+          <div class="cloud-single-filter">
+            <el-input
+              v-model="resourceFilters.keyword"
+              placeholder="搜索名称 / ID / IP / 域名 / 规格 / 备注..."
+              clearable
+              prefix-icon="Search"
+              class="cloud-search-flex"
+              @clear="fetchResources"
+              @keyup.enter="fetchResources"
+            />
+            <el-select v-model="resourceFilters.project" placeholder="项目" clearable filterable style="width: 148px;">
               <el-option v-for="p in projectList" :key="p.project" :label="`${p.project} (${p.total})`" :value="p.is_unassigned ? '__unassigned__' : p.project" />
             </el-select>
-            <el-select v-model="resourceFilters.expire_status" placeholder="过期状态" clearable class="filter-select-sm">
-              <el-option label="即将过期 + 已过期" value="alert" />
+            <el-select v-model="resourceFilters.expire_status" placeholder="过期状态" clearable style="width: 140px;">
+              <el-option label="临期 + 已过期" value="alert" />
               <el-option label="已过期" value="expired" />
               <el-option label="7天内到期" value="expiring_7" />
               <el-option label="30天内到期" value="expiring_30" />
@@ -295,40 +196,52 @@
               <el-option label="正常 (>30天)" value="normal" />
               <el-option label="按量 / 无到期" value="none" />
             </el-select>
-            <el-select v-model="resourceFilters.auto_renew" placeholder="续费方式" clearable class="filter-select-sm">
-              <el-option label="仅看手动续费" value="manual" />
-              <el-option label="已开自动续费" value="auto" />
-            </el-select>
-            <el-select v-model="resourceFilters.sort" placeholder="排序方式" class="filter-select-sm">
-              <el-option label="预警优先" value="" />
-              <el-option label="最快到期优先" value="expired_asc" />
-              <el-option label="最晚到期优先" value="expired_desc" />
-            </el-select>
-            <el-input
-              v-model="resourceFilters.keyword"
-              placeholder="搜索名称 / ID / IP / 域名 / 规格 / 备注"
-              clearable
-              prefix-icon="Search"
-              class="filter-search"
-              @clear="fetchResources"
-              @keyup.enter="fetchResources"
-            />
-            <el-button
-              v-if="hasActiveResourceFilters"
-              link
-              type="primary"
-              size="small"
-              @click="resetResourceFilters"
-            >
-              重置筛选
-            </el-button>
+            <el-popover placement="bottom-end" :width="300" trigger="click">
+              <template #reference>
+                <el-button plain>
+                  <SlidersIcon :size="14" :stroke-width="1.75" style="margin-right: 5px;" />
+                  更多筛选
+                </el-button>
+              </template>
+              <div class="cloud-pop-filters">
+                <div class="pop-f-item">
+                  <label>公司主体</label>
+                  <el-select v-model="resourceFilters.company" placeholder="全部公司主体" clearable style="width: 100%;">
+                    <el-option v-for="c in companyOptions" :key="c" :label="c" :value="c" />
+                    <el-option label="未归属主体" value="__unassigned__" />
+                  </el-select>
+                </div>
+                <div class="pop-f-item">
+                  <label>云账号</label>
+                  <el-select v-model="resourceFilters.account_id" placeholder="全部云账号" clearable style="width: 100%;">
+                    <el-option v-for="acc in accounts" :key="acc.id" :label="`${acc.name} (${providerMap[acc.provider] || acc.provider})`" :value="acc.id" />
+                  </el-select>
+                </div>
+                <div class="pop-f-item">
+                  <label>续费方式</label>
+                  <el-select v-model="resourceFilters.auto_renew" placeholder="全部续费方式" clearable style="width: 100%;">
+                    <el-option label="仅看手动续费" value="manual" />
+                    <el-option label="已开自动续费" value="auto" />
+                  </el-select>
+                </div>
+                <div class="pop-f-item">
+                  <label>排序方式</label>
+                  <el-select v-model="resourceFilters.sort" placeholder="排序方式" style="width: 100%;">
+                    <el-option label="预警优先" value="" />
+                    <el-option label="最快到期优先" value="expired_asc" />
+                    <el-option label="最晚到期优先" value="expired_desc" />
+                  </el-select>
+                </div>
+              </div>
+            </el-popover>
+            <el-button v-if="hasActiveResourceFilters" link type="primary" size="small" @click="resetResourceFilters">重置</el-button>
           </div>
 
           <!-- 云资源列表 -->
           <div class="table-container">
             <el-table :data="resources" v-loading="loadingResources" style="width: 100%" @selection-change="selectedResources = $event">
               <el-table-column type="selection" width="40" />
-              <el-table-column label="分类" width="76">
+              <el-table-column label="分类" width="88">
                 <template #default="{ row }">
                   <el-tag :type="categoryTagType(row.category || row.type)" effect="light" size="small">
                     {{ categoryLabel(row.category || row.type) }}
@@ -500,53 +413,47 @@
                 </template>
               </el-table-column>
 
-              <el-table-column label="操作" width="308" fixed="right" align="center" class-name="action-col-cell">
+              <el-table-column label="操作" width="112" fixed="right" align="center" class-name="action-col-cell">
                 <template #default="{ row }">
-                  <div class="row-actions">
-                    <button
-                      v-if="(row.category || row.type) === 'domain'"
-                      type="button"
-                      class="tbl-action is-ssh"
-                      @click="openInspectDrawer('dns', row)"
-                    >解析</button>
+                  <div class="cloud-op-cell" @click.stop>
                     <button
                       v-if="(row.category || row.type) === 'ecs' && findAdoptedHost(row)"
                       type="button"
-                      class="tbl-action is-ssh"
+                      class="cloud-op-main"
                       @click="openCloudWebSSH(row)"
                     >直连</button>
                     <button
-                      v-if="(row.category || row.type) === 'ecs'"
+                      v-else-if="canControlResource(row)"
                       type="button"
-                      class="tbl-action is-edit"
-                      @click="openECSLogDrawer(row)"
-                    >日志</button>
-                    <button
-                      v-if="(row.category || row.type) === 'ecs'"
-                      type="button"
-                      class="tbl-action is-edit"
-                      @click="openInspectDrawer('sg', row)"
-                    >安全组</button>
-                    <button
-                      v-if="(row.category || row.type) === 'slb'"
-                      type="button"
-                      class="tbl-action is-ssh"
-                      @click="openInspectDrawer('slb', row)"
-                    >后端</button>
-                    <button
-                      v-if="canControlResource(row)"
-                      type="button"
-                      class="tbl-action is-renew"
+                      class="cloud-op-main"
                       @click="openControlDialog(row)"
                     >管理</button>
                     <button
-                      v-else-if="canRenewResource(row)"
+                      v-else
                       type="button"
-                      class="tbl-action is-renew"
-                      @click="openRenewDialog(row)"
-                    >续费</button>
-                    <button type="button" class="tbl-action is-edit" @click="openEdit('resources', row)">编辑</button>
-                    <button type="button" class="tbl-action is-del" @click="handleDelete('resources', row)">删除</button>
+                      class="cloud-op-main"
+                      @click="openDetailDrawer(row)"
+                    >详情</button>
+                    <el-dropdown trigger="click">
+                      <button type="button" class="cloud-op-more" aria-label="更多操作">
+                        <MoreHorizontalIcon :size="15" :stroke-width="1.75" />
+                      </button>
+                      <template #dropdown>
+                        <el-dropdown-menu>
+                          <el-dropdown-item @click="openDetailDrawer(row)">查看详情抽屉</el-dropdown-item>
+                          <el-dropdown-item v-if="(row.category || row.type) === 'domain'" @click="openInspectDrawer('dns', row)">域名解析记录</el-dropdown-item>
+                          <el-dropdown-item v-if="(row.category || row.type) === 'ecs'" @click="openECSLogDrawer(row)">查看实时日志</el-dropdown-item>
+                          <el-dropdown-item v-if="(row.category || row.type) === 'ecs'" @click="openInspectDrawer('sg', row)">安全组审计</el-dropdown-item>
+                          <el-dropdown-item v-if="(row.category || row.type) === 'slb'" @click="openInspectDrawer('slb', row)">监听与后端节点</el-dropdown-item>
+                          <el-dropdown-item v-if="canControlResource(row)" @click="openControlDialog(row)">续费与实例控制</el-dropdown-item>
+                          <el-dropdown-item v-else-if="canRenewResource(row)" @click="openRenewDialog(row)">在线续费</el-dropdown-item>
+                          <el-dropdown-item divided @click="openEdit('resources', row)">编辑资源</el-dropdown-item>
+                          <el-dropdown-item @click="handleDelete('resources', row)">
+                            <span style="color: var(--status-danger);">删除资源</span>
+                          </el-dropdown-item>
+                        </el-dropdown-menu>
+                      </template>
+                    </el-dropdown>
                   </div>
                 </template>
               </el-table-column>
@@ -2293,6 +2200,7 @@ import { useRoute, useRouter } from 'vue-router'
 import axios from 'axios'
 import * as echarts from 'echarts'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { ChevronDown as ChevronDownIcon, MoreHorizontal as MoreHorizontalIcon, SlidersHorizontal as SlidersIcon } from 'lucide-vue-next'
 import WebTerminalDrawer from '@/components/common/WebTerminalDrawer.vue'
 import HostOpsDrawer from '@/components/common/HostOpsDrawer.vue'
 
@@ -5093,6 +5001,132 @@ onUnmounted(() => {
   font-size: 14px;
   font-weight: 600;
   padding: 0 18px;
+}
+
+/* Mobbin Vercel/Neon Compact Horizontal Pill Strip */
+.cloud-pill-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.cloud-cat-pill {
+  appearance: none;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.cloud-cat-pill:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+.cloud-cat-pill.active {
+  background-color: var(--bg-active);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.cloud-cat-pill.is-warn.active {
+  background-color: var(--status-danger-bg);
+  border-color: var(--status-danger-border);
+  color: var(--status-danger);
+}
+.cat-num {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.cloud-cat-pill.active .cat-num { color: inherit; opacity: 0.85; }
+.cat-sep {
+  width: 1px;
+  height: 16px;
+  background-color: var(--border-subtle);
+  margin: 0 2px;
+}
+.cat-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+}
+.cat-dot.is-danger { background-color: var(--status-danger-dot); }
+.cat-dot.is-amber { background-color: var(--status-warning-dot); }
+
+.cloud-single-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.cloud-search-flex {
+  flex: 1 1 260px;
+  min-width: 200px;
+}
+.cloud-pop-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pop-f-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pop-f-item label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+/* Quiet Action Cell (1 Primary + Overflow Icon) */
+.cloud-op-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.cloud-op-main {
+  appearance: none;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.cloud-op-main:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+.cloud-op-main:disabled { opacity: 0.45; cursor: not-allowed; }
+.cloud-op-more {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.cloud-op-more:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 /* Native macOS 5x2 Symmetric Hairline Grid (Zero orphan row, crisp 1px cell boundaries) */

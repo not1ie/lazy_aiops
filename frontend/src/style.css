@@ -71,12 +71,26 @@ body .el-card.docker-page-card > .el-card__body {
   padding: 0;
 }
 
-/* ── Crisp Content Cards (White on #F6F7F9 / #14161B on #0C0D10) ── */
+/* ── Crisp Content Cards (Flat 8px Hairline · Zero Drop-Shadow Clutter) ── */
 body .el-card:not(.login-card):not(.page-card):not(.host-page-card):not(.docker-page-card) {
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-surface);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-xs);
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+/* ── Crisp Square Checkboxes (14px Rounded-4px · High Contrast Border) ── */
+body .el-checkbox__inner {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1.5px solid var(--border-strong);
+  background-color: var(--bg-surface);
+}
+body .el-checkbox__input.is-checked .el-checkbox__inner,
+body .el-checkbox__input.is-indeterminate .el-checkbox__inner {
+  background-color: var(--cta-bg);
+  border-color: var(--cta-bg);
 }
 
 body .el-card:not(.page-card):not(.host-page-card):not(.docker-page-card) > .el-card__header {
@@ -222,11 +236,11 @@ body .el-textarea__inner:focus {
 /* ── Data Tables: Databricks / Better Stack Hairline Rows (Zero Vertical Borders) ── */
 body .el-table {
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-card);
+  border-radius: 8px;
   overflow: hidden;
   font-variant-numeric: tabular-nums;
   background-color: var(--bg-surface);
-  box-shadow: var(--shadow-xs);
+  box-shadow: none;
 }
 
 body .el-table::before,

@@ -3,248 +3,218 @@
     <div class="page-header">
       <div>
         <h2>AI 运维助手</h2>
-        <p class="page-desc">对话问答、日志分析和优化建议。</p>
+        <p class="page-desc">对话问答、日志分析与生产故障辅助排查</p>
       </div>
       <div class="page-actions">
-        <el-button icon="Refresh" @click="refreshAll">刷新</el-button>
+        <button
+          v-if="runtimeConfig"
+          type="button"
+          class="llm-status-pill"
+          @click="activeTab = 'config'"
+        >
+          <span class="llm-dot" :class="runtimeConfig.has_api_key || runtimeConfig.provider === 'ollama' ? 'is-ok' : 'is-warn'"></span>
+          <span class="font-mono">{{ runtimeConfig.provider || '未接入' }} · {{ runtimeConfig.model || '未选择模型' }}</span>
+          <span class="llm-pill-link">配置</span>
+        </button>
+        <el-button plain @click="refreshAll">刷新</el-button>
       </div>
     </div>
 
-    <el-alert
-      v-if="runtimeConfig"
-      :type="runtimeConfig.has_api_key || runtimeConfig.provider === 'ollama' ? 'success' : 'warning'"
-      :closable="false"
-      class="mb-12"
-    >
-      <template #title>
-        <div style="display: flex; align-items: center; justify-content: space-between; width: 100%">
-          <span>
-            <strong>当前活跃 LLM：</strong> {{ runtimeConfig.provider || '未接入' }} · <code>{{ runtimeConfig.model || '未选择模型' }}</code>
-            <el-tag size="small" :type="runtimeConfig.has_api_key ? 'success' : (runtimeConfig.provider === 'ollama' ? 'info' : 'warning')" style="margin-left: 8px">
-              {{ runtimeConfig.has_api_key ? 'API Key 已连通' : (runtimeConfig.provider === 'ollama' ? 'Ollama 本地运行' : '未填入 API Key') }}
-            </el-tag>
-          </span>
-          <el-button size="small" type="primary" plain @click="activeTab = 'config'">接入 / 切换大模型</el-button>
-        </div>
-      </template>
-    </el-alert>
-
     <el-tabs v-model="activeTab">
       <el-tab-pane label="智能问答" name="chat">
-        <div class="chat-workspace">
-          <div class="chat-sidebar">
-            <el-card class="chat-panel chat-session-panel h-full">
-              <template #header>
-                <div class="section-header">
-                  <div>
-                    <div class="section-title">会话列表</div>
-                    <div class="section-meta">保留最近的智能问答上下文</div>
-                  </div>
-                  <el-button size="small" icon="Plus" @click="startNewSession">新建</el-button>
+        <!-- Lemni + v0 Viewport-Locked Hairline Split-Pane (Zero Card-Inside-Card) -->
+        <div class="ai-split-shell">
+          <aside class="ai-session-rail">
+            <div class="rail-head">
+              <span class="rail-title">会话记录</span>
+              <el-button size="small" plain @click="startNewSession">新建</el-button>
+            </div>
+            <div class="rail-list">
+              <div
+                v-for="item in sessions"
+                :key="item.id"
+                class="session-row"
+                :class="{ active: item.id === activeSessionId }"
+                @click="selectSession(item)"
+              >
+                <div class="session-header-row">
+                  <div class="session-title">{{ item.title || '未命名会话' }}</div>
+                  <el-button link type="danger" size="small" @click.stop="removeSession(item)">删除</el-button>
                 </div>
-              </template>
-              <el-scrollbar max-height="calc(100vh - 340px)">
-                <div
-                  v-for="item in sessions"
-                  :key="item.id"
-                  class="session-item"
-                  :class="{ active: item.id === activeSessionId }"
-                  @click="selectSession(item)"
-                >
-                  <div class="session-header-row">
-                    <div class="session-title">{{ item.title || '未命名会话' }}</div>
-                    <el-button link type="danger" size="small" @click.stop="removeSession(item)">删除</el-button>
-                  </div>
-                  <div class="session-time">{{ formatTime(item.updated_at) }}</div>
-                </div>
-              </el-scrollbar>
-            </el-card>
-          </div>
+                <div class="session-time">{{ formatTime(item.updated_at) }}</div>
+              </div>
+            </div>
+          </aside>
 
-          <div class="chat-main">
-            <el-card class="chat-panel h-full">
-              <template #header>
-                <div class="section-header">
-                  <div>
-                    <div class="section-title">对话窗口</div>
-                    <div class="section-meta">{{ activeSessionTitle }}</div>
-                  </div>
-                </div>
-              </template>
+          <section class="ai-chat-pane">
+            <div class="chat-pane-head">
+              <span class="chat-pane-title">{{ activeSessionTitle }}</span>
+            </div>
 
-              <el-scrollbar ref="chatScrollRef" class="chat-area">
-                <!-- Empty State: Centered 4 Ops Prompt Cards (Linear / Vercel AI) -->
-                <div v-if="!messages.length && !chatting" class="ai-empty-stage">
-                  <div class="ai-empty-head">
-                    <SparklesIcon :size="20" :stroke-width="1.75" class="ai-empty-icon" />
-                    <h3>LazyOps 智能运维助手</h3>
-                    <p>已连接生产资产、监控指标与告警上下文，选择一个常见排查场景开始：</p>
-                  </div>
-                  <div class="ai-prompt-grid">
-                    <button
-                      v-for="card in emptyGuideCards"
-                      :key="card.title"
-                      type="button"
-                      class="ai-prompt-card"
-                      @click="applyChatPrompt(card.prompt)"
+            <div ref="chatScrollRef" class="chat-viewport">
+              <!-- Empty State: Centered 4 Ops Prompt Cards -->
+              <div v-if="!messages.length && !chatting" class="ai-empty-stage">
+                <div class="ai-empty-head">
+                  <SparklesIcon :size="20" :stroke-width="1.75" class="ai-empty-icon" />
+                  <h3>LazyOps 智能运维助手</h3>
+                  <p>已连接生产资产、监控指标与告警上下文，选择一个常见排查场景开始：</p>
+                </div>
+                <div class="ai-prompt-grid">
+                  <button
+                    v-for="card in emptyGuideCards"
+                    :key="card.title"
+                    type="button"
+                    class="ai-prompt-card"
+                    @click="applyChatPrompt(card.prompt)"
+                  >
+                    <div class="prompt-card-title">{{ card.title }}</div>
+                    <div class="prompt-card-desc">{{ card.desc }}</div>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Centered Reading Stream -->
+              <div v-else class="chat-stream" @click="onChatMarkdownClick">
+                <div v-for="msg in messages" :key="msg.id" class="msg-row" :class="msg.role === 'user' ? 'is-user' : 'is-ai'">
+                  <div class="msg-container">
+                    <div class="msg-meta">
+                      <span class="msg-role">{{ msg.role === 'user' ? '我' : 'LazyOps AI' }}</span>
+                      <span class="msg-time font-mono">{{ formatTime(msg.created_at) }}</span>
+                    </div>
+
+                    <details
+                      v-if="msg.role !== 'user' && (messageMeta(msg).context_summary || messageMeta(msg).tool_calls?.length)"
+                      class="ops-steps-disclosure"
                     >
-                      <div class="prompt-card-title">{{ card.title }}</div>
-                      <div class="prompt-card-desc">{{ card.desc }}</div>
-                    </button>
-                  </div>
-                </div>
-
-                <!-- Centered Reading Stream (max-width 800px) -->
-                <div v-else class="chat-stream" @click="onChatMarkdownClick">
-                  <div v-for="msg in messages" :key="msg.id" class="msg-row" :class="msg.role === 'user' ? 'is-user' : 'is-ai'">
-                    <div class="msg-container">
-                      <div class="msg-meta">
-                        <span class="msg-role">{{ msg.role === 'user' ? '我' : 'LazyOps AI' }}</span>
-                        <span class="msg-time font-mono">{{ formatTime(msg.created_at) }}</span>
-                      </div>
-
-                      <!-- Collapsible Minimalist Tool / Context Step Bar -->
-                      <details
-                        v-if="msg.role !== 'user' && (messageMeta(msg).context_summary || messageMeta(msg).tool_calls?.length)"
-                        class="ops-steps-disclosure"
-                      >
-                        <summary class="ops-steps-summary">
-                          <span class="steps-dot is-done"></span>
-                          <span>
-                            已完成 {{ (messageMeta(msg).tool_calls?.length || 0) + (messageMeta(msg).context_summary ? 1 : 0) }} 项只读排查步骤
-                          </span>
-                          <ChevronRightIcon :size="13" :stroke-width="1.75" class="steps-chevron" />
-                        </summary>
-                        <div class="ops-steps-body">
-                          <div v-if="messageMeta(msg).context_summary" class="step-row">
-                            <span class="step-badge font-mono">CONTEXT</span>
-                            <span>{{ messageMeta(msg).context_summary }}</span>
-                          </div>
-                          <div
-                            v-for="tool in messageMeta(msg).tool_calls || []"
-                            :key="`${msg.id}-${tool.name}-${tool.status}`"
-                            class="step-row"
-                          >
-                            <span class="step-badge font-mono" :class="tool.status === 'success' ? 'is-ok' : 'is-warn'">
-                              {{ tool.status === 'success' ? 'OK' : tool.status }}
-                            </span>
-                            <span class="font-mono">{{ tool.name }}</span>
-                          </div>
+                      <summary class="ops-steps-summary">
+                        <span class="steps-dot is-done"></span>
+                        <span>已完成 {{ (messageMeta(msg).tool_calls?.length || 0) + (messageMeta(msg).context_summary ? 1 : 0) }} 项只读排查步骤</span>
+                        <ChevronRightIcon :size="13" :stroke-width="1.75" class="steps-chevron" />
+                      </summary>
+                      <div class="ops-steps-body">
+                        <div v-if="messageMeta(msg).context_summary" class="step-row">
+                          <span class="step-badge font-mono">CONTEXT</span>
+                          <span>{{ messageMeta(msg).context_summary }}</span>
                         </div>
-                      </details>
-
-                      <div v-if="msg.role === 'user'" class="msg-content">{{ msg.content }}</div>
-                      <div v-else class="msg-content ops-md-body" v-html="renderOpsMarkdown(msg.content)"></div>
-                      <div v-if="messageMeta(msg).execution_plan?.need_approval" class="execution-plan-card">
-                        <div class="execution-plan-header">
-                          <div>
-                            <div class="execution-plan-title">{{ messageMeta(msg).execution_plan.title }}</div>
-                            <div class="execution-plan-meta">
-                              <span>风险：{{ messageMeta(msg).execution_plan.risk_level || 'medium' }}</span>
-                              <span>工单类型：{{ messageMeta(msg).execution_plan.workorder_type_code || 'change_apply' }}</span>
-                            </div>
-                          </div>
-                          <el-button
-                            size="small"
-                            type="warning"
-                            plain
-                            :disabled="Boolean(messageMeta(msg).execution_plan.created_workorder_id)"
-                            @click="createApprovalWorkOrder(msg)"
-                          >
-                            {{ messageMeta(msg).execution_plan.created_workorder_id ? '已生成审批工单' : '生成审批工单' }}
-                          </el-button>
-                        </div>
-                        <div class="execution-plan-summary">{{ messageMeta(msg).execution_plan.summary }}</div>
-                        <div v-if="messageMeta(msg).execution_plan.approval_reason" class="execution-plan-section">
-                          <strong>审批原因：</strong>{{ messageMeta(msg).execution_plan.approval_reason }}
-                        </div>
-                        <div v-if="messageMeta(msg).execution_plan.prechecks?.length" class="execution-plan-section">
-                          <strong>前置检查：</strong>
-                          <div v-for="item in messageMeta(msg).execution_plan.prechecks" :key="item" class="execution-plan-item">{{ item }}</div>
-                        </div>
-                        <div v-if="messageMeta(msg).execution_plan.steps?.length" class="execution-plan-section">
-                          <strong>执行步骤：</strong>
-                          <div v-for="(step, index) in messageMeta(msg).execution_plan.steps" :key="`${msg.id}-step-${index}`" class="execution-plan-step">
-                            <div class="execution-plan-step-title">
-                              {{ index + 1 }}. {{ step.title }}
-                              <span v-if="step.node_type" class="execution-plan-step-type">{{ step.node_type }}</span>
-                              <span v-if="step.requires_confirmation" class="execution-plan-step-type manual">manual-confirm</span>
-                            </div>
-                            <div class="execution-plan-item">{{ step.action }}</div>
-                            <div v-if="step.command_hint" class="execution-plan-code font-mono">{{ step.command_hint }}</div>
-                            <div v-if="step.url" class="execution-plan-code font-mono">{{ (step.method || 'POST').toUpperCase() }} {{ step.url }}</div>
-                            <div v-if="step.body" class="execution-plan-code font-mono">{{ step.body }}</div>
-                            <div v-if="step.risk" class="execution-plan-risk">风险：{{ step.risk }}</div>
-                          </div>
-                        </div>
-                        <div v-if="messageMeta(msg).execution_plan.rollback_steps?.length" class="execution-plan-section">
-                          <strong>回滚步骤：</strong>
-                          <div v-for="item in messageMeta(msg).execution_plan.rollback_steps" :key="item" class="execution-plan-item">{{ item }}</div>
-                        </div>
-                        <div v-if="messageMeta(msg).execution_plan.validation_steps?.length" class="execution-plan-section">
-                          <strong>验证步骤：</strong>
-                          <div v-for="item in messageMeta(msg).execution_plan.validation_steps" :key="item" class="execution-plan-item">{{ item }}</div>
-                        </div>
-                        <div v-if="messageMeta(msg).execution_plan.created_workorder_id" class="execution-plan-workorder">
-                          审批工单已创建：{{ messageMeta(msg).execution_plan.created_workorder_id }}
-                        </div>
-                      </div>
-                      <div class="msg-actions">
-                        <el-button link size="small" @click="copyMessage(msg.content)">复制</el-button>
-                        <el-button
-                          v-if="msg.role === 'user'"
-                          link
-                          size="small"
-                          @click="reuseMessage(msg.content)"
+                        <div
+                          v-for="tool in messageMeta(msg).tool_calls || []"
+                          :key="`${msg.id}-${tool.name}-${tool.status}`"
+                          class="step-row"
                         >
-                          再次编辑
+                          <span class="step-badge font-mono" :class="tool.status === 'success' ? 'is-ok' : 'is-warn'">
+                            {{ tool.status === 'success' ? 'OK' : tool.status }}
+                          </span>
+                          <span class="font-mono">{{ tool.name }}</span>
+                        </div>
+                      </div>
+                    </details>
+
+                    <div v-if="msg.role === 'user'" class="msg-content">{{ msg.content }}</div>
+                    <div v-else class="msg-content ops-md-body" v-html="renderOpsMarkdown(msg.content)"></div>
+                    <div v-if="messageMeta(msg).execution_plan?.need_approval" class="execution-plan-card">
+                      <div class="execution-plan-header">
+                        <div>
+                          <div class="execution-plan-title">{{ messageMeta(msg).execution_plan.title }}</div>
+                          <div class="execution-plan-meta">
+                            <span>风险：{{ messageMeta(msg).execution_plan.risk_level || 'medium' }}</span>
+                            <span>工单类型：{{ messageMeta(msg).execution_plan.workorder_type_code || 'change_apply' }}</span>
+                          </div>
+                        </div>
+                        <el-button
+                          size="small"
+                          type="warning"
+                          plain
+                          :disabled="Boolean(messageMeta(msg).execution_plan.created_workorder_id)"
+                          @click="createApprovalWorkOrder(msg)"
+                        >
+                          {{ messageMeta(msg).execution_plan.created_workorder_id ? '已生成审批工单' : '生成审批工单' }}
                         </el-button>
                       </div>
+                      <div class="execution-plan-summary">{{ messageMeta(msg).execution_plan.summary }}</div>
+                      <div v-if="messageMeta(msg).execution_plan.approval_reason" class="execution-plan-section">
+                        <strong>审批原因：</strong>{{ messageMeta(msg).execution_plan.approval_reason }}
+                      </div>
+                      <div v-if="messageMeta(msg).execution_plan.prechecks?.length" class="execution-plan-section">
+                        <strong>前置检查：</strong>
+                        <div v-for="item in messageMeta(msg).execution_plan.prechecks" :key="item" class="execution-plan-item">{{ item }}</div>
+                      </div>
+                      <div v-if="messageMeta(msg).execution_plan.steps?.length" class="execution-plan-section">
+                        <strong>执行步骤：</strong>
+                        <div v-for="(step, index) in messageMeta(msg).execution_plan.steps" :key="`${msg.id}-step-${index}`" class="execution-plan-step">
+                          <div class="execution-plan-step-title">
+                            {{ index + 1 }}. {{ step.title }}
+                            <span v-if="step.node_type" class="execution-plan-step-type">{{ step.node_type }}</span>
+                            <span v-if="step.requires_confirmation" class="execution-plan-step-type manual">manual-confirm</span>
+                          </div>
+                          <div class="execution-plan-item">{{ step.action }}</div>
+                          <div v-if="step.command_hint" class="execution-plan-code font-mono">{{ step.command_hint }}</div>
+                          <div v-if="step.url" class="execution-plan-code font-mono">{{ (step.method || 'POST').toUpperCase() }} {{ step.url }}</div>
+                          <div v-if="step.body" class="execution-plan-code font-mono">{{ step.body }}</div>
+                          <div v-if="step.risk" class="execution-plan-risk">风险：{{ step.risk }}</div>
+                        </div>
+                      </div>
+                      <div v-if="messageMeta(msg).execution_plan.rollback_steps?.length" class="execution-plan-section">
+                        <strong>回滚步骤：</strong>
+                        <div v-for="item in messageMeta(msg).execution_plan.rollback_steps" :key="item" class="execution-plan-item">{{ item }}</div>
+                      </div>
+                      <div v-if="messageMeta(msg).execution_plan.validation_steps?.length" class="execution-plan-section">
+                        <strong>验证步骤：</strong>
+                        <div v-for="item in messageMeta(msg).execution_plan.validation_steps" :key="item" class="execution-plan-item">{{ item }}</div>
+                      </div>
+                      <div v-if="messageMeta(msg).execution_plan.created_workorder_id" class="execution-plan-workorder">
+                        审批工单已创建：{{ messageMeta(msg).execution_plan.created_workorder_id }}
+                      </div>
                     </div>
-                  </div>
-
-                  <!-- Pending Loading Step Bar -->
-                  <div v-if="chatting" class="msg-row is-ai">
-                    <div class="msg-container">
-                      <div class="msg-meta">
-                        <span class="msg-role">LazyOps AI</span>
-                        <span class="msg-time font-mono">推理中</span>
-                      </div>
-                      <div class="ops-steps-pending">
-                        <span class="steps-dot is-loading"></span>
-                        <span>{{ chatProgressText || '正在结合生产资产与监控指标进行排查分析…' }}</span>
-                      </div>
+                    <div class="msg-actions">
+                      <el-button link size="small" @click="copyMessage(msg.content)">复制</el-button>
+                      <el-button v-if="msg.role === 'user'" link size="small" @click="reuseMessage(msg.content)">再次编辑</el-button>
                     </div>
                   </div>
                 </div>
-              </el-scrollbar>
 
-              <div class="chat-input-shell">
+                <div v-if="chatting" class="msg-row is-ai">
+                  <div class="msg-container">
+                    <div class="msg-meta">
+                      <span class="msg-role">LazyOps AI</span>
+                      <span class="msg-time font-mono">推理中</span>
+                    </div>
+                    <div class="ops-steps-pending">
+                      <span class="steps-dot is-loading"></span>
+                      <span>{{ chatProgressText || '正在结合生产资产与监控指标进行排查分析…' }}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- v0-Style Unified Pinned Composer -->
+            <div class="v0-composer-wrap">
+              <div class="v0-composer">
                 <el-input
                   ref="chatInputRef"
                   v-model="chatInput"
                   type="textarea"
                   :rows="2"
                   resize="none"
+                  class="v0-textarea"
                   placeholder="输入运维问题，Enter 发送（如：排查高负载节点 / 生成 Nginx 限流配置）..."
                   @keydown.enter.exact.prevent="sendChat"
                 />
-                <div class="composer-footer mt-8">
+                <div class="v0-composer-bar">
                   <div class="composer-left-tools">
                     <el-switch v-model="autoContextEnabled" size="small" active-text="场景上下文" />
                     <el-select v-model="chatRunbookTemplate" size="small" class="runbook-select-sm" placeholder="Runbook 模板">
                       <el-option v-for="item in runbookTemplates" :key="item.value" :label="item.label" :value="item.value" />
                     </el-select>
-                    <el-button size="small" plain @click="applyRunbookTemplate">填入模板</el-button>
+                    <el-button size="small" plain @click="applyRunbookTemplate">填入</el-button>
                   </div>
                   <div class="actions-right">
-                    <span class="muted composer-tip">Enter 发送</span>
-                    <el-button type="primary" :loading="chatting" :disabled="chatting" @click="sendChat">{{ chatting ? '处理中...' : '发送' }}</el-button>
+                    <el-button type="primary" size="small" :loading="chatting" :disabled="chatting" @click="sendChat">{{ chatting ? '处理中' : '发送' }}</el-button>
                   </div>
                 </div>
               </div>
-            </el-card>
-          </div>
+            </div>
+          </section>
         </div>
       </el-tab-pane>
 
@@ -771,8 +741,13 @@ const stopChatProgress = () => {
 
 const scrollChatToBottom = async () => {
   await nextTick()
-  const scrollbar = chatScrollRef.value
-  scrollbar?.setScrollTop?.(10 ** 8)
+  const el = chatScrollRef.value
+  if (!el) return
+  if (typeof el.setScrollTop === 'function') {
+    el.setScrollTop(10 ** 8)
+  } else {
+    el.scrollTop = el.scrollHeight
+  }
 }
 
 const focusChatInput = async () => {
@@ -1592,7 +1567,158 @@ onBeforeUnmount(() => {
 .section-title { font-size: 15px; font-weight: 700; }
 .section-meta { color: var(--muted-text); font-size: 12px; margin-top: 4px; }
 .h-full { height: auto; }
-.chat-workspace { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+.llm-status-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.llm-status-pill:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+.llm-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+}
+.llm-dot.is-ok { background-color: var(--status-success-dot); }
+.llm-dot.is-warn { background-color: var(--status-warning-dot); }
+.llm-pill-link {
+  color: var(--accent);
+  font-weight: 500;
+  padding-left: 6px;
+  border-left: 1px solid var(--border-subtle);
+}
+
+/* Lemni + v0 Full-Viewport Split-Pane */
+.ai-split-shell {
+  display: flex;
+  height: calc(100vh - 188px);
+  min-height: 520px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background-color: var(--bg-surface);
+  overflow: hidden;
+}
+.ai-session-rail {
+  width: 244px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-canvas);
+  border-right: 1px solid var(--border-subtle);
+}
+.rail-head {
+  height: 44px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+.rail-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.rail-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.session-row {
+  padding: 8px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+.session-row:hover {
+  background-color: var(--bg-hover);
+}
+.session-row.active {
+  background-color: var(--bg-active);
+}
+.session-row:hover .session-header-row :deep(.el-button) {
+  opacity: 1;
+}
+
+.ai-chat-pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-surface);
+}
+.chat-pane-head {
+  height: 44px;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+.chat-pane-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-viewport {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 24px;
+}
+.v0-composer-wrap {
+  padding: 12px 24px 16px;
+  border-top: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  flex-shrink: 0;
+}
+.v0-composer {
+  max-width: 800px;
+  margin: 0 auto;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background-color: var(--bg-canvas);
+  overflow: hidden;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.v0-composer:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+.v0-textarea :deep(.el-textarea__inner) {
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  padding: 10px 14px 6px;
+}
+.v0-textarea :deep(.el-textarea__inner:focus) {
+  box-shadow: none;
+}
+.v0-composer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px 8px 12px;
+  border-top: 1px solid var(--border-subtle);
+}
 .chat-panel { background: var(--card-bg); }
 .chat-panel :deep(.el-card__header) { padding: 12px 16px !important; }
 .chat-panel :deep(.el-card__body) { padding: 12px 16px !important; }

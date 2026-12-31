@@ -14,7 +14,7 @@
   --bg-elevated: #ffffff;                    /* Modals, drawers, popovers */
   --bg-muted: #eef0f3;                       /* Subtle table headers, filter tracks */
   --bg-hover: rgba(15, 23, 42, 0.045);       /* Tactile hover wash */
-  --bg-active: #ffffff;                      /* Crisp floating white active nav pill */
+  --bg-active: #eaecef;                      /* Mobbin Vercel/Neon flat soft active pill */
   --bg-input: #ffffff;
 
   /* ── Hairline Borders ── */
@@ -184,7 +184,7 @@ html[data-theme='dark'] {
   --bg-elevated: #191b22;
   --bg-muted: #1b1e26;
   --bg-hover: rgba(255, 255, 255, 0.05);
-  --bg-active: #1c1f27;
+  --bg-active: rgba(255, 255, 255, 0.08);
   --bg-input: #0e0f13;
 
   --border-subtle: rgba(255, 255, 255, 0.08);

@@ -776,18 +776,10 @@ const submitChangePassword = async () => {
   background-color: var(--bg-active);
   color: var(--text-primary);
   font-weight: 600;
-  box-shadow: var(--shadow-xs), inset 0 0 0 1px var(--border-subtle);
 }
 
 .nav-link.is-active::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 7px;
-  bottom: 7px;
-  width: 2.5px;
-  border-radius: 0 2px 2px 0;
-  background-color: var(--text-primary);
+  display: none;
 }
 
 .nav-icon {
