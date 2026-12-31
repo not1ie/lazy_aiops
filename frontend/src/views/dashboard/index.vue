@@ -741,10 +741,10 @@ onUnmounted(()=> {
 /* Native macOS Inset Grouped Card */
 .apple-card {
   background: var(--surface-card);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-default);
   border-radius: 12px;
   padding: 16px 18px;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-xs);
 }
 
 /* Cloud Asset Expiration Risk Radar */
@@ -883,14 +883,15 @@ html[data-theme='dark'] .urgent-days-badge.is-amber { color: #fbbf24; }
   .expiry-urgent-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* Unified Floating KPI Strip */
+/* Unified Floating KPI Strip (1px gap hairline grid) */
 .kpi-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  background: var(--surface-card);
-  border: 1px solid var(--border-subtle);
+  gap: 1px;
+  background: var(--border-default);
+  border: 1px solid var(--border-default);
   border-radius: 12px;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-xs);
   margin-bottom: 14px;
   overflow: hidden;
 }
@@ -900,16 +901,10 @@ html[data-theme='dark'] .urgent-days-badge.is-amber { color: #fbbf24; }
   justify-content: space-between;
   gap: 10px;
   padding: 15px 18px;
-  border-right: 1px solid var(--border-subtle);
-}
-.kpi-cell:last-child {
-  border-right: none;
+  background: var(--surface-card);
 }
 @media (max-width: 1024px) {
   .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .kpi-cell { border-bottom: 1px solid var(--border-subtle); }
-  .kpi-cell:nth-child(2n) { border-right: none; }
-  .kpi-cell:nth-last-child(-n+2) { border-bottom: none; }
 }
 .kpi-header {
   display: flex;
@@ -1449,9 +1444,9 @@ html[data-theme='dark'] .oq-risk-item {
 .oq-all-ok { font-size: 12.5px; color: #16a34a; padding-top: 6px; }
 .sre-radar-panel {
   background: var(--surface-card);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-default);
   border-radius: 12px;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-xs);
   overflow: hidden;
   margin-bottom: 14px;
 }
@@ -1460,7 +1455,7 @@ html[data-theme='dark'] .oq-risk-item {
   align-items: center;
   justify-content: space-between;
   padding: 10px 16px;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-default);
   background: var(--surface-subtle);
 }
 .sre-radar-title { font-size: 12.5px; font-weight: 600; color: var(--el-text-color-primary); }
@@ -1468,6 +1463,8 @@ html[data-theme='dark'] .oq-risk-item {
 .sre-radar-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--border-default);
 }
 @media (max-width: 1180px) {
   .sre-radar-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -1477,13 +1474,10 @@ html[data-theme='dark'] .oq-risk-item {
   align-items: center;
   justify-content: space-between;
   padding: 11px 14px;
-  background: transparent;
-  border-right: 1px solid var(--border-subtle);
-  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-card);
   cursor: pointer;
   transition: background-color 0.12s ease;
 }
-.sre-radar-tile:nth-child(6n) { border-right: none; }
 .sre-radar-tile:hover {
   background: var(--surface-subtle);
 }

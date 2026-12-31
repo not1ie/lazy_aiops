@@ -475,8 +475,8 @@
                       @keyup.esc="cancelInlineRemark"
                     />
                     <div class="remark-edit-actions">
-                      <el-button size="small" type="primary" :loading="savingRemark" @click="saveInlineRemark(row)">保存</el-button>
-                      <el-button size="small" @click="cancelInlineRemark">取消</el-button>
+                      <el-button size="small" link type="primary" :loading="savingRemark" @click="saveInlineRemark(row)">保存</el-button>
+                      <el-button size="small" link @click="cancelInlineRemark">取消</el-button>
                     </div>
                   </div>
                   <el-tooltip v-else :content="row.remark || '点击添加实例备注（同步不覆盖）'" placement="top" :show-after="350" :disabled="!row.remark">
@@ -5095,25 +5095,28 @@ onUnmounted(() => {
   padding: 0 18px;
 }
 
-/* Native macOS Grouped Category Strip */
+/* Native macOS 5x2 Symmetric Hairline Grid (Zero orphan row, crisp 1px cell boundaries) */
 .stat-strip {
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  background: var(--surface-card);
-  border: 1px solid var(--border-subtle);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--border-default);
+  border: 1px solid var(--border-default);
   border-radius: 12px;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-xs);
   overflow: hidden;
   margin-bottom: 14px;
 }
+@media (max-width: 1120px) {
+  .stat-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .stat-tile {
   position: relative;
-  background: transparent;
+  background: var(--surface-card);
   border: none;
-  border-right: 1px solid var(--border-subtle);
   border-top: 2.5px solid transparent;
   border-radius: 0;
-  padding: 11px 12px;
+  padding: 12px 15px;
   cursor: pointer;
   transition: background-color 0.12s ease, border-top-color 0.12s ease;
   display: flex;
@@ -5121,21 +5124,18 @@ onUnmounted(() => {
   justify-content: space-between;
   min-width: 0;
 }
-.stat-tile:last-child {
-  border-right: none;
-}
 .stat-tile:hover {
-  background: var(--surface-hover);
+  background: var(--surface-subtle);
 }
 .stat-tile.active {
-  background: var(--tonal-blue-soft);
+  background: rgba(0, 122, 255, 0.08);
   border-top-color: var(--apple-blue);
 }
 .stat-tile.tile-alert.has-alert {
-  background: rgba(255, 59, 48, 0.04);
+  background: rgba(255, 59, 48, 0.045);
 }
 .stat-tile.tile-alert.active {
-  background: rgba(255, 59, 48, 0.1);
+  background: rgba(255, 59, 48, 0.11);
   border-top-color: #ff3b30;
 }
 .tile-top {
@@ -5189,12 +5189,16 @@ onUnmounted(() => {
 .text-danger { color: #dc2626; }
 .text-muted { color: var(--el-text-color-secondary); }
 
-/* 筛选栏自适应缩放 */
+/* 筛选栏分组容器（清晰边界托底，自适应换行） */
 .filters {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   margin-bottom: 14px;
+  padding: 10px 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
   flex-wrap: wrap;
 }
 .filter-select-account {
