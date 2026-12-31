@@ -107,7 +107,7 @@
                     <span v-else class="muted-cell">{{ row.description || '-' }}</span>
                   </template>
                 </el-table-column>
-                <el-table-column label="操作" width="112" fixed="right" align="center">
+                <el-table-column label="操作" width="124" fixed="right" align="center">
                   <template #default="{ row }">
                     <div class="cloud-op-cell" @click.stop>
                       <button type="button" class="cloud-op-main" :disabled="row.syncing" @click="handleSyncAccount(row)">
@@ -241,7 +241,7 @@
           <div class="table-container">
             <el-table :data="resources" v-loading="loadingResources" style="width: 100%" @selection-change="selectedResources = $event">
               <el-table-column type="selection" width="40" />
-              <el-table-column label="分类" width="88">
+              <el-table-column label="分类" width="96">
                 <template #default="{ row }">
                   <el-tag :type="categoryTagType(row.category || row.type)" effect="light" size="small">
                     {{ categoryLabel(row.category || row.type) }}
@@ -413,7 +413,7 @@
                 </template>
               </el-table-column>
 
-              <el-table-column label="操作" width="112" fixed="right" align="center" class-name="action-col-cell">
+              <el-table-column label="操作" width="124" fixed="right" align="center" class-name="action-col-cell">
                 <template #default="{ row }">
                   <div class="cloud-op-cell" @click.stop>
                     <button
@@ -5093,6 +5093,8 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   gap: 6px;
+  white-space: nowrap;
+  flex-wrap: nowrap;
 }
 .cloud-op-main {
   appearance: none;
@@ -5104,6 +5106,8 @@ onUnmounted(() => {
   color: var(--text-primary);
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 }
 .cloud-op-main:hover:not(:disabled) {
