@@ -1,32 +1,38 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   LazyOps — Unified Design Tokens (Linear + Dokploy + Better Stack)
-   Light Mode default · Full Dark Mode parity · Zinc Neutrals · Single Accent
+   LazyOps — Mobbin-Verified SaaS Console Tokens
+   Inspired by Vercel Monitoring · Better Stack · Databricks · WorkOS
+   Shell Canvas (#F6F7F9 / #0C0D10) vs Crisp Elevated Cards (#FFFFFF / #14161B)
    ═══════════════════════════════════════════════════════════════════════════ */
 
 :root {
   color-scheme: light;
 
-  /* ── Surface Hierarchy (Light) ── */
-  --bg-canvas: #fafafa;
-  --bg-surface: #ffffff;
-  --bg-elevated: #ffffff;
-  --bg-muted: #f4f4f5;
-  --bg-hover: #f4f4f5;
-  --bg-active: rgba(37, 99, 235, 0.08);
+  /* ── Surface Hierarchy (Distinct Shell vs Card Contrast) ── */
+  --bg-canvas: #f6f7f9;                      /* Cool-neutral app canvas (Databricks/Vercel) */
+  --bg-sidebar: #f6f7f9;                     /* Seamless shell sidebar */
+  --bg-surface: #ffffff;                     /* Crisp pure-white data cards & tables */
+  --bg-elevated: #ffffff;                    /* Modals, drawers, popovers */
+  --bg-muted: #eef0f3;                       /* Subtle table headers, filter tracks */
+  --bg-hover: rgba(15, 23, 42, 0.045);       /* Tactile hover wash */
+  --bg-active: #ffffff;                      /* Crisp floating white active nav pill */
   --bg-input: #ffffff;
 
-  /* ── Borders (1px Hairline Hierarchy) ── */
-  --border-subtle: rgba(228, 228, 231, 0.8); /* border-zinc-200/80 */
-  --border-default: #e4e4e7;                 /* zinc-200 */
-  --border-strong: #d4d4d8;                  /* zinc-300 */
+  /* ── Hairline Borders ── */
+  --border-subtle: #e5e7eb;                  /* 1px crisp card/row hairline */
+  --border-default: #d8dce2;                 /* Controls & inputs */
+  --border-strong: #bfc5ce;                  /* Hover / emphasis border */
 
   /* ── Typography Colors ── */
-  --text-primary: #18181b;                   /* zinc-900 */
-  --text-secondary: #52525b;                 /* zinc-600 */
-  --text-muted: #71717a;                     /* zinc-500 */
-  --text-faint: #a1a1aa;                     /* zinc-400 */
+  --text-primary: #111318;                   /* Deep crisp ink */
+  --text-secondary: #4b5563;                 /* Secondary body */
+  --text-muted: #6b7280;                     /* Section labels & table headers */
+  --text-faint: #9ca3af;                     /* Placeholders & separators */
 
-  /* ── Single Restrained Accent (#2563EB) ── */
+  /* ── Primary CTA (Vercel / Linear Obsidian) + Restrained Semantic Accent ── */
+  --cta-bg: #18181b;
+  --cta-hover: #27272a;
+  --cta-fg: #ffffff;
+
   --accent: #2563eb;
   --accent-hover: #1d4ed8;
   --accent-soft: rgba(37, 99, 235, 0.08);
@@ -36,66 +42,66 @@
   --focus-ring: rgba(37, 99, 235, 0.18);
 
   /* ── Semantic Status Tokens (Restrained Badge Spec) ── */
-  --status-success: #059669;
+  --status-success: #047857;
   --status-success-dot: #10b981;
-  --status-success-bg: rgba(16, 185, 129, 0.1);
-  --status-success-border: rgba(16, 185, 129, 0.2);
+  --status-success-bg: rgba(16, 185, 129, 0.09);
+  --status-success-border: rgba(16, 185, 129, 0.22);
 
-  --status-danger: #e11d48;
+  --status-danger: #be123c;
   --status-danger-dot: #f43f5e;
-  --status-danger-bg: rgba(244, 63, 94, 0.1);
-  --status-danger-border: rgba(244, 63, 94, 0.2);
+  --status-danger-bg: rgba(244, 63, 94, 0.09);
+  --status-danger-border: rgba(244, 63, 94, 0.22);
 
-  --status-warning: #d97706;
+  --status-warning: #b45309;
   --status-warning-dot: #f59e0b;
   --status-warning-bg: rgba(245, 158, 11, 0.1);
-  --status-warning-border: rgba(245, 158, 11, 0.2);
+  --status-warning-border: rgba(245, 158, 11, 0.24);
 
-  --status-info: #52525b;
+  --status-info: #4b5563;
   --status-info-dot: #71717a;
-  --status-info-bg: rgba(113, 113, 122, 0.1);
+  --status-info-bg: rgba(113, 113, 122, 0.09);
   --status-info-border: rgba(113, 113, 122, 0.2);
 
-  /* ── Radius & Spacing Scale ── */
+  /* ── Radius & Layout Geometry ── */
   --radius-sm: 6px;
-  --radius-control: 8px;                     /* Buttons & Inputs */
-  --radius-card: 12px;                       /* Cards & Panels */
+  --radius-control: 8px;
+  --radius-card: 12px;
   --radius-modal: 12px;
 
-  --layout-sidebar-width: 232px;
-  --layout-sidebar-collapsed: 64px;
-  --layout-header-height: 54px;
+  --layout-sidebar-width: 220px;
+  --layout-sidebar-collapsed: 60px;
+  --layout-header-height: 48px;
   --layout-main-padding: 24px;
   --layout-card-gap: 16px;
 
   /* ── Typography Families ── */
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", sans-serif;
   --font-display: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
   --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* ── Elevation (Minimal, Border-First) ── */
-  --shadow-xs: none;
-  --shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.04);
-  --shadow-md: 0 4px 16px -4px rgba(24, 24, 27, 0.08);
-  --shadow-lg: 0 16px 40px -12px rgba(24, 24, 27, 0.14);
+  /* ── Whisper-Quiet Micro-Elevation (Border-First) ── */
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 1px rgba(15, 23, 42, 0.02);
+  --shadow-md: 0 6px 20px -4px rgba(15, 23, 42, 0.1), 0 2px 6px -2px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 20px 48px -12px rgba(15, 23, 42, 0.18);
 
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 
-  /* ── Legacy Compatibility Bridges (Zero-Breakage for Unmigrated Views) ── */
+  /* ── Compatibility Bridges ── */
   --page-bg: var(--bg-canvas);
   --page-mesh: var(--bg-canvas);
   --surface-card: var(--bg-surface);
   --surface-subtle: var(--bg-muted);
   --surface-hover: var(--bg-hover);
   --surface-input: var(--bg-input);
-  --sidebar-bg: var(--bg-surface);
+  --sidebar-bg: var(--bg-sidebar);
   --sidebar-text: var(--text-primary);
   --sidebar-text-muted: var(--text-muted);
   --fixed-col-bg: var(--bg-surface);
 
-  --ink-primary: var(--accent);
-  --ink-primary-hover: var(--accent-hover);
-  --ink-on-primary: var(--accent-fg);
+  --ink-primary: var(--cta-bg);
+  --ink-primary-hover: var(--cta-hover);
+  --ink-on-primary: var(--cta-fg);
   --accent-link: var(--accent);
   --accent-link-hover: var(--accent-hover);
   --apple-blue: var(--accent);
@@ -107,7 +113,6 @@
   --tonal-blue-bg: var(--accent-soft-hover);
   --tonal-blue-soft: var(--accent-soft);
   --tonal-blue-text: var(--accent);
-
   --glass-bg: var(--bg-surface);
   --glass-bg-heavy: var(--bg-surface);
   --glass-bg-light: var(--bg-muted);
@@ -131,7 +136,7 @@
   --el-color-warning: #f59e0b;
   --el-color-danger: #f43f5e;
   --el-color-error: #f43f5e;
-  --el-color-info: #71717a;
+  --el-color-info: #6b7280;
 
   --el-bg-color: var(--bg-surface);
   --el-bg-color-page: var(--bg-canvas);
@@ -159,57 +164,50 @@
 
   --el-table-bg-color: var(--bg-surface);
   --el-table-tr-bg-color: transparent;
-  --el-table-header-bg-color: var(--bg-muted);
+  --el-table-header-bg-color: #f9fafb;
   --el-table-header-text-color: var(--text-muted);
-  --el-table-row-hover-bg-color: var(--bg-hover);
-  --el-table-border-color: var(--border-subtle);
+  --el-table-row-hover-bg-color: #f9fafb;
+  --el-table-border-color: #eef0f3;
   --el-table-text-color: var(--text-primary);
-
-  --el-card-bg-color: var(--bg-surface);
-  --el-card-border-color: var(--border-subtle);
-  --el-card-border-radius: 12px;
-  --el-card-padding: 18px;
-
-  --el-dialog-bg-color: var(--bg-elevated);
-  --el-dialog-border-radius: 12px;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   Dark Mode — Zinc Obsidian (#09090B / #111113 / #18181B / border-white/10)
+   Dark Mode — WorkOS / Better Stack Deep Obsidian
+   Canvas (#0C0D10) · Sidebar (#101114) · Elevated Card (#14161B)
    ═══════════════════════════════════════════════════════════════════════════ */
 html[data-theme='dark'] {
   color-scheme: dark;
 
-  /* ── Surface Hierarchy (Dark) ── */
-  --bg-canvas: #09090b;
-  --bg-surface: #111113;
-  --bg-elevated: #18181b;
-  --bg-muted: #18181b;
+  --bg-canvas: #0c0d10;
+  --bg-sidebar: #101114;
+  --bg-surface: #14161b;
+  --bg-elevated: #191b22;
+  --bg-muted: #1b1e26;
   --bg-hover: rgba(255, 255, 255, 0.05);
-  --bg-active: rgba(59, 130, 246, 0.14);
-  --bg-input: #09090b;
+  --bg-active: #1c1f27;
+  --bg-input: #0e0f13;
 
-  /* ── Borders (border-white/10) ── */
-  --border-subtle: rgba(255, 255, 255, 0.1);
+  --border-subtle: rgba(255, 255, 255, 0.08);
   --border-default: rgba(255, 255, 255, 0.12);
   --border-strong: rgba(255, 255, 255, 0.22);
 
-  /* ── Typography Colors ── */
-  --text-primary: #f4f4f5;                   /* zinc-100 */
-  --text-secondary: #d4d4d8;                 /* zinc-300 */
-  --text-muted: #a1a1aa;                     /* zinc-400 */
-  --text-faint: #71717a;                     /* zinc-500 */
+  --text-primary: #f4f5f7;
+  --text-secondary: #c9cdd6;
+  --text-muted: #8b92a1;
+  --text-faint: #5e6573;
 
-  /* ── Single Restrained Accent ── */
+  --cta-bg: #f4f5f7;
+  --cta-hover: #ffffff;
+  --cta-fg: #0c0d10;
+
   --accent: #3b82f6;
-  --accent-hover: #2563eb;
+  --accent-hover: #60a5fa;
   --accent-soft: rgba(59, 130, 246, 0.14);
   --accent-soft-hover: rgba(59, 130, 246, 0.22);
   --accent-border: rgba(59, 130, 246, 0.3);
   --accent-fg: #ffffff;
   --focus-ring: rgba(59, 130, 246, 0.28);
 
-  /* ── Semantic Status Tokens (Dark) ── */
   --status-success: #34d399;
   --status-success-dot: #10b981;
   --status-success-bg: rgba(16, 185, 129, 0.12);
@@ -225,37 +223,29 @@ html[data-theme='dark'] {
   --status-warning-bg: rgba(245, 158, 11, 0.12);
   --status-warning-border: rgba(245, 158, 11, 0.24);
 
-  --status-info: #a1a1aa;
+  --status-info: #9ca3af;
   --status-info-dot: #71717a;
-  --status-info-bg: rgba(161, 161, 170, 0.1);
-  --status-info-border: rgba(161, 161, 170, 0.2);
+  --status-info-bg: rgba(156, 163, 175, 0.1);
+  --status-info-border: rgba(156, 163, 175, 0.2);
 
-  /* ── Elevation (Dark) ── */
-  --shadow-xs: none;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 8px 24px -4px rgba(0, 0, 0, 0.55);
-  --shadow-lg: 0 20px 48px -12px rgba(0, 0, 0, 0.72);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 8px 24px -4px rgba(0, 0, 0, 0.6);
+  --shadow-lg: 0 24px 56px -12px rgba(0, 0, 0, 0.78);
 
-  /* ── Element Plus Dark Mapping ── */
   --el-color-primary: #3b82f6;
-  --el-color-primary-light-3: #60a5fa;
-  --el-color-primary-light-5: #2563eb;
-  --el-color-primary-light-7: #1d4ed8;
   --el-color-primary-light-9: rgba(59, 130, 246, 0.14);
-  --el-color-primary-dark-2: #60a5fa;
-
   --el-bg-color: var(--bg-surface);
   --el-bg-color-page: var(--bg-canvas);
   --el-bg-color-overlay: var(--bg-elevated);
-
-  --el-fill-color: #18181b;
-  --el-fill-color-light: #18181b;
-  --el-fill-color-lighter: #111113;
-  --el-fill-color-blank: #111113;
+  --el-fill-color: var(--bg-muted);
+  --el-fill-color-light: var(--bg-muted);
+  --el-fill-color-lighter: var(--bg-surface);
+  --el-fill-color-blank: var(--bg-surface);
 
   --el-table-bg-color: var(--bg-surface);
-  --el-table-header-bg-color: #18181b;
-  --el-table-row-hover-bg-color: rgba(255, 255, 255, 0.04);
-
+  --el-table-header-bg-color: #181b22;
+  --el-table-row-hover-bg-color: rgba(255, 255, 255, 0.035);
+  --el-table-border-color: rgba(255, 255, 255, 0.07);
   --fixed-col-bg: var(--bg-surface);
 }

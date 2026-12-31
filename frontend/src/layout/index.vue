@@ -601,13 +601,13 @@ const submitChangePassword = async () => {
   color: var(--text-primary);
 }
 
-/* ── Left Sidebar (232px / 64px Collapsed) ── */
+/* ── Left Sidebar (220px / 60px Collapsed · Seamless Databricks/WorkOS Shell) ── */
 .ops-sidebar {
   width: var(--layout-sidebar-width);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  background-color: var(--bg-surface);
+  background-color: var(--bg-sidebar);
   border-right: 1px solid var(--border-subtle);
   transition: width 0.2s var(--ease-standard);
   overflow: hidden;
@@ -637,18 +637,18 @@ const submitChangePassword = async () => {
 }
 
 .brand-logo {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--accent);
+  color: var(--cta-bg);
   flex-shrink: 0;
 }
 
 .brand-svg {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   display: block;
 }
 
@@ -792,19 +792,20 @@ const submitChangePassword = async () => {
 
 .nav-link.is-active {
   background-color: var(--bg-active);
-  color: var(--accent);
+  color: var(--text-primary);
   font-weight: 600;
+  box-shadow: var(--shadow-xs), inset 0 0 0 1px var(--border-subtle);
 }
 
 .nav-link.is-active::before {
   content: '';
   position: absolute;
   left: 0;
-  top: 6px;
-  bottom: 6px;
-  width: 2px;
+  top: 7px;
+  bottom: 7px;
+  width: 2.5px;
   border-radius: 0 2px 2px 0;
-  background-color: var(--accent);
+  background-color: var(--text-primary);
 }
 
 .nav-icon {
@@ -951,7 +952,7 @@ const submitChangePassword = async () => {
   background-color: var(--bg-canvas);
 }
 
-/* ── Top Header (54px) ── */
+/* ── Top Header (Slim 48px · Canvas-Matched Shell) ── */
 .ops-header {
   height: var(--layout-header-height);
   padding: 0 24px 0 16px;
@@ -959,7 +960,7 @@ const submitChangePassword = async () => {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  background-color: var(--bg-surface);
+  background-color: var(--bg-canvas);
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
   z-index: 20;
@@ -1019,16 +1020,16 @@ const submitChangePassword = async () => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 32px;
-  min-width: 220px;
-  padding: 0 8px 0 10px;
+  height: 30px;
+  min-width: 224px;
+  padding: 0 7px 0 10px;
   border-radius: var(--radius-control);
-  background-color: var(--bg-canvas);
+  background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-xs);
   color: var(--text-muted);
   font-size: 12.5px;
   cursor: pointer;
-  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
 }
 
 .header-search-btn:hover {

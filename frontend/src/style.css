@@ -1,6 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   LazyOps — Global Base & Component Surface Overrides
-   Built on src/styles/tokens.css · Linear / Dokploy / Better Stack Aesthetic
+   LazyOps — Mobbin-Verified Global Surface & Element Plus Overrides
+   High-specificity `body .el-*` rules (zero `!important` sprawl) so Element Plus
+   defaults NEVER bleed through. Eliminates card-inside-card clutter.
    ═══════════════════════════════════════════════════════════════════════════ */
 
 *,
@@ -25,7 +26,6 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* ── Ops Monospace & Tabular Numerals ── */
 code,
 pre,
 kbd,
@@ -39,222 +39,280 @@ kbd,
   font-variant-numeric: tabular-nums;
 }
 
-/* ── Cards: 12px Radius, 1px Hairline Border, Zero Heavy Shadow ── */
-.el-card:not(.login-card) {
-  border: 1px solid var(--border-subtle);
-  background-color: var(--bg-surface);
-  border-radius: var(--radius-card);
-  box-shadow: none;
-}
-
-.el-card__header {
-  border-bottom: 1px solid var(--border-subtle);
-  padding: 14px 20px;
-}
-
-.el-card__body {
-  padding: 18px 20px;
-}
-
-/* ── Buttons: 8px Radius, Flat Hairline Tactility ── */
-.el-button {
-  border-radius: var(--radius-control);
-  font-weight: 500;
-  font-size: 13px;
-  letter-spacing: -0.006em;
-  transition: background-color 0.14s var(--ease-standard),
-    border-color 0.14s var(--ease-standard),
-    color 0.14s var(--ease-standard);
-}
-
-.el-button--small:not(.is-circle):not(.is-link):not(.is-text) {
-  border-radius: var(--radius-sm);
-  font-size: 12.5px;
-}
-
-.el-button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.el-button--default:not(.is-link):not(.is-text) {
-  background-color: var(--bg-surface);
-  border-color: var(--border-default);
-  color: var(--text-primary);
-}
-
-.el-button--default:not(.is-link):not(.is-text):hover {
-  background-color: var(--bg-hover);
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
-
-.el-button--primary:not(.is-link):not(.is-text):not(.is-plain) {
-  background-color: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-fg);
-}
-
-.el-button--primary:not(.is-link):not(.is-text):not(.is-plain):hover {
-  background-color: var(--accent-hover);
-  border-color: var(--accent-hover);
-}
-
-.el-button--primary.is-plain:not(.is-link):not(.is-text) {
-  background-color: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--accent);
-}
-
-.el-button--primary.is-plain:not(.is-link):not(.is-text):hover {
-  background-color: var(--accent-soft-hover);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.el-button.is-link,
-.el-button.is-text {
-  border-radius: var(--radius-sm);
-  padding: 4px 8px;
-  height: auto;
-  min-height: 26px;
-}
-
-.el-button.is-link:hover,
-.el-button.is-text:hover {
-  background-color: var(--bg-hover);
-}
-
-/* ── Inputs & Selects: 8px Radius, Crisp 1px Border ── */
-/* ── Global Clickable Micro-Interaction & Focus Ring ── */
 button,
 a,
 [role='button'] {
   transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 
-.el-input__wrapper,
-.el-select__wrapper {
-  border-radius: var(--radius-control);
-  background-color: var(--bg-input);
-  box-shadow: 0 0 0 1px var(--border-default) inset;
-  transition: box-shadow 150ms var(--ease-standard), background-color 150ms var(--ease-standard);
+/* ── Eliminate Card-Inside-Card Clutter on Top-Level Page Wrappers ──
+   Matches Vercel / Databricks / Better Stack: content cards & tables float
+   directly on the #F6F7F9 / #0C0D10 canvas instead of inside a giant white box. */
+body .el-card.page-card,
+body .el-card.host-page-card,
+body .el-card.docker-page-card {
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
 }
 
-.el-input__wrapper:hover,
-.el-select__wrapper:hover {
-  box-shadow: 0 0 0 1px var(--border-strong) inset;
-}
-
-.el-input__wrapper.is-focus,
-.el-select__wrapper.is-focused {
-  background-color: var(--bg-surface);
-  box-shadow: 0 0 0 1px var(--accent) inset, 0 0 0 3px var(--focus-ring);
-}
-
-.el-textarea__inner {
-  border-radius: var(--radius-control);
-  background-color: var(--bg-input);
-  box-shadow: 0 0 0 1px var(--border-default) inset;
-  color: var(--text-primary);
-  transition: box-shadow 150ms var(--ease-standard), background-color 150ms var(--ease-standard);
-}
-
-.el-textarea__inner:focus {
-  box-shadow: 0 0 0 1px var(--accent) inset, 0 0 0 3px var(--focus-ring);
-}
-
-/* ── Data Tables: Flat Zinc Header + 1px Frame + Tabular Numerals ── */
-.el-table {
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  overflow: hidden;
-  font-variant-numeric: tabular-nums;
-  background-color: var(--bg-surface);
-}
-
-.el-table::before,
-.el-table__inner-wrapper::before {
-  display: none;
-}
-
-.el-table th.el-table__cell {
-  background-color: var(--bg-muted);
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 600;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--border-subtle);
-  white-space: nowrap;
-}
-
-.el-table td.el-table__cell {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--border-subtle);
-  color: var(--text-primary);
-  transition: background-color 0.1s ease;
-}
-
-.el-table__body tr:last-child > td.el-table__cell {
+body .el-card.page-card > .el-card__header,
+body .el-card.host-page-card > .el-card__header,
+body .el-card.docker-page-card > .el-card__header {
+  padding: 0 0 18px 0;
   border-bottom: none;
+  background-color: transparent;
 }
 
-.el-table__row:hover > td.el-table__cell,
-.el-table__body tr.hover-row > td.el-table__cell {
+body .el-card.page-card > .el-card__body,
+body .el-card.host-page-card > .el-card__body,
+body .el-card.docker-page-card > .el-card__body {
+  padding: 0;
+}
+
+/* ── Crisp Content Cards (White on #F6F7F9 / #14161B on #0C0D10) ── */
+body .el-card:not(.login-card):not(.page-card):not(.host-page-card):not(.docker-page-card) {
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-xs);
+}
+
+body .el-card:not(.page-card):not(.host-page-card):not(.docker-page-card) > .el-card__header {
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 13px 18px;
+}
+
+body .el-card:not(.page-card):not(.host-page-card):not(.docker-page-card) > .el-card__body {
+  padding: 16px 18px;
+}
+
+/* ── Buttons: Vercel / Linear Obsidian Primary + Crisp Hairline Secondary ── */
+body .el-button {
+  border-radius: var(--radius-control);
+  font-weight: 500;
+  font-size: 13px;
+  letter-spacing: -0.006em;
+  height: 32px;
+  padding: 0 13px;
+}
+
+body .el-button--small:not(.is-circle):not(.is-link):not(.is-text) {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+}
+
+body .el-button--large:not(.is-circle):not(.is-link):not(.is-text) {
+  height: 38px;
+  padding: 0 18px;
+}
+
+body .el-button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+body .el-button--default:not(.is-link):not(.is-text) {
+  background-color: var(--bg-surface);
+  border-color: var(--border-default);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-xs);
+}
+
+body .el-button--default:not(.is-link):not(.is-text):hover {
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+/* Obsidian Primary CTA (Vercel / Linear / WorkOS) */
+body .el-button--primary:not(.is-link):not(.is-text):not(.is-plain) {
+  background-color: var(--cta-bg);
+  border-color: var(--cta-bg);
+  color: var(--cta-fg);
+  box-shadow: var(--shadow-xs);
+}
+
+body .el-button--primary:not(.is-link):not(.is-text):not(.is-plain):hover {
+  background-color: var(--cta-hover);
+  border-color: var(--cta-hover);
+  color: var(--cta-fg);
+}
+
+body .el-button--primary.is-plain:not(.is-link):not(.is-text) {
+  background-color: var(--bg-surface);
+  border-color: var(--border-default);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-xs);
+}
+
+body .el-button--primary.is-plain:not(.is-link):not(.is-text):hover {
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+body .el-button--danger.is-plain:not(.is-link):not(.is-text) {
+  background-color: var(--status-danger-bg);
+  border-color: var(--status-danger-border);
+  color: var(--status-danger);
+}
+
+body .el-button--warning.is-plain:not(.is-link):not(.is-text) {
+  background-color: var(--status-warning-bg);
+  border-color: var(--status-warning-border);
+  color: var(--status-warning);
+}
+
+body .el-button--success.is-plain:not(.is-link):not(.is-text) {
+  background-color: var(--status-success-bg);
+  border-color: var(--status-success-border);
+  color: var(--status-success);
+}
+
+body .el-button.is-link,
+body .el-button.is-text {
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+  height: auto;
+  min-height: 26px;
+  box-shadow: none;
+}
+
+body .el-button.is-link:hover,
+body .el-button.is-text:hover {
   background-color: var(--bg-hover);
 }
 
-/* Fixed Columns: Opaque Surface to Prevent Text Overlap */
-.el-table td.el-table-fixed-column--right,
-.el-table td.el-table-fixed-column--left {
+/* ── Inputs & Selects: Crisp 1px Border + Focus Ring ── */
+body .el-input__wrapper,
+body .el-select__wrapper {
+  border-radius: var(--radius-control);
+  background-color: var(--bg-input);
+  box-shadow: 0 0 0 1px var(--border-default) inset;
+  transition: box-shadow 150ms var(--ease-standard), background-color 150ms var(--ease-standard);
+}
+
+body .el-input__wrapper:hover,
+body .el-select__wrapper:hover {
+  box-shadow: 0 0 0 1px var(--border-strong) inset;
+}
+
+body .el-input__wrapper.is-focus,
+body .el-select__wrapper.is-focused {
+  background-color: var(--bg-surface);
+  box-shadow: 0 0 0 1px var(--accent) inset, 0 0 0 3px var(--focus-ring);
+}
+
+body .el-textarea__inner {
+  border-radius: var(--radius-control);
+  background-color: var(--bg-input);
+  box-shadow: 0 0 0 1px var(--border-default) inset;
+  color: var(--text-primary);
+  transition: box-shadow 150ms var(--ease-standard), background-color 150ms var(--ease-standard);
+}
+
+body .el-textarea__inner:focus {
+  box-shadow: 0 0 0 1px var(--accent) inset, 0 0 0 3px var(--focus-ring);
+}
+
+/* ── Data Tables: Databricks / Better Stack Hairline Rows (Zero Vertical Borders) ── */
+body .el-table {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  background-color: var(--bg-surface);
+  box-shadow: var(--shadow-xs);
+}
+
+body .el-table::before,
+body .el-table__inner-wrapper::before {
+  display: none;
+}
+
+body .el-table th.el-table__cell {
+  background-color: var(--el-table-header-bg-color);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  border-right: none;
+  white-space: nowrap;
+}
+
+body .el-table td.el-table__cell {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--el-table-border-color);
+  border-right: none;
+  color: var(--text-primary);
+  transition: background-color 120ms ease;
+}
+
+body .el-table__body tr:last-child > td.el-table__cell {
+  border-bottom: none;
+}
+
+body .el-table__row:hover > td.el-table__cell,
+body .el-table__body tr.hover-row > td.el-table__cell {
+  background-color: var(--el-table-row-hover-bg-color);
+}
+
+body .el-table td.el-table-fixed-column--right,
+body .el-table td.el-table-fixed-column--left {
   background-color: var(--fixed-col-bg);
 }
 
-.el-table th.el-table-fixed-column--right,
-.el-table th.el-table-fixed-column--left {
-  background-color: var(--bg-muted);
+body .el-table th.el-table-fixed-column--right,
+body .el-table th.el-table-fixed-column--left {
+  background-color: var(--el-table-header-bg-color);
 }
 
-.el-table__body tr:hover > td.el-table-fixed-column--right,
-.el-table__body tr:hover > td.el-table-fixed-column--left,
-.el-table__body tr.hover-row > td.el-table-fixed-column--right,
-.el-table__body tr.hover-row > td.el-table-fixed-column--left {
-  background-color: var(--bg-muted);
+body .el-table__body tr:hover > td.el-table-fixed-column--right,
+body .el-table__body tr:hover > td.el-table-fixed-column--left,
+body .el-table__body tr.hover-row > td.el-table-fixed-column--right,
+body .el-table__body tr.hover-row > td.el-table-fixed-column--left {
+  background-color: var(--el-table-row-hover-bg-color);
 }
 
-.sftp-table.el-table th.el-table-fixed-column--right,
-.sftp-table.el-table td.el-table-fixed-column--right {
+body .sftp-table.el-table th.el-table-fixed-column--right,
+body .sftp-table.el-table td.el-table-fixed-column--right {
   background-color: #0d1117;
 }
 
 /* ── Tabs ── */
-.el-tabs__nav-wrap::after {
+body .el-tabs__nav-wrap::after {
   height: 1px;
   background-color: var(--border-subtle);
 }
 
-.el-tabs__active-bar {
+body .el-tabs__active-bar {
   height: 2px;
-  background-color: var(--accent);
+  background-color: var(--text-primary);
 }
 
-.el-tabs__item {
+body .el-tabs__item {
   font-size: 13.5px;
   font-weight: 500;
   color: var(--text-muted);
 }
 
-.el-tabs__item:hover {
+body .el-tabs__item:hover {
   color: var(--text-primary);
 }
 
-.el-tabs__item.is-active {
+body .el-tabs__item.is-active {
   color: var(--text-primary);
   font-weight: 600;
 }
 
-/* ── Restrained Tags (1px Translucent Border) ── */
-.el-tag {
+/* ── Restrained Tags ── */
+body .el-tag {
   border-radius: var(--radius-sm);
   height: 22px;
   line-height: 20px;
@@ -264,38 +322,38 @@ a,
   white-space: nowrap;
 }
 
-.el-tag--primary {
+body .el-tag--primary {
   background-color: var(--accent-soft);
   border-color: var(--accent-border);
   color: var(--accent);
 }
 
-.el-tag--success {
+body .el-tag--success {
   background-color: var(--status-success-bg);
   border-color: var(--status-success-border);
   color: var(--status-success);
 }
 
-.el-tag--warning {
+body .el-tag--warning {
   background-color: var(--status-warning-bg);
   border-color: var(--status-warning-border);
   color: var(--status-warning);
 }
 
-.el-tag--danger {
+body .el-tag--danger {
   background-color: var(--status-danger-bg);
   border-color: var(--status-danger-border);
   color: var(--status-danger);
 }
 
-.el-tag--info {
+body .el-tag--info {
   background-color: var(--status-info-bg);
   border-color: var(--status-info-border);
   color: var(--status-info);
 }
 
 /* ── Segmented Radio Group ── */
-.el-radio-group {
+body .el-radio-group {
   display: inline-flex;
   align-items: center;
   background-color: var(--bg-muted);
@@ -305,27 +363,27 @@ a,
   gap: 2px;
 }
 
-.el-radio-group .el-radio-button__inner {
+body .el-radio-group .el-radio-button__inner {
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-muted);
   font-weight: 500;
-  font-size: 12.5px;
+  font-size: 12px;
   box-shadow: none;
-  padding: 5px 12px;
+  padding: 5px 11px;
 }
 
-.el-radio-group .el-radio-button.is-active .el-radio-button__inner {
+body .el-radio-group .el-radio-button.is-active .el-radio-button__inner {
   background-color: var(--bg-surface);
   color: var(--text-primary);
   font-weight: 600;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-xs);
 }
 
 /* ── Pagination ── */
-.el-pagination .el-pager li,
-.el-pagination button {
+body .el-pagination .el-pager li,
+body .el-pagination button {
   border-radius: var(--radius-sm);
   min-width: 28px;
   height: 28px;
@@ -333,47 +391,47 @@ a,
   font-variant-numeric: tabular-nums;
 }
 
-.el-pagination .el-pager li.is-active {
-  background-color: var(--accent);
-  color: var(--accent-fg);
+body .el-pagination .el-pager li.is-active {
+  background-color: var(--cta-bg);
+  color: var(--cta-fg);
 }
 
 /* ── Dialogs, Drawers & Popovers ── */
-.el-dialog {
+body .el-dialog {
   border-radius: var(--radius-modal);
   background-color: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-lg);
 }
 
-.el-dialog__header {
+body .el-dialog__header {
   border-bottom: 1px solid var(--border-subtle);
   padding: 16px 20px;
   margin-right: 0;
 }
 
-.el-dialog__title {
+body .el-dialog__title {
   font-size: 15px;
   font-weight: 600;
   color: var(--text-primary);
 }
 
-.el-dialog__body {
+body .el-dialog__body {
   padding: 18px 20px;
 }
 
-.el-dialog__footer {
+body .el-dialog__footer {
   border-top: 1px solid var(--border-subtle);
   padding: 12px 20px;
 }
 
-.el-drawer {
+body .el-drawer {
   background-color: var(--bg-elevated);
   border-left: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-lg);
 }
 
-.el-drawer__header {
+body .el-drawer__header {
   margin-bottom: 0;
   padding: 16px 20px;
   border-bottom: 1px solid var(--border-subtle);
@@ -381,8 +439,8 @@ a,
   font-weight: 600;
 }
 
-.el-popper.is-light,
-.el-dropdown-menu {
+body .el-popper.is-light,
+body .el-dropdown-menu {
   background-color: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
@@ -390,25 +448,25 @@ a,
   padding: 4px;
 }
 
-.el-dropdown-menu__item {
+body .el-dropdown-menu__item {
   border-radius: var(--radius-sm);
   padding: 6px 10px;
   font-size: 13px;
   color: var(--text-primary);
 }
 
-.el-dropdown-menu__item:hover,
-.el-dropdown-menu__item:focus {
+body .el-dropdown-menu__item:hover,
+body .el-dropdown-menu__item:focus {
   background-color: var(--bg-hover);
   color: var(--text-primary);
 }
 
-.el-dropdown-menu__item--divided {
+body .el-dropdown-menu__item--divided {
   border-top-color: var(--border-subtle);
   margin-top: 4px;
 }
 
-.el-message {
+body .el-message {
   background-color: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
@@ -416,13 +474,13 @@ a,
   padding: 10px 14px;
 }
 
-.el-message .el-message__content {
+body .el-message .el-message__content {
   color: var(--text-primary);
   font-size: 13px;
   font-weight: 500;
 }
 
-/* ── Common Page Header & Filter Bar ── */
+/* ── Inline Page Header (Vercel / WorkOS Scale: 22px Semibold) ── */
 .page-card .header,
 .page-header,
 .header-wrap {
@@ -434,18 +492,20 @@ a,
 }
 
 .page-card .header .title,
-.page-header h2 {
+.page-header h2,
+.host-title {
   margin: 0;
-  font-size: 17px;
+  font-size: 21px;
   font-weight: 600;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.025em;
   color: var(--text-primary);
 }
 
 .page-card .header .desc,
-.page-header .page-desc {
-  margin: 2px 0 0;
-  font-size: 12.5px;
+.page-header .page-desc,
+.host-subtitle {
+  margin: 3px 0 0;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
@@ -474,7 +534,7 @@ a,
   font-size: 12.5px;
   cursor: pointer;
   border-bottom: 1px dashed transparent;
-  transition: color 0.12s ease, border-color 0.12s ease;
+  transition: color 150ms ease, border-color 150ms ease;
 }
 
 .copy-endpoint:hover,
@@ -520,7 +580,6 @@ a,
   padding: 2px 8px;
   border-radius: 5px;
   cursor: pointer;
-  transition: background-color 0.14s ease, color 0.14s ease;
 }
 
 .ops-code-copy:hover {
@@ -563,19 +622,19 @@ a,
 
 ::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: rgba(113, 113, 122, 0.25);
+  background: rgba(107, 114, 128, 0.24);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(113, 113, 122, 0.45);
+  background: rgba(107, 114, 128, 0.42);
 }
 
 html[data-theme='dark'] ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.14);
 }
 
 html[data-theme='dark'] ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.26);
 }
 
 @media (prefers-reduced-motion: reduce) {
